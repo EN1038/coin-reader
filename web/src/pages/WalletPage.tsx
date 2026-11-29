@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../lib/supabase';
-import type { LedgerEntry, LedgerKind, ReaderAchievementInfo, TopupCycleStatusInfo } from '../lib/types';
+import type { LedgerEntry, LedgerKind, TopupCycleStatusInfo } from '../lib/types';
 import { useApp, errMessage } from '../context/AppContext';
 import { CoinAmount } from '../components/CoinAmount';
 import { Topbar } from '../components/Topbar';
@@ -39,11 +39,10 @@ function formatWhen(iso: string): string {
 }
 
 export function WalletPage() {
-  const { user, gold, isMock, refresh } = useApp();
+  const { user, gold, refresh } = useApp();
   const goldIcon = useSiteAsset('currency_gold');
   const nav = useNavigate();
   const [ledger, setLedger] = useState<LedgerEntry[]>([]);
-  const [readerTier, setReaderTier] = useState<ReaderAchievementInfo | null>(null);
   const [cycle, setCycle] = useState<TopupCycleStatusInfo | null>(null);
   const [promoCode, setPromoCode] = useState('');
   const [promoBusy, setPromoBusy] = useState(false);
@@ -61,17 +60,6 @@ export function WalletPage() {
       .catch(() => {
         if (!cancelled) setLedger([]);
       });
-    if (api.readerAchievement) {
-      api.readerAchievement()
-        .then((t) => {
-          if (!cancelled) setReaderTier(t);
-        })
-        .catch(() => {
-          if (!cancelled) setReaderTier(null);
-        });
-    } else if (!cancelled) {
-      setReaderTier(null);
-    }
     if (api.readerTopupCycleStatus) {
       api.readerTopupCycleStatus()
         .then((c) => { if (!cancelled) setCycle(c); })
@@ -139,22 +127,6 @@ export function WalletPage() {
           </section>
 
           {cycle && <TopupCycleBar status={cycle} />}
-
-          {readerTier && !cycle && (
-            <div className="wallet-meta-row">
-              <div className={`wallet-meta-chip tier-badge tier-${readerTier.tier_id}`}>
-                <span className="tier-badge-bob" aria-hidden />
-                <span>
-                  {readerTier.tier_label}
-                  <small>
-                    เติมสะสม {readerTier.lifetime_topup.toLocaleString()} G
-                    {readerTier.next_tier_at != null ? ` · ถัดไป ${readerTier.next_tier_at.toLocaleString()}` : ''}
-                  </small>
-                </span>
-              </div>
-              {isMock && <span className="wallet-mock-tag">mock</span>}
-            </div>
-          )}
 
           <form className="wallet-convert card" onSubmit={(e) => { void onRedeemPromo(e); }}>
             <div className="wallet-convert-head">

@@ -49,6 +49,28 @@ export interface CoinReaderApi {
   adminListLedger?(limit?: number): Promise<AdminLedgerRow[]>;
   /** Soft-launch payment / pack topup records (basis for future gateway refunds) */
   adminListPayments?(limit?: number): Promise<AdminPaymentRow[]>;
+  getLegalPage?(id: import('./types').LegalPageId): Promise<import('./types').LegalPageDoc | null>;
+  adminListLegalPages?(): Promise<import('./types').LegalPageDoc[]>;
+  adminUpsertLegalPage?(input: {
+    id: import('./types').LegalPageId;
+    title: string;
+    version: string;
+    effective_label: string;
+    body_html: string;
+  }): Promise<import('./types').LegalPageDoc>;
+  collectionListDiscoverable?(input?: {
+    q?: string;
+    item_type?: import('./types').CollectionItemType | '';
+    rarity?: import('./types').CollectionRarity | '';
+    limit?: number;
+    offset?: number;
+  }): Promise<import('./types').CollectionItem[]>;
+  collectionListOwned?(userId?: string): Promise<import('./types').CollectionOwnershipRow[]>;
+  collectionGetEquipment?(userId?: string): Promise<import('./types').CollectionEquipmentInfo>;
+  collectionGetPublicEquipment?(userId: string): Promise<import('./types').CollectionPublicEquipment>;
+  collectionEquipItem?(itemId: string): Promise<import('./types').CollectionEquipmentInfo>;
+  collectionUnequipSlot?(slot: import('./types').CollectionEquipSlot): Promise<import('./types').CollectionEquipmentInfo>;
+  reportQualifiedReadProgress?(chapterId: string, progress: number, signal?: 'open' | 'progress' | 'threshold' | 'hide' | 'resume'): Promise<import('./types').QualifiedReadResult>;
   mockTopup(packId: string, idempotencyKey: string): Promise<TopupResult>;
   unlockChapter(input: {
     chapter_id?: string;
@@ -80,7 +102,8 @@ export interface CoinReaderApi {
   /** Approved Creator: update bio / pen name */
   updateAuthorProfile?(input: import('./types').UpdateAuthorProfileInput): Promise<import('./types').AuthorRecord>;
   requestPasswordReset?(email: string): Promise<void>;
-  updatePassword?(newPassword: string): Promise<void>;
+  /** Change password while logged in. Pass currentPassword when re-auth is required. */
+  updatePassword?(newPassword: string, currentPassword?: string): Promise<void>;
   /** Send a 6-digit email OTP (Supabase Auth). Does not create a new user. */
   requestEmailOtp?(email: string): Promise<void>;
   /** Verify email OTP and establish session. */
@@ -276,6 +299,80 @@ export interface CoinReaderApi {
     userId: string,
     input: { notes?: string; tags?: string[] },
   ): Promise<{ user_id: string; crm_notes: string; crm_tags: string[] }>;
+  adminSetProfileCosmetics?(
+    userId: string,
+    input: {
+      avatar_url?: string | null;
+      comment_frame?: string | null;
+      author_banner_url?: string | null;
+    },
+  ): Promise<{
+    user_id: string;
+    avatar_url?: string | null;
+    comment_frame?: string | null;
+    author_banner_url?: string | null;
+  }>;
+  adminListCollectionItems?(input?: {
+    q?: string;
+    item_type?: import('./types').CollectionItemType | '';
+    limit?: number;
+    offset?: number;
+  }): Promise<import('./types').CollectionItem[]>;
+  adminUpsertCollectionItem?(input: {
+    id?: string | null;
+    slug: string;
+    name: string;
+    description?: string;
+    item_type: import('./types').CollectionItemType;
+    rarity: import('./types').CollectionRarity;
+    is_limited?: boolean;
+    source_kind?: string;
+    creator_user_id?: string | null;
+    related_work_id?: string | null;
+    related_category_slugs?: string[];
+    preview_object_path?: string | null;
+    thumbnail_object_path?: string | null;
+    asset_object_path?: string | null;
+    visibility?: import('./types').CollectionVisibility;
+    review_status?: import('./types').CollectionReviewStatus;
+    distribution_status?: import('./types').CollectionDistributionStatus;
+    asset_status?: import('./types').CollectionAssetStatus;
+    metadata?: Record<string, unknown>;
+    suspended_reason?: string | null;
+  }): Promise<import('./types').CollectionItem>;
+  adminGrantCollectionItem?(input: {
+    user_id: string;
+    item_id: string;
+    source_kind?: import('./types').CollectionGrantSourceKind | string;
+    source_ref?: string | null;
+    reason?: string | null;
+    idempotency_key?: string | null;
+    is_private_legacy?: boolean;
+  }): Promise<{ grant_id: string; ownership_id: string; user_id: string; item_id: string; active_grant_count: number; replayed?: boolean }>;
+  adminRevokeCollectionGrant?(grantId: string, reason: string): Promise<{ grant_id: string; user_id: string; item_id: string; ownership_status: string }>;
+  adminRevokeCollectionOwnership?(userId: string, itemId: string, reason: string): Promise<import('./types').CollectionOwnershipRow>;
+  adminListCollectionGrants?(input?: {
+    user_id?: string | null;
+    item_id?: string | null;
+    limit?: number;
+    offset?: number;
+  }): Promise<import('./types').CollectionGrantHistoryRow[]>;
+  adminGetCollectionSettings?(): Promise<import('./types').CollectionSettingsInfo>;
+  adminUpdateCollectionSettings?(patch: Partial<import('./types').CollectionSettingsInfo>): Promise<import('./types').CollectionSettingsInfo>;
+  /** Phase 2 */
+  collectionReaderStats?(userId?: string): Promise<Record<string, unknown>>;
+  collectionCreatorStats?(authorId?: string | null): Promise<Record<string, unknown>>;
+  collectionListMyAchievements?(): Promise<Array<Record<string, unknown>>>;
+  collectionListDiscoverable?(input?: { q?: string; limit?: number; offset?: number }): Promise<Array<Record<string, unknown>>>;
+  collectionUpsertPrivacySettings?(patch: {
+    stats_public?: boolean;
+    affinity_public?: boolean;
+    achievements_public?: boolean;
+  }): Promise<Record<string, unknown>>;
+  collectionRecomputeAffinity?(year: number, month: number): Promise<Record<string, unknown>>;
+  adminListAchievements?(input?: { q?: string; limit?: number; offset?: number }): Promise<Array<Record<string, unknown>>>;
+  adminUpsertAchievement?(input: Record<string, unknown>): Promise<Record<string, unknown>>;
+  adminGrantAchievement?(userId: string, achievementId: string, sourceRef?: string | null): Promise<Record<string, unknown>>;
   adminNotifyReader?(
     userId: string,
     title: string,
@@ -415,6 +512,9 @@ export interface CoinReaderApi {
     status: 'visible' | 'hidden' | 'deleted',
     note?: string,
   ): Promise<{ id: string; status: string }>;
+  writerListBlocks?(limit?: number): Promise<WriterBlockRow[]>;
+  writerBlockUser?(userId: string, note?: string): Promise<{ user_id: string; blocked: boolean }>;
+  writerUnblockUser?(userId: string): Promise<{ user_id: string; blocked: boolean }>;
 }
 
 export interface WriterSaleRow {
@@ -466,6 +566,14 @@ export interface WriterCommentRow {
   chapter_number: number | null;
 }
 
+export interface WriterBlockRow {
+  user_id: string;
+  display_name: string;
+  avatar_url?: string | null;
+  note?: string | null;
+  created_at: string;
+}
+
 
 export interface AdminUserRow {
   user_id: string;
@@ -473,9 +581,12 @@ export interface AdminUserRow {
   display_name: string;
   status: string;
   gold: number;
+  avatar_url?: string | null;
+  comment_frame?: string | null;
   author_id: string | null;
   author_status: string | null;
   author_display_name: string | null;
+  author_banner_url?: string | null;
   created_at: string;
   topup_deal?: import('./types').TopupDealKind;
   cycle_progress?: number;

@@ -1,5 +1,5 @@
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { errMessage, useApp } from '../context/AppContext';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { CoinAmount } from '../components/CoinAmount';
@@ -13,9 +13,7 @@ import {
   slugsMatch,
 } from '../lib/profileSlug';
 import { api, isMockMode } from '../lib/supabase';
-import { compressAvatarFile } from '../lib/avatar';
-import { optimizeImageFile } from '../lib/optimizeImage';
-import type { AuthorRecord, SessionUser } from '../lib/types';
+import type { AuthorRecord, CollectionPublicEquipment, SessionUser } from '../lib/types';
 import {
   IconBook,
   IconChevronRight,
@@ -23,14 +21,13 @@ import {
   IconDevices,
   IconExternalLink,
   IconEye,
-  IconImage,
   IconLogout,
   IconSearch,
   IconShelf,
   IconUser,
-  IconX,
 } from '../components/icons';
 import { UserAvatar } from '../components/UserAvatar';
+import { CollectionAssetImage } from '../components/CollectionAssetImage';
 import { PageLoading } from '../components/PageLoading';
 
 function pageUrlLabel(raw: string): string {
@@ -107,16 +104,13 @@ export function ProfilePage() {
   const { user, gold, diamond, logout, loading, isMock, refresh } = useApp();
   const nav = useNavigate();
   const goldIcon = useSiteAsset('currency_gold');
-  const avatarRef = useRef<HTMLInputElement>(null);
-  const bannerRef = useRef<HTMLInputElement>(null);
   const [showAdmin, setShowAdmin] = useState(false);
   const [myAuthor, setMyAuthor] = useState<AuthorRecord | null | undefined>(undefined);
   const [name, setName] = useState('');
   const [nameBusy, setNameBusy] = useState(false);
-  const [avatarBusy, setAvatarBusy] = useState(false);
-  const [bannerBusy, setBannerBusy] = useState(false);
   const [bio, setBio] = useState('');
   const [bioBusy, setBioBusy] = useState(false);
+  const [collectionLook, setCollectionLook] = useState<CollectionPublicEquipment | null>(null);
 
   const viewed = useMemo(() => {
     if (user && slugsMatch(profileSlugFor(user), slug)) return user;
@@ -160,6 +154,19 @@ export function ProfilePage() {
     if (author?.status === 'approved') setBio(author.bio ?? '');
     else setBio('');
   }, [author?.id, author?.status, author?.bio]);
+
+  useEffect(() => {
+    const id = viewed?.id;
+    if (!id || !api.collectionGetPublicEquipment) {
+      setCollectionLook(null);
+      return;
+    }
+    let cancelled = false;
+    api.collectionGetPublicEquipment(id)
+      .then((eq) => { if (!cancelled) setCollectionLook(eq); })
+      .catch(() => { if (!cancelled) setCollectionLook(null); });
+    return () => { cancelled = true; };
+  }, [viewed?.id]);
 
   const writerLink = (() => {
     if (!author) {
@@ -232,66 +239,6 @@ export function ProfilePage() {
     }
   }
 
-  async function onPickAvatar(file: File | undefined) {
-    if (!file || !user) return;
-    setAvatarBusy(true);
-    try {
-      const blob = await compressAvatarFile(file);
-      const next = await api.updateProfile({
-        display_name: user.display_name,
-        avatar_blob: blob,
-      });
-      await refresh();
-      toast.ok('อัปเดตรูปโปรไฟล์แล้ว');
-      if (!slugsMatch(profileSlugFor(next), slug)) {
-        nav(profilePathFor(next), { replace: true });
-      }
-    } catch (e) {
-      toast.error(errMessage(e));
-    } finally {
-      setAvatarBusy(false);
-      if (avatarRef.current) avatarRef.current.value = '';
-    }
-  }
-
-  async function onPickBanner(file: File | undefined) {
-    if (!file || !api.updateAuthorBanner) return;
-    setBannerBusy(true);
-    try {
-      const out = await optimizeImageFile(file, { maxEdge: 1920, quality: 0.82, maxBytes: 900_000 });
-      const next = await api.updateAuthorBanner({ banner_blob: out.blob });
-      setMyAuthor((prev) => (prev ? {
-        ...prev,
-        banner_url: next.banner_url ?? null,
-        banner_path: null,
-      } : prev));
-      toast.ok('อัปเดตพื้นหลังการ์ดแล้ว');
-    } catch (e) {
-      toast.error(errMessage(e));
-    } finally {
-      setBannerBusy(false);
-      if (bannerRef.current) bannerRef.current.value = '';
-    }
-  }
-
-  async function clearBanner() {
-    if (!api.updateAuthorBanner) return;
-    setBannerBusy(true);
-    try {
-      const next = await api.updateAuthorBanner({ clear_banner: true });
-      setMyAuthor((prev) => (prev ? {
-        ...prev,
-        banner_url: next.banner_url ?? null,
-        banner_path: null,
-      } : prev));
-      toast.ok('ล้างพื้นหลังแล้ว');
-    } catch (e) {
-      toast.error(errMessage(e));
-    } finally {
-      setBannerBusy(false);
-    }
-  }
-
   async function saveBio() {
     if (!api.updateAuthorProfile || author?.status !== 'approved') return;
     const nextBio = bio.trim();
@@ -341,46 +288,36 @@ export function ProfilePage() {
 
   const profile = viewed;
   const handle = profileSlugFor(profile);
-  const canEditBanner = Boolean(
-    isOwn && author?.status === 'approved' && api.updateAuthorBanner,
-  );
   const cardBannerUrl =
     author?.status === 'approved' ? (author.banner_url?.trim() || '') : '';
-  const cardBannerStyle = cardBannerUrl
-    ? { ['--profile-card-banner' as string]: `url(${JSON.stringify(cardBannerUrl)})` }
-    : undefined;
+  const collectionBgUrl = !cardBannerUrl ? (collectionLook?.background_preview_url?.trim() || '') : '';
+  const cardBannerStyle = {
+    ...(cardBannerUrl
+      ? { ['--profile-card-banner' as string]: `url(${JSON.stringify(cardBannerUrl)})` }
+      : {}),
+    ...(collectionBgUrl
+      ? { ['--collection-bg' as string]: `url(${JSON.stringify(collectionBgUrl)})` }
+      : {}),
+  } as CSSProperties;
 
   function renderIdentity(opts?: { editable?: boolean }) {
     const editable = Boolean(opts?.editable && isOwn);
     return (
       <>
         <div className="profile-id">
-          <div className={`profile-av-wrap${editable ? ' is-editing' : ''}`}>
+          <div className="profile-av-wrap">
             <UserAvatar
               name={editable ? (name || profile.display_name) : profile.display_name}
               src={profile.avatar_url ?? null}
               className="profile-av"
             />
-            {editable ? (
-              <>
-                <button
-                  type="button"
-                  className="profile-av-edit"
-                  disabled={avatarBusy}
-                  onClick={() => avatarRef.current?.click()}
-                >
-                  {avatarBusy ? 'กำลังอัปโหลด…' : 'เปลี่ยนรูป'}
-                </button>
-                <input
-                  ref={avatarRef}
-                  type="file"
-                  accept="image/*"
-                  hidden
-                  onChange={(e) => {
-                    void onPickAvatar(e.target.files?.[0]);
-                  }}
-                />
-              </>
+            {collectionLook?.frame_preview_url ? (
+              <CollectionAssetImage
+                src={collectionLook.frame_preview_url}
+                alt=""
+                className="profile-collection-frame"
+                fallbackLabel=""
+              />
             ) : null}
           </div>
           <div className="profile-id-copy">
@@ -508,71 +445,7 @@ export function ProfilePage() {
         disabled={bioBusy}
         placeholder="แนะนำตัวสั้น ๆ บนหน้า Creator"
       />
-      {canEditBanner ? (
-        <div className="profile-card-banner-actions">
-          <input
-            ref={bannerRef}
-            type="file"
-            accept="image/*"
-            hidden
-            onChange={(e) => {
-              void onPickBanner(e.target.files?.[0]);
-            }}
-          />
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm"
-            disabled={bannerBusy}
-            onClick={() => bannerRef.current?.click()}
-          >
-            <IconImage size={16} />
-            <span>{bannerBusy ? 'กำลังอัปโหลด…' : cardBannerUrl ? 'เปลี่ยนพื้นหลังการ์ด' : 'ตั้งพื้นหลังการ์ด'}</span>
-          </button>
-          {cardBannerUrl ? (
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              disabled={bannerBusy}
-              onClick={() => { void clearBanner(); }}
-            >
-              <IconX size={16} />
-              <span>ล้างพื้นหลัง</span>
-            </button>
-          ) : null}
-        </div>
-      ) : null}
-    </div>
-  ) : canEditBanner ? (
-    <div className="profile-card-banner-actions">
-      <input
-        ref={bannerRef}
-        type="file"
-        accept="image/*"
-        hidden
-        onChange={(e) => {
-          void onPickBanner(e.target.files?.[0]);
-        }}
-      />
-      <button
-        type="button"
-        className="btn btn-ghost btn-sm"
-        disabled={bannerBusy}
-        onClick={() => bannerRef.current?.click()}
-      >
-        <IconImage size={16} />
-        <span>{bannerBusy ? 'กำลังอัปโหลด…' : cardBannerUrl ? 'เปลี่ยนพื้นหลังการ์ด' : 'ตั้งพื้นหลังการ์ด'}</span>
-      </button>
-      {cardBannerUrl ? (
-        <button
-          type="button"
-          className="btn btn-ghost btn-sm"
-          disabled={bannerBusy}
-          onClick={() => { void clearBanner(); }}
-        >
-          <IconX size={16} />
-          <span>ล้างพื้นหลัง</span>
-        </button>
-      ) : null}
+      <p className="profile-card-edit-note">รูปโปรไฟล์ กรอบ และพื้นหลังการ์ดกำหนดโดยแอดมินหรือรางวัลกิจกรรม</p>
     </div>
   ) : null;
 
@@ -581,7 +454,7 @@ export function ProfilePage() {
       <div className="profile-frame">
         <aside className="profile-rail">
           <div
-            className={`profile-rail-card${cardBannerUrl ? ' has-banner' : ''}${publicProfileTo && isOwn ? ' has-toolbar' : ''}`}
+            className={`profile-rail-card${cardBannerUrl ? ' has-banner' : ''}${collectionBgUrl ? ' has-collection-bg' : ''}${publicProfileTo && isOwn ? ' has-toolbar' : ''}`}
             style={cardBannerStyle}
           >
             {cardToolbar}
@@ -604,7 +477,7 @@ export function ProfilePage() {
         <div className="profile-main">
           {/* Mobile-only hero strip (rail card hidden on small via CSS swap) */}
           <header
-            className={`profile-hero profile-hero-mobile${cardBannerUrl ? ' has-banner' : ''}`}
+            className={`profile-hero profile-hero-mobile${cardBannerUrl ? ' has-banner' : ''}${collectionBgUrl ? ' has-collection-bg' : ''}`}
             style={cardBannerStyle}
           >
             <div className="profile-hero-inner">{renderIdentity()}</div>
@@ -648,14 +521,6 @@ export function ProfilePage() {
                         autoComplete="nickname"
                       />
                     </div>
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-sm"
-                      disabled={avatarBusy}
-                      onClick={() => avatarRef.current?.click()}
-                    >
-                      {avatarBusy ? 'กำลังอัปโหลดรูป…' : 'เปลี่ยนรูปโปรไฟล์'}
-                    </button>
                     {cardCreatorFields}
                   </div>
                 </div>

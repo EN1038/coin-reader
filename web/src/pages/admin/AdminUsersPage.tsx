@@ -27,6 +27,14 @@ const STATUS_FILTERS: { value: StatusFilter; label: string }[] = [
   { value: 'closed', label: 'แบน' },
 ];
 
+const FRAME_OPTIONS = [
+  { value: 'none', label: 'ไม่มีกรอบ' },
+  { value: 'bronze', label: 'Bronze' },
+  { value: 'silver', label: 'Silver' },
+  { value: 'gold', label: 'Gold' },
+  { value: 'platinum', label: 'Platinum' },
+];
+
 function statusBadge(status: string): 'ok' | 'note' | 'danger' {
   if (status === 'active') return 'ok';
   if (status === 'suspended') return 'note';
@@ -71,6 +79,12 @@ export function AdminUsersPage() {
   const [busyUser, setBusyUser] = useState<string | null>(null);
   const [topupMode, setTopupMode] = useState<'pack' | 'custom'>('pack');
   const [topupOpen, setTopupOpen] = useState(false);
+  const [cosmeticModal, setCosmeticModal] = useState<{
+    target: AdminUserRow;
+    avatar_url: string;
+    comment_frame: string;
+    author_banner_url: string;
+  } | null>(null);
   const [statusModal, setStatusModal] = useState<{
     target: AdminUserRow;
     next: 'suspended' | 'closed';
@@ -138,6 +152,23 @@ export function AdminUsersPage() {
   function closeTopup() {
     setTopupOpen(false);
     setTopupMode('pack');
+  }
+
+  function openCosmetics(target: AdminUserRow) {
+    if (!api.adminSetProfileCosmetics) {
+      toast.error('API ของตกแต่งโปรไฟล์ยังไม่พร้อม');
+      return;
+    }
+    setCosmeticModal({
+      target,
+      avatar_url: target.avatar_url ?? '',
+      comment_frame: target.comment_frame ?? 'none',
+      author_banner_url: target.author_banner_url ?? '',
+    });
+  }
+
+  function closeCosmetics() {
+    setCosmeticModal(null);
   }
 
   const filtered = useMemo(() => {
@@ -270,6 +301,25 @@ export function AdminUsersPage() {
     try {
       await api.adminSetProfileStatus(target.user_id, 'active', 'ปลดโดยแอดมิน');
       toast.ok('ปลดระงับแล้ว');
+      await load();
+    } catch (e) {
+      toast.error(errMessage(e));
+    } finally {
+      setBusyUser(null);
+    }
+  }
+
+  async function saveCosmetics() {
+    if (!cosmeticModal || !api.adminSetProfileCosmetics) return;
+    setBusyUser(cosmeticModal.target.user_id);
+    try {
+      await api.adminSetProfileCosmetics(cosmeticModal.target.user_id, {
+        avatar_url: cosmeticModal.avatar_url.trim() || null,
+        comment_frame: cosmeticModal.comment_frame || 'none',
+        author_banner_url: cosmeticModal.author_banner_url.trim() || null,
+      });
+      toast.ok('อัปเดตของตกแต่งแล้ว');
+      closeCosmetics();
       await load();
     } catch (e) {
       toast.error(errMessage(e));
@@ -451,6 +501,62 @@ export function AdminUsersPage() {
         )}
       </AdminModal>
 
+      <AdminModal
+        open={!!cosmeticModal}
+        title="ของตกแต่งโปรไฟล์"
+        onClose={closeCosmetics}
+      >
+        {cosmeticModal && (
+          <div className="admin-detail">
+            <p className="muted" style={{ fontSize: 13, margin: '0 0 12px', lineHeight: 1.45 }}>
+              กำหนดของตกแต่งให้ “{cosmeticModal.target.display_name || cosmeticModal.target.email}”
+            </p>
+            <label className="field">
+              <span>URL รูปโปรไฟล์</span>
+              <TextInput
+                value={cosmeticModal.avatar_url}
+                onChange={(e) => setCosmeticModal({ ...cosmeticModal, avatar_url: e.target.value })}
+                placeholder="https://..."
+                aria-label="URL รูปโปรไฟล์"
+              />
+            </label>
+            <label className="field">
+              <span>กรอบคอมเมนต์</span>
+              <Select
+                value={cosmeticModal.comment_frame}
+                onChange={(v) => setCosmeticModal({ ...cosmeticModal, comment_frame: v })}
+                options={FRAME_OPTIONS}
+                aria-label="กรอบคอมเมนต์"
+              />
+            </label>
+            {cosmeticModal.target.author_id ? (
+              <label className="field">
+                <span>URL พื้นหลัง Creator</span>
+                <TextInput
+                  value={cosmeticModal.author_banner_url}
+                  onChange={(e) => setCosmeticModal({ ...cosmeticModal, author_banner_url: e.target.value })}
+                  placeholder="https://..."
+                  aria-label="URL พื้นหลัง Creator"
+                />
+              </label>
+            ) : null}
+            <div className="admin-modal-actions">
+              <button type="button" className="btn btn-ghost" onClick={closeCosmetics}>
+                ยกเลิก
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={busyUser === cosmeticModal.target.user_id}
+                onClick={() => { void saveCosmetics(); }}
+              >
+                {busyUser === cosmeticModal.target.user_id ? 'กำลังบันทึก…' : 'บันทึก'}
+              </button>
+            </div>
+          </div>
+        )}
+      </AdminModal>
+
       <div className="card admin-table-card" style={{ marginTop: 14 }}>
         <div style={{ display: 'flex', gap: 10, marginBottom: 12, flexWrap: 'wrap', alignItems: 'center' }}>
           <SearchInput
@@ -535,6 +641,14 @@ export function AdminUsersPage() {
                         onClick={() => openTopup(a.user_id)}
                       >
                         เติมเงิน
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        disabled={busyRow}
+                        onClick={() => openCosmetics(a)}
+                      >
+                        ตกแต่ง
                       </button>
                       {a.status !== 'active' && (
                         <button

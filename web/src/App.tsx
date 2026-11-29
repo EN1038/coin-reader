@@ -68,6 +68,15 @@ import { AdminCoinPacksPage } from './pages/admin/AdminCoinPacksPage';
 import { AdminTiersPage } from './pages/admin/AdminTiersPage';
 import { AdminReaderRanksPage } from './pages/admin/AdminReaderRanksPage';
 import { AdminTopupCyclePage } from './pages/admin/AdminTopupCyclePage';
+import { AdminLegalPagesPage } from './pages/admin/AdminLegalPagesPage';
+import { AdminCollectionPage } from './pages/admin/AdminCollectionPage';
+import { AdminAchievementsPage } from './pages/admin/AdminAchievementsPage';
+import { MyCollectionPage } from './pages/collection/MyCollectionPage';
+import { ProfileCollectionPickerPage } from './pages/collection/ProfileCollectionPickerPage';
+import { ReaderStatsPage } from './pages/collection/ReaderStatsPage';
+import { MyAchievementsPage } from './pages/collection/MyAchievementsPage';
+import { DiscoverCollectionPage } from './pages/collection/DiscoverCollectionPage';
+import { WriterCollectionStatsPage } from './pages/writer/WriterCollectionStatsPage';
 
 export default function App() {
   return (
@@ -100,7 +109,12 @@ export default function App() {
             <Route path="history" element={<HistoryPage />} />
             <Route path="me" element={<MePage />} />
             <Route path="u/:slug" element={<ProfilePage />} />
+            <Route path="me/collection" element={<MyCollectionPage />} />
+            <Route path="me/collection/discover" element={<DiscoverCollectionPage />} />
+            <Route path="me/stats" element={<ReaderStatsPage />} />
+            <Route path="me/achievements" element={<MyAchievementsPage />} />
             <Route path="me/settings" element={<SettingsPage />} />
+            <Route path="me/settings/collection" element={<ProfileCollectionPickerPage />} />
             <Route path="me/settings/devices" element={<DevicesPage />} />
             <Route path="me/settings/delete" element={<DeleteAccountPage />} />
             <Route path="help" element={<HelpPage />} />
@@ -123,6 +137,7 @@ export default function App() {
               <Route path="commission" element={<WriterCommissionPage />} />
               <Route path="reports" element={<WriterReportsPage />} />
               <Route path="comments" element={<WriterCommentsPage />} />
+              <Route path="stats" element={<WriterCollectionStatsPage />} />
               <Route path="notifications" element={<WriterNotificationsPage />} />
               <Route path="terms" element={<WriterTermsPage />} />
               <Route path="register" element={<WriterRegisterPage />} />
@@ -151,6 +166,9 @@ export default function App() {
               <Route path="ledger" element={<AdminLedgerPage />} />
               <Route path="payouts" element={<AdminPayoutsPage />} />
               <Route path="refunds" element={<AdminRefundsPage />} />
+              <Route path="legal" element={<AdminLegalPagesPage />} />
+              <Route path="collection" element={<AdminCollectionPage />} />
+              <Route path="achievements" element={<AdminAchievementsPage />} />
             </Route>
 
             <Route path="*" element={<Navigate to="/" replace />} />

@@ -1,7 +1,9 @@
 import type {
   SessionUser, UnlockRecord, BookshelfItem, ReadingProgress, LedgerEntry, ReaderComment,
   Work, Chapter, Category, CategoryIconKey, HeroBanner, WorkType, UserDevice,
+  LegalPageDoc, LegalPageId,
 } from '../types';
+import { LEGAL_PAGE_DEFAULTS } from '../legalDefaults';
 import { MAX_USER_DEVICES } from '../device';
 import {
   seedWorks, seedChapters, seedContents, seedPacks, seedAuthors, DEMO_PASSWORD,
@@ -449,6 +451,8 @@ export interface MockState {
   topupCycleAwards: Record<string, { user_id: string; bonus_total: number }>;
   /** Per user+pack: purchase / bonus claim counts */
   packClaims: Record<string, { purchase_count: number; bonus_claim_count: number }>;
+  /** CMS legal docs (tos / privacy / coins) */
+  legalPages: Record<LegalPageId, LegalPageDoc>;
 }
 
 function seedBanners(): HeroBanner[] {
@@ -679,6 +683,11 @@ function defaultState(): MockState {
     writerTierDefs: WRITER_TIERS.map((t) => ({ ...t })),
     topupCycleAwards: {},
     packClaims: {},
+    legalPages: {
+      tos: { ...LEGAL_PAGE_DEFAULTS.tos },
+      privacy: { ...LEGAL_PAGE_DEFAULTS.privacy },
+      coins: { ...LEGAL_PAGE_DEFAULTS.coins },
+    },
     readerEconomy: {
       [demoUser.id]: {
         lifetime_topup: 0,
@@ -774,6 +783,11 @@ function normalize(parsed: Partial<MockState>): MockState {
     ).map((t) => ({ ...t })),
     topupCycleAwards: { ...(parsed.topupCycleAwards ?? {}) },
     packClaims: { ...(parsed.packClaims ?? {}) },
+    legalPages: {
+      tos: { ...LEGAL_PAGE_DEFAULTS.tos, ...(parsed.legalPages?.tos ?? {}) },
+      privacy: { ...LEGAL_PAGE_DEFAULTS.privacy, ...(parsed.legalPages?.privacy ?? {}) },
+      coins: { ...LEGAL_PAGE_DEFAULTS.coins, ...(parsed.legalPages?.coins ?? {}) },
+    },
   };
   // Keep WRITER_TIERS in sync so mock promote/fee logic sees admin create/edit/delete.
   {
@@ -1049,6 +1063,36 @@ export const mockDb = {
       summary: `ลบหมวด · ${cat?.name ?? id}`,
     });
     save(state);
+  },
+
+  getLegalPage(id: LegalPageId): LegalPageDoc {
+    return { ...(state.legalPages[id] ?? LEGAL_PAGE_DEFAULTS[id]) };
+  },
+
+  adminListLegalPages(): LegalPageDoc[] {
+    return (['tos', 'privacy', 'coins'] as LegalPageId[]).map((id) => this.getLegalPage(id));
+  },
+
+  adminUpsertLegalPage(input: {
+    id: LegalPageId;
+    title: string;
+    version: string;
+    effective_label: string;
+    body_html: string;
+  }): LegalPageDoc {
+    const title = input.title.trim();
+    if (!title) throw new Error('TITLE_REQUIRED');
+    const next: LegalPageDoc = {
+      id: input.id,
+      title,
+      version: (input.version || '').trim(),
+      effective_label: (input.effective_label || '').trim(),
+      body_html: input.body_html || '',
+      updated_at: nowIso(),
+    };
+    state.legalPages = { ...state.legalPages, [input.id]: next };
+    save(state);
+    return { ...next };
   },
 
   listBanners(activeOnly = true): HeroBanner[] {
@@ -1958,6 +2002,21 @@ export const mockDb = {
     };
     if (i >= 0) state.writerBlocks[i] = { ...state.writerBlocks[i], note: row.note };
     else state.writerBlocks = [row, ...state.writerBlocks];
+    // Hide existing visible comments on this creator's works
+    const workIds = new Set(
+      state.writerWorks.filter((w) => w.author_id === authorId).map((w) => w.id),
+    );
+    const chapterIds = new Set(
+      state.writerChapters.filter((c) => workIds.has(c.work_id)).map((c) => c.id),
+    );
+    state.comments = state.comments.map((c) => {
+      if (c.user_id !== userId || (c.status ?? 'visible') !== 'visible') return c;
+      const isWork = (c.chapter_id || '').startsWith('work:');
+      const wid = isWork ? (c.chapter_id || '').slice(5) : null;
+      const onWork = (wid && workIds.has(wid))
+        || (!isWork && c.chapter_id && chapterIds.has(c.chapter_id));
+      return onWork ? { ...c, status: 'hidden' as const } : c;
+    });
     save(state);
     return { user_id: userId, blocked: true };
   },
@@ -2535,11 +2594,39 @@ export const mockDb = {
       .sort((a, b) => b.created_at.localeCompare(a.created_at));
   },
 
+  isBlockedFromCommenting(userId: string, chapterId?: string | null, workId?: string | null): boolean {
+    let authorId: string | null = null;
+    if (workId) {
+      const w = state.writerWorks.find((x) => x.id === workId) ?? mockDb.works.find((x) => x.id === workId);
+      authorId = w && 'author_id' in w ? String((w as { author_id?: string }).author_id ?? '') || null : null;
+    }
+    if (!authorId && chapterId) {
+      if (chapterId.startsWith('work:')) {
+        const wid = chapterId.slice(5);
+        const w = state.writerWorks.find((x) => x.id === wid) ?? mockDb.works.find((x) => x.id === wid);
+        authorId = w && 'author_id' in w ? String((w as { author_id?: string }).author_id ?? '') || null : null;
+      } else {
+        const ch = state.writerChapters.find((c) => c.id === chapterId)
+          ?? mockDb.chapters.find((c) => c.id === chapterId);
+        const wid = ch?.work_id;
+        if (wid) {
+          const w = state.writerWorks.find((x) => x.id === wid) ?? mockDb.works.find((x) => x.id === wid);
+          authorId = w && 'author_id' in w ? String((w as { author_id?: string }).author_id ?? '') || null : null;
+        }
+      }
+    }
+    if (!authorId) return false;
+    return state.writerBlocks.some((b) => b.author_id === authorId && b.blocked_user_id === userId);
+  },
+
   addComment(userId: string, chapterId: string, body: string): ReaderComment {
     const text = body.trim();
     if (text.length < 1 || text.length > 1000) throw new Error('VALIDATION');
     const isWorkThread = chapterId.startsWith('work:');
     if (!isWorkThread && !mockDb.canRead(userId, chapterId)) throw new Error('UNAUTHORIZED');
+    if (mockDb.isBlockedFromCommenting(userId, chapterId, isWorkThread ? chapterId.slice(5) : null)) {
+      throw new Error('BLOCKED');
+    }
     const acc = Object.values(state.accounts).find((a) => a.user.id === userId);
     const eco = mockDb.ensureReaderEconomy(userId);
     const row: ReaderComment = {
@@ -2888,7 +2975,7 @@ export const mockDb = {
     eco.cycle_mid_awarded = result.mid_awarded;
     eco.cycle_lifetime_bonus = result.lifetime_bonus_gold;
     eco.cycles_completed = result.cycles_completed;
-    const status = buildTopupCycleStatus(
+    buildTopupCycleStatus(
       {
         progress: result.progress,
         mid_awarded: result.mid_awarded,
@@ -2900,7 +2987,6 @@ export const mockDb = {
       settings,
       mockDb.readerRankDefs(),
     );
-    eco.comment_frame = status.comment_frame;
     eco.tier_id = readerTierForLifetime(eco.lifetime_topup).id;
     state.topupCycleAwards[sourceTx] = { user_id: userId, bonus_total: result.bonus_total };
     if (result.bonus_total > 0) {
@@ -3589,6 +3675,47 @@ export const mockDb = {
     };
   },
 
+  adminSetProfileCosmetics(userId: string, input: {
+    avatar_url?: string | null;
+    comment_frame?: string | null;
+    author_banner_url?: string | null;
+  }) {
+    const entry = Object.entries(state.accounts).find(([, a]) => a.user.id === userId);
+    if (!entry) throw new Error('NOT_FOUND');
+    const [email, acc] = entry;
+    const frame = (input.comment_frame ?? 'none').trim() || 'none';
+    if (!['none', 'bronze', 'silver', 'gold', 'platinum'].includes(frame)) {
+      throw new Error('INVALID_FRAME');
+    }
+    const avatar = input.avatar_url?.trim() || null;
+    const banner = input.author_banner_url?.trim() || null;
+    state.accounts[email] = {
+      ...acc,
+      user: { ...acc.user, avatar_url: avatar },
+    };
+    if (state.user?.id === userId) {
+      state.user = { ...state.user, avatar_url: avatar };
+    }
+    const eco = mockDb.ensureReaderEconomy(userId);
+    eco.comment_frame = frame;
+    state.readerEconomy[userId] = eco;
+    const authorIdx = state.authorsRegistry.findIndex((a) => a.user_id === userId);
+    if (authorIdx >= 0) {
+      state.authorsRegistry[authorIdx] = {
+        ...state.authorsRegistry[authorIdx]!,
+        banner_url: banner,
+        banner_path: null,
+      };
+    }
+    save(state);
+    return {
+      user_id: userId,
+      avatar_url: avatar,
+      comment_frame: frame,
+      author_banner_url: authorIdx >= 0 ? banner : null,
+    };
+  },
+
   adminNotifyReader(userId: string, title: string, body: string) {
     const acc = Object.values(state.accounts).find((a) => a.user.id === userId);
     if (!acc) throw new Error('NOT_FOUND');
@@ -3993,7 +4120,7 @@ export const mockDb = {
     state.readerRankDefs = defs;
     let refreshed = 0;
     for (const [userId, eco] of Object.entries(state.readerEconomy)) {
-      const status = buildTopupCycleStatus(
+      buildTopupCycleStatus(
         {
           progress: eco.cycle_progress ?? 0,
           mid_awarded: eco.cycle_mid_awarded ?? false,
@@ -4005,7 +4132,6 @@ export const mockDb = {
         state.topupCycleSettings ?? DEFAULT_TOPUP_CYCLE_SETTINGS,
         defs,
       );
-      eco.comment_frame = status.comment_frame;
       state.readerEconomy[userId] = eco;
       refreshed += 1;
     }

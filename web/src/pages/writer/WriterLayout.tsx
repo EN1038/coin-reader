@@ -58,6 +58,7 @@ const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
     items: [
       { to: '/writer/reports', label: 'รายงาน', icon: <IconFlag size={16} /> },
       { to: '/writer/comments', label: 'คอมเมนต์', icon: <IconThumbsUp size={16} /> },
+      { to: '/writer/stats', label: 'สถิติ Creator', shortLabel: 'สถิติ', icon: <IconTrophy size={16} /> },
       { to: '/writer/notifications', label: 'การแจ้งเตือน', shortLabel: 'แจ้งเตือน', icon: <IconBell size={16} /> },
     ],
   },

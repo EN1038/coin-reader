@@ -5,6 +5,9 @@ import type {
   Work, Chapter, ChapterContent, CoinPack, SessionUser,
   UnlockResult, BookshelfItem, ReadingProgress, LedgerEntry, Category,
   HeroBanner, WriterWork, WriterChapter, WorkOrigin, ReaderComment, UserDevice,
+  LegalPageDoc, LegalPageId, CollectionItem, CollectionOwnershipRow,
+  CollectionEquipmentInfo, CollectionGrantHistoryRow, CollectionSettingsInfo, QualifiedReadResult,
+  CollectionPublicEquipment,
 } from '../types';
 import { COVER_DEFAULT } from '../brand';
 import { getShowAdultCatalog, workIsAdult } from '../adultCatalog';
@@ -49,6 +52,7 @@ const FALLBACK_BANNERS: HeroBanner[] = [
 ];
 
 const COVER_SIGN_TTL = 60 * 60; // 1 hour — refresh on each fetch; never persist
+const COLLECTION_SIGN_TTL = 60 * 30;
 
 function withCover(work: Work): Work {
   return { ...work, cover_url: work.cover_url?.trim() || COVER_DEFAULT };
@@ -104,6 +108,32 @@ async function hydrateWriterWorkCovers(works: WriterWork[]): Promise<WriterWork[
       ? { ...w, cover_url: signed.get(w.cover_path) ?? null }
       : { ...w, cover_url: w.cover_url || null }
   ));
+}
+
+async function signCollectionAssetPaths(paths: Array<string | null | undefined>): Promise<Map<string, string>> {
+  const unique = [...new Set(paths.map((p) => String(p ?? '').trim()).filter(Boolean))];
+  const out = new Map<string, string>();
+  if (!unique.length) return out;
+  const { data, error } = await sb().storage.from('collection-assets').createSignedUrls(unique, COLLECTION_SIGN_TTL);
+  if (error || !data) return out;
+  for (const row of data) {
+    if (row.path && row.signedUrl && !row.error) out.set(row.path, row.signedUrl);
+  }
+  return out;
+}
+
+async function hydrateCollectionItems<T extends {
+  preview_object_path?: string | null;
+  thumbnail_object_path?: string | null;
+  asset_object_path?: string | null;
+}>(rows: T[]): Promise<Array<T & { preview_url?: string | null; thumbnail_url?: string | null; asset_url?: string | null }>> {
+  const signed = await signCollectionAssetPaths(rows.flatMap((r) => [r.preview_object_path, r.thumbnail_object_path, r.asset_object_path]));
+  return rows.map((r) => ({
+    ...r,
+    preview_url: r.preview_object_path ? (signed.get(r.preview_object_path) ?? null) : null,
+    thumbnail_url: r.thumbnail_object_path ? (signed.get(r.thumbnail_object_path) ?? null) : null,
+    asset_url: r.asset_object_path ? (signed.get(r.asset_object_path) ?? null) : null,
+  }));
 }
 
 /** Attach profiles.avatar_url for each work.author_id (authors.user_id → profiles). */
@@ -362,7 +392,7 @@ async function hydrateComments(rows: Array<Record<string, unknown>>): Promise<Re
   const userIds = [...new Set(rows.map((r) => String(r.user_id)))];
   const me = await mapUser({ allowInactive: true }).catch(() => null);
   const [{ data: profiles }, { data: likes }] = await Promise.all([
-    sb().from('profiles').select('id,display_name,avatar_url,comment_frame').in('id', userIds),
+    sb().from('profiles').select('id,display_name,avatar_url,profile_frame').in('id', userIds),
     sb().from('comment_likes').select('comment_id,user_id').in('comment_id', ids),
   ]);
   const profileById = new Map(
@@ -370,13 +400,13 @@ async function hydrateComments(rows: Array<Record<string, unknown>>): Promise<Re
       id: string;
       display_name: string | null;
       avatar_url?: string | null;
-      comment_frame?: string | null;
+      profile_frame?: string | null;
     }>).map((p) => [
       p.id,
       {
         display_name: p.display_name || 'ผู้อ่าน',
         avatar_url: p.avatar_url ?? null,
-        comment_frame: p.comment_frame ?? 'none',
+        comment_frame: p.profile_frame ?? 'none',
       },
     ]),
   );
@@ -420,7 +450,14 @@ async function insertComment(input: {
   if (input.chapter_id) payload.chapter_id = input.chapter_id;
   if (input.work_id) payload.work_id = input.work_id;
   const { data, error } = await sb().from('comments').insert(payload).select('id,chapter_id,work_id,user_id,body,created_at').single();
-  if (error) throw new ApiError(400, 'VALIDATION', error.message);
+  if (error) {
+    const msg = error.message || '';
+    // RLS reject when creator blocked this reader
+    if (/row-level security|policy|violates/i.test(msg)) {
+      throw new ApiError(403, 'FORBIDDEN', 'คุณถูก Creator บล็อก ไม่สามารถคอมเมนต์ได้');
+    }
+    throw new ApiError(400, 'VALIDATION', msg);
+  }
   const list = await hydrateComments([data as Record<string, unknown>]);
   return list[0]!;
 }
@@ -981,6 +1018,108 @@ export const realApi: CoinReaderApi = {
     }));
   },
 
+  async getLegalPage(id) {
+    const { data, error } = await sb().rpc('get_legal_page', { p_id: id });
+    if (error) {
+      const msg = error.message || '';
+      if (/schema cache|Could not find|does not exist|PGRST202/i.test(msg)) return null;
+      throw new ApiError(400, 'VALIDATION', msg);
+    }
+    if (!data) return null;
+    return mapLegalPage(data as Record<string, unknown>);
+  },
+
+  async adminListLegalPages() {
+    const { data, error } = await sb().rpc('admin_list_legal_pages');
+    if (error) {
+      const msg = error.message || '';
+      if (/schema cache|Could not find|does not exist|PGRST202/i.test(msg)) {
+        throw new ApiError(400, 'VALIDATION', 'ยังไม่มีตารางนโยบาย — รัน migration 0080');
+      }
+      throw new ApiError(400, 'VALIDATION', msg);
+    }
+    return (Array.isArray(data) ? data as Array<Record<string, unknown>> : []).map(mapLegalPage);
+  },
+
+  async adminUpsertLegalPage(input) {
+    const { data, error } = await sb().rpc('admin_upsert_legal_page', {
+      p_id: input.id,
+      p_title: input.title,
+      p_version: input.version,
+      p_effective_label: input.effective_label,
+      p_body_html: input.body_html,
+    });
+    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    return mapLegalPage((data ?? {}) as Record<string, unknown>);
+  },
+
+  async collectionListDiscoverable(input = {}) {
+    const { data, error } = await sb().rpc('collection_list_discoverable', {
+      p_query: input.q?.trim() || null,
+      p_item_type: input.item_type || null,
+      p_rarity: input.rarity || null,
+      p_limit: Math.min(Math.max(input.limit ?? 100, 1), 200),
+      p_offset: Math.max(input.offset ?? 0, 0),
+    });
+    if (error) throw rpcErr(error.message);
+    const rows = (Array.isArray(data) ? data : []) as Array<Record<string, unknown>>;
+    return hydrateCollectionItems(rows.map(mapCollectionItem));
+  },
+
+  async collectionListOwned(userId) {
+    // Omit p_user so Postgres DEFAULT auth.uid() applies; explicit null overrides DEFAULT.
+    const { data, error } = await sb().rpc(
+      'collection_list_owned',
+      userId ? { p_user: userId } : {},
+    );
+    if (error) throw rpcErr(error.message);
+    const rows = (Array.isArray(data) ? data : []) as Array<Record<string, unknown>>;
+    return hydrateCollectionItems(rows.map(mapCollectionOwnershipRow));
+  },
+
+  async collectionGetEquipment(userId) {
+    const { data, error } = await sb().rpc(
+      'collection_get_equipment',
+      userId ? { p_user: userId } : {},
+    );
+    if (error) throw rpcErr(error.message);
+    return mapCollectionEquipment((data ?? {}) as Record<string, unknown>);
+  },
+
+  async collectionGetPublicEquipment(userId) {
+    const { data, error } = await sb().rpc('collection_get_public_equipment', {
+      p_user: userId,
+    });
+    if (error) throw rpcErr(error.message);
+    return hydrateCollectionPublicEquipment(mapCollectionPublicEquipment((data ?? {}) as Record<string, unknown>));
+  },
+
+  async collectionEquipItem(itemId) {
+    const { data, error } = await sb().rpc('collection_equip_item', {
+      p_item: itemId,
+    });
+    if (error) throw rpcErr(error.message);
+    return mapCollectionEquipment((data ?? {}) as Record<string, unknown>);
+  },
+
+  async collectionUnequipSlot(slot) {
+    const { data, error } = await sb().rpc('collection_unequip_slot', {
+      p_slot: slot,
+    });
+    if (error) throw rpcErr(error.message);
+    return mapCollectionEquipment((data ?? {}) as Record<string, unknown>);
+  },
+
+  async reportQualifiedReadProgress(chapterId, progress, signal = 'progress') {
+    const { data, error } = await sb().rpc('report_qualified_read_progress', {
+      p_chapter: chapterId,
+      p_progress: progress,
+      p_signal: signal,
+    });
+    if (error) throw rpcErr(error.message);
+    return mapQualifiedReadResult((data ?? {}) as Record<string, unknown>);
+  },
+
   async mockTopup(packId, _idempotencyKey) {
     // Soft-launch: no payment gateway — superadmin can mock an active CMS pack
     if (!this.softMockTopupPack) {
@@ -1411,7 +1550,16 @@ export const realApi: CoinReaderApi = {
     if (error) throw new ApiError(400, 'VALIDATION', error.message);
   },
 
-  async updatePassword(newPassword) {
+  async updatePassword(newPassword, currentPassword) {
+    if (currentPassword) {
+      const u = await mapUser();
+      if (!u?.email) throw new ApiError(401, 'UNAUTHORIZED');
+      const { error: authErr } = await sb().auth.signInWithPassword({
+        email: u.email,
+        password: currentPassword,
+      });
+      if (authErr) throw new ApiError(401, 'UNAUTHORIZED', 'รหัสผ่านปัจจุบันไม่ถูกต้อง');
+    }
     const { error } = await sb().auth.updateUser({ password: newPassword });
     if (error) throw new ApiError(400, 'VALIDATION', error.message);
   },
@@ -2666,9 +2814,12 @@ export const realApi: CoinReaderApi = {
       display_name: String(r.display_name ?? ''),
       status: String(r.status ?? 'active'),
       gold: Number(r.gold ?? 0),
+      avatar_url: r.avatar_url ? String(r.avatar_url) : null,
+      comment_frame: String(r.profile_frame ?? 'none'),
       author_id: r.author_id ? String(r.author_id) : null,
       author_status: r.author_status ? String(r.author_status) : null,
       author_display_name: r.author_display_name ? String(r.author_display_name) : null,
+      author_banner_url: r.author_banner_url ? String(r.author_banner_url) : null,
       created_at: String(r.created_at ?? ''),
       topup_deal: (r.topup_deal === 'standard' ? 'standard' : 'special') as 'special' | 'standard',
       cycle_progress: Number(r.cycle_progress ?? 0),
@@ -2677,6 +2828,219 @@ export const realApi: CoinReaderApi = {
       crm_notes: String(r.crm_notes ?? ''),
       crm_tags: Array.isArray(r.crm_tags) ? r.crm_tags.map(String) : [],
     }));
+  },
+
+  async adminListCollectionItems(input = {}) {
+    const { data, error } = await sb().rpc('admin_list_collection_items', {
+      p_query: input.q?.trim() || null,
+      p_item_type: input.item_type || null,
+      p_limit: Math.min(Math.max(input.limit ?? 200, 1), 500),
+      p_offset: Math.max(input.offset ?? 0, 0),
+    });
+    if (error) throw rpcErr(error.message);
+    const rows = (Array.isArray(data) ? data : []) as Array<Record<string, unknown>>;
+    return hydrateCollectionItems(rows.map(mapCollectionItem));
+  },
+
+  async adminUpsertCollectionItem(input) {
+    const patch = {
+      slug: input.slug,
+      name: input.name,
+      description: input.description ?? '',
+      item_type: input.item_type,
+      rarity: input.rarity,
+      is_limited: input.is_limited ?? false,
+      source_kind: input.source_kind ?? 'admin',
+      creator_user_id: input.creator_user_id ?? null,
+      related_work_id: input.related_work_id ?? null,
+      related_category_slugs: input.related_category_slugs ?? [],
+      preview_object_path: input.preview_object_path ?? null,
+      thumbnail_object_path: input.thumbnail_object_path ?? null,
+      asset_object_path: input.asset_object_path ?? null,
+      visibility: input.visibility ?? 'public',
+      review_status: input.review_status ?? 'approved',
+      distribution_status: input.distribution_status ?? 'distributing',
+      asset_status: input.asset_status ?? 'equippable',
+      metadata: input.metadata ?? {},
+      suspended_reason: input.suspended_reason ?? null,
+    };
+    const { data, error } = await sb().rpc('admin_upsert_collection_item', {
+      p_item_id: input.id ?? null,
+      p_patch: patch,
+    });
+    if (error) throw rpcErr(error.message);
+    const [row] = await hydrateCollectionItems([mapCollectionItem((data ?? {}) as Record<string, unknown>)]);
+    return row;
+  },
+
+  async adminGrantCollectionItem(input) {
+    const { data, error } = await sb().rpc('collection_grant_item', {
+      p_user: input.user_id,
+      p_item: input.item_id,
+      p_source_kind: input.source_kind ?? 'admin_manual',
+      p_source_ref: input.source_ref ?? null,
+      p_reason: input.reason ?? null,
+      p_idempotency_key: input.idempotency_key ?? null,
+      p_is_private_legacy: input.is_private_legacy ?? false,
+    });
+    if (error) throw rpcErr(error.message);
+    const row = (data ?? {}) as Record<string, unknown>;
+    return {
+      grant_id: String(row.grant_id ?? ''),
+      ownership_id: String(row.ownership_id ?? ''),
+      user_id: String(row.user_id ?? input.user_id),
+      item_id: String(row.item_id ?? input.item_id),
+      active_grant_count: Number(row.active_grant_count ?? 0),
+      replayed: Boolean(row.replayed),
+    };
+  },
+
+  async adminRevokeCollectionGrant(grantId, reason) {
+    const { data, error } = await sb().rpc('admin_revoke_collection_grant', {
+      p_grant_id: grantId,
+      p_reason: reason,
+    });
+    if (error) throw rpcErr(error.message);
+    const row = (data ?? {}) as Record<string, unknown>;
+    return {
+      grant_id: String(row.grant_id ?? grantId),
+      user_id: String(row.user_id ?? ''),
+      item_id: String(row.item_id ?? ''),
+      ownership_status: String(row.ownership_status ?? ''),
+    };
+  },
+
+  async adminRevokeCollectionOwnership(userId, itemId, reason) {
+    const { data, error } = await sb().rpc('admin_revoke_collection_ownership', {
+      p_user: userId,
+      p_item: itemId,
+      p_reason: reason,
+    });
+    if (error) throw rpcErr(error.message);
+    return mapCollectionOwnershipRow((data ?? {}) as Record<string, unknown>);
+  },
+
+  async adminListCollectionGrants(input = {}) {
+    const { data, error } = await sb().rpc('admin_list_collection_grants', {
+      p_user: input.user_id ?? null,
+      p_item: input.item_id ?? null,
+      p_limit: Math.min(Math.max(input.limit ?? 200, 1), 500),
+      p_offset: Math.max(input.offset ?? 0, 0),
+    });
+    if (error) throw rpcErr(error.message);
+    return ((data ?? []) as Array<Record<string, unknown>>).map(mapCollectionGrantHistoryRow);
+  },
+
+  async adminGetCollectionSettings() {
+    const { data, error } = await sb().rpc('collection_get_settings');
+    if (error) throw rpcErr(error.message);
+    return mapCollectionSettings((data ?? {}) as Record<string, unknown>);
+  },
+
+  async adminUpdateCollectionSettings(patch) {
+    const { data, error } = await sb().rpc('admin_update_collection_settings', {
+      p_patch: patch,
+    });
+    if (error) throw rpcErr(error.message);
+    return mapCollectionSettings((data ?? {}) as Record<string, unknown>);
+  },
+
+  async collectionReaderStats(userId) {
+    const args: Record<string, unknown> = {};
+    if (userId) args.p_user = userId;
+    const { data, error } = await sb().rpc('collection_reader_stats', args);
+    if (error) throw rpcErr(error.message);
+    return (data ?? {}) as Record<string, unknown>;
+  },
+
+  async collectionCreatorStats(authorId) {
+    const { data, error } = await sb().rpc('collection_creator_stats', {
+      p_author: authorId ?? null,
+    });
+    if (error) throw rpcErr(error.message);
+    return (data ?? {}) as Record<string, unknown>;
+  },
+
+  async collectionListMyAchievements() {
+    const { data, error } = await sb().rpc('collection_list_my_achievements');
+    if (error) throw rpcErr(error.message);
+    return (Array.isArray(data) ? data : []) as Array<Record<string, unknown>>;
+  },
+
+  async collectionListDiscoverable(input = {}) {
+    const { data, error } = await sb().rpc('collection_list_discoverable_v2', {
+      p_query: input.q ?? null,
+      p_limit: Math.min(Math.max(input.limit ?? 100, 1), 300),
+      p_offset: Math.max(input.offset ?? 0, 0),
+    });
+    if (error) throw rpcErr(error.message);
+    return (Array.isArray(data) ? data : []) as Array<Record<string, unknown>>;
+  },
+
+  async collectionUpsertPrivacySettings(patch) {
+    const { data, error } = await sb().rpc('collection_upsert_privacy_settings', { p_patch: patch });
+    if (error) throw rpcErr(error.message);
+    return (data ?? {}) as Record<string, unknown>;
+  },
+
+  async collectionRecomputeAffinity(year, month) {
+    const { data: userData } = await sb().auth.getUser();
+    const uid = userData.user?.id;
+    if (!uid) throw rpcErr('UNAUTHORIZED');
+    const { data, error } = await sb().rpc('collection_recompute_category_affinity', {
+      p_user: uid,
+      p_year: year,
+      p_month: month,
+    });
+    if (error) throw rpcErr(error.message);
+    await sb().rpc('collection_recompute_genre_achievement_counts', { p_user: uid });
+    return (data ?? {}) as Record<string, unknown>;
+  },
+
+  async adminListAchievements(input = {}) {
+    const { data, error } = await sb().rpc('admin_list_achievements', {
+      p_query: input.q ?? null,
+      p_limit: Math.min(Math.max(input.limit ?? 200, 1), 500),
+      p_offset: Math.max(input.offset ?? 0, 0),
+    });
+    if (error) throw rpcErr(error.message);
+    return (Array.isArray(data) ? data : []) as Array<Record<string, unknown>>;
+  },
+
+  async adminUpsertAchievement(input) {
+    const { data, error } = await sb().rpc('admin_upsert_achievement', {
+      p_id: (input.id as string | null | undefined) ?? null,
+      p_patch: input,
+    });
+    if (error) throw rpcErr(error.message);
+    return (data ?? {}) as Record<string, unknown>;
+  },
+
+  async adminGrantAchievement(userId, achievementId, sourceRef) {
+    const { data, error } = await sb().rpc('collection_grant_achievement', {
+      p_user: userId,
+      p_achievement: achievementId,
+      p_source_ref: sourceRef ?? null,
+    });
+    if (error) throw rpcErr(error.message);
+    return (data ?? {}) as Record<string, unknown>;
+  },
+
+  async adminSetProfileCosmetics(userId, input) {
+    const { data, error } = await sb().rpc('admin_set_profile_cosmetics', {
+      p_user: userId,
+      p_avatar_url: input.avatar_url ?? null,
+      p_profile_frame: input.comment_frame ?? null,
+      p_author_banner_url: input.author_banner_url ?? null,
+    });
+    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    const row = (data ?? {}) as Record<string, unknown>;
+    return {
+      user_id: String(row.user_id ?? userId),
+      avatar_url: row.avatar_url ? String(row.avatar_url) : null,
+      comment_frame: String(row.comment_frame ?? 'none'),
+      author_banner_url: row.author_banner_url ? String(row.author_banner_url) : null,
+    };
   },
 
   async adminListReaderCrmCohort(kind, days = 14, limit = 100, minGold = 100) {
@@ -3448,6 +3812,62 @@ export const realApi: CoinReaderApi = {
     const row = (data ?? {}) as Record<string, unknown>;
     return { id: String(row.id ?? commentId), status: String(row.status ?? status) };
   },
+
+  async writerListBlocks(limit = 200) {
+    const { data, error } = await sb().rpc('writer_list_blocks', {
+      p_limit: Math.min(Math.max(limit, 1), 500),
+    });
+    if (error) {
+      if (isMissingRpc(error.message)) return [];
+      throw rpcErr(error.message);
+    }
+    const rows = Array.isArray(data) ? (data as Array<Record<string, unknown>>) : [];
+    return rows.map((r) => ({
+      user_id: String(r.user_id ?? ''),
+      display_name: String(r.display_name ?? 'ผู้อ่าน'),
+      avatar_url: r.avatar_url ? String(r.avatar_url) : null,
+      note: r.note != null ? String(r.note) : null,
+      created_at: String(r.created_at ?? ''),
+    }));
+  },
+
+  async writerBlockUser(userId, note) {
+    const { data, error } = await sb().rpc('writer_block_user', {
+      p_user: userId,
+      p_note: note ?? null,
+    });
+    if (error) {
+      const msg = error.message || '';
+      if (isMissingRpc(msg)) {
+        throw new ApiError(503, 'VALIDATION', 'ยังไม่ได้ติดตั้ง migration 0081 (writer blocks)');
+      }
+      if (/CANNOT_BLOCK_SELF/i.test(msg)) {
+        throw new ApiError(400, 'VALIDATION', 'บล็อกตัวเองไม่ได้');
+      }
+      if (/USER_NOT_FOUND/i.test(msg)) {
+        throw new ApiError(404, 'NOT_FOUND', 'ไม่พบผู้ใช้');
+      }
+      throw rpcErr(msg);
+    }
+    const row = (data ?? {}) as Record<string, unknown>;
+    return { user_id: String(row.user_id ?? userId), blocked: Boolean(row.blocked ?? true) };
+  },
+
+  async writerUnblockUser(userId) {
+    const { data, error } = await sb().rpc('writer_unblock_user', { p_user: userId });
+    if (error) {
+      const msg = error.message || '';
+      if (isMissingRpc(msg)) {
+        throw new ApiError(503, 'VALIDATION', 'ยังไม่ได้ติดตั้ง migration 0081 (writer blocks)');
+      }
+      if (/NOT_FOUND/i.test(msg)) {
+        throw new ApiError(404, 'NOT_FOUND', 'ไม่พบรายการบล็อก');
+      }
+      throw rpcErr(msg);
+    }
+    const row = (data ?? {}) as Record<string, unknown>;
+    return { user_id: String(row.user_id ?? userId), blocked: Boolean(row.blocked ?? false) };
+  },
 };
 
 async function listWriterChaptersByWorkIdsImpl(workIds: string[]): Promise<Record<string, WriterChapter[]>> {
@@ -3763,5 +4183,149 @@ function mapAdminLedgerRow(row: Record<string, unknown>) {
     email: String(row.email ?? ''),
     display_name: String(row.display_name ?? ''),
     author_name: String(row.author_name ?? ''),
+  };
+}
+
+function mapLegalPage(row: Record<string, unknown>): LegalPageDoc {
+  const idRaw = String(row.id ?? 'tos');
+  const id: LegalPageId = idRaw === 'privacy' || idRaw === 'coins' || idRaw === 'tos' ? idRaw : 'tos';
+  return {
+    id,
+    title: String(row.title ?? ''),
+    version: String(row.version ?? ''),
+    effective_label: String(row.effective_label ?? ''),
+    body_html: String(row.body_html ?? ''),
+    updated_at: row.updated_at ? String(row.updated_at) : undefined,
+  };
+}
+
+function mapCollectionItem(row: Record<string, unknown>): CollectionItem {
+  return {
+    id: String(row.id ?? ''),
+    slug: String(row.slug ?? ''),
+    name: String(row.name ?? ''),
+    description: String(row.description ?? ''),
+    item_type: String(row.item_type ?? 'profile_frame') as CollectionItem['item_type'],
+    rarity: String(row.rarity ?? 'common') as CollectionItem['rarity'],
+    is_limited: Boolean(row.is_limited),
+    source_kind: String(row.source_kind ?? 'admin'),
+    creator_user_id: row.creator_user_id ? String(row.creator_user_id) : null,
+    related_work_id: row.related_work_id ? String(row.related_work_id) : null,
+    related_category_slugs: Array.isArray(row.related_category_slugs) ? row.related_category_slugs.map(String) : [],
+    preview_object_path: row.preview_object_path ? String(row.preview_object_path) : null,
+    thumbnail_object_path: row.thumbnail_object_path ? String(row.thumbnail_object_path) : null,
+    asset_object_path: row.asset_object_path ? String(row.asset_object_path) : null,
+    visibility: String(row.visibility ?? 'public') as CollectionItem['visibility'],
+    review_status: String(row.review_status ?? 'approved') as CollectionItem['review_status'],
+    distribution_status: String(row.distribution_status ?? 'distributing') as CollectionItem['distribution_status'],
+    asset_status: String(row.asset_status ?? 'equippable') as CollectionItem['asset_status'],
+    metadata: row.metadata && typeof row.metadata === 'object' ? row.metadata as Record<string, unknown> : {},
+    suspended_reason: row.suspended_reason ? String(row.suspended_reason) : null,
+    created_by: row.created_by ? String(row.created_by) : null,
+    created_at: row.created_at ? String(row.created_at) : undefined,
+    updated_at: row.updated_at ? String(row.updated_at) : undefined,
+  };
+}
+
+function mapCollectionOwnershipRow(row: Record<string, unknown>): CollectionOwnershipRow {
+  return {
+    ...mapCollectionItem(row),
+    ownership_id: String(row.ownership_id ?? row.id ?? ''),
+    item_id: String(row.item_id ?? row.id ?? ''),
+    ownership_status: String(row.ownership_status ?? 'active') as CollectionOwnershipRow['ownership_status'],
+    active_grant_count: Number(row.active_grant_count ?? 0),
+    is_private_legacy: Boolean(row.is_private_legacy),
+    acquired_at: String(row.acquired_at ?? row.created_at ?? ''),
+    last_granted_at: String(row.last_granted_at ?? row.updated_at ?? row.created_at ?? ''),
+    equipped_slot: row.equipped_slot ? String(row.equipped_slot) as CollectionOwnershipRow['equipped_slot'] : null,
+  };
+}
+
+function mapCollectionEquipment(row: Record<string, unknown>): CollectionEquipmentInfo {
+  return {
+    user_id: String(row.user_id ?? ''),
+    frame_item_id: row.frame_item_id ? String(row.frame_item_id) : null,
+    background_item_id: row.background_item_id ? String(row.background_item_id) : null,
+    badge_item_id: row.badge_item_id ? String(row.badge_item_id) : null,
+    title_item_id: row.title_item_id ? String(row.title_item_id) : null,
+    updated_at: row.updated_at ? String(row.updated_at) : undefined,
+  };
+}
+
+function mapCollectionPublicEquipment(row: Record<string, unknown>): CollectionPublicEquipment {
+  return {
+    user_id: String(row.user_id ?? ''),
+    frame_item_id: row.frame_item_id ? String(row.frame_item_id) : null,
+    background_item_id: row.background_item_id ? String(row.background_item_id) : null,
+    frame_preview_path: row.frame_preview_path ? String(row.frame_preview_path) : null,
+    background_preview_path: row.background_preview_path ? String(row.background_preview_path) : null,
+  };
+}
+
+async function hydrateCollectionPublicEquipment(row: CollectionPublicEquipment): Promise<CollectionPublicEquipment> {
+  const signed = await signCollectionAssetPaths([row.frame_preview_path, row.background_preview_path]);
+  return {
+    ...row,
+    frame_preview_url: row.frame_preview_path ? (signed.get(row.frame_preview_path) ?? null) : null,
+    background_preview_url: row.background_preview_path ? (signed.get(row.background_preview_path) ?? null) : null,
+  };
+}
+
+function mapCollectionGrantHistoryRow(row: Record<string, unknown>): CollectionGrantHistoryRow {
+  return {
+    grant_id: String(row.grant_id ?? ''),
+    user_id: String(row.user_id ?? ''),
+    item_id: String(row.item_id ?? ''),
+    item_name: String(row.item_name ?? ''),
+    item_slug: String(row.item_slug ?? ''),
+    source_kind: String(row.source_kind ?? 'admin_manual'),
+    source_ref: row.source_ref ? String(row.source_ref) : null,
+    actor_id: row.actor_id ? String(row.actor_id) : null,
+    reason: row.reason ? String(row.reason) : null,
+    granted_at: String(row.granted_at ?? ''),
+    revoked_at: row.revoked_at ? String(row.revoked_at) : null,
+    revoke_reason: row.revoke_reason ? String(row.revoke_reason) : null,
+  };
+}
+
+function mapCollectionSettings(row: Record<string, unknown>): CollectionSettingsInfo {
+  return {
+    collection_enabled: Boolean(row.collection_enabled),
+    profile_collection_picker_enabled: Boolean(row.profile_collection_picker_enabled),
+    qualified_reads_enabled: Boolean(row.qualified_reads_enabled),
+    max_asset_bytes: Number(row.max_asset_bytes ?? 0),
+    frame_max_width: Number(row.frame_max_width ?? 0),
+    frame_max_height: Number(row.frame_max_height ?? 0),
+    background_max_width: Number(row.background_max_width ?? 0),
+    background_max_height: Number(row.background_max_height ?? 0),
+    manga_threshold: Number(row.manga_threshold ?? 0),
+    novel_threshold: Number(row.novel_threshold ?? 0),
+    short_novel_chars: Number(row.short_novel_chars ?? 0),
+    short_manga_pages: Number(row.short_manga_pages ?? 0),
+    min_session_seconds_manga: Number(row.min_session_seconds_manga ?? 0),
+    min_session_seconds_novel: Number(row.min_session_seconds_novel ?? 0),
+    min_session_seconds_short: Number(row.min_session_seconds_short ?? 0),
+    qualification_rule_version: Number(row.qualification_rule_version ?? 1),
+    updated_at: row.updated_at ? String(row.updated_at) : undefined,
+  };
+}
+
+function mapQualifiedReadResult(row: Record<string, unknown>): QualifiedReadResult {
+  return {
+    accepted: Boolean(row.accepted),
+    qualified: Boolean(row.qualified),
+    reason: row.reason ? String(row.reason) : undefined,
+    chapter_id: row.chapter_id ? String(row.chapter_id) : undefined,
+    work_id: row.work_id ? String(row.work_id) : undefined,
+    content_type: row.content_type === 'manga' ? 'manga' : row.content_type === 'novel' ? 'novel' : undefined,
+    work_origin: row.work_origin === 'translation' ? 'translation' : row.work_origin === 'original' ? 'original' : undefined,
+    rule_version: row.rule_version != null ? Number(row.rule_version) : undefined,
+    max_progress: row.max_progress != null ? Number(row.max_progress) : undefined,
+    elapsed_seconds: row.elapsed_seconds != null ? Number(row.elapsed_seconds) : undefined,
+    required_seconds: row.required_seconds != null ? Number(row.required_seconds) : undefined,
+    threshold: row.threshold != null ? Number(row.threshold) : undefined,
+    short_threshold: row.short_threshold != null ? Number(row.short_threshold) : undefined,
+    progress_row: row.progress_row != null ? Number(row.progress_row) : undefined,
+    session_progress: row.session_progress != null ? Number(row.session_progress) : undefined,
   };
 }

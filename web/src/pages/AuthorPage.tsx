@@ -1,16 +1,29 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../lib/supabase';
 import type { Author, Work } from '../lib/types';
-import { IconBack, IconExternalLink, IconImage, IconUserPlus, IconX } from '../components/icons';
-import { SeriesCard } from '../components/SeriesCard';
+import {
+  IconBack,
+  IconBook,
+  IconCalendar,
+  IconExternalLink,
+  IconFacebook,
+  IconHome,
+  IconTrend,
+  IconTrophy,
+  IconUserPlus,
+} from '../components/icons';
+import { Cover } from '../components/CoverCard';
+import { RailSeriesCard, SeriesCard } from '../components/SeriesCard';
+import { SearchInput } from '../components/TextInput';
 import { UserAvatar } from '../components/UserAvatar';
 import { toast } from '../components/Toast';
 import { useApp, errMessage } from '../context/AppContext';
 import { formatCount } from '../lib/format';
 import { PageLoading } from '../components/PageLoading';
-import { optimizeImageFile } from '../lib/optimizeImage';
 import { profilePathFor, profileSlugFor } from '../lib/profileSlug';
+
+type TabId = 'home' | 'works';
 
 function pageUrlLabel(raw: string): string {
   try {
@@ -24,17 +37,47 @@ function pageUrlLabel(raw: string): string {
   }
 }
 
+/** Rank only within this creator's works (not platform-wide). */
+function rankOwnerWorks(
+  ownerWorks: Work[],
+  mode: 'views' | 'weekly' | 'monthly',
+  limit = 5,
+): Work[] {
+  const msDay = 86_400_000;
+  const now = Date.now();
+  const windowMs = mode === 'weekly' ? 7 * msDay : mode === 'monthly' ? 30 * msDay : 0;
+
+  return ownerWorks
+    .slice()
+    .sort((a, b) => {
+      if (mode === 'views') {
+        if (b.views !== a.views) return b.views - a.views;
+        if (b.score !== a.score) return b.score - a.score;
+        return b.latest_at.localeCompare(a.latest_at);
+      }
+      // Within this profile: recent updates first, then views (local ranking)
+      const aRecent = now - new Date(a.latest_at).getTime() <= windowMs ? 1 : 0;
+      const bRecent = now - new Date(b.latest_at).getTime() <= windowMs ? 1 : 0;
+      if (bRecent !== aRecent) return bRecent - aRecent;
+      if (b.views !== a.views) return b.views - a.views;
+      return b.latest_at.localeCompare(a.latest_at);
+    })
+    .slice(0, limit);
+}
+
 export function AuthorPage() {
   const { authorId } = useParams();
   const nav = useNavigate();
   const { user } = useApp();
-  const bannerInputRef = useRef<HTMLInputElement>(null);
   const [author, setAuthor] = useState<Author | null>(null);
   const [works, setWorks] = useState<Work[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
-  const [bannerBusy, setBannerBusy] = useState(false);
   const [isOwner, setIsOwner] = useState(false);
+  const [tab, setTab] = useState<TabId>('home');
+  const [category, setCategory] = useState<string>('all');
+  const [workQuery, setWorkQuery] = useState('');
+  const [purchaseByWork, setPurchaseByWork] = useState<Map<string, number>>(() => new Map());
 
   useEffect(() => {
     let cancelled = false;
@@ -50,7 +93,7 @@ export function AuthorPage() {
         a = null;
       }
       if (!a) {
-        const all = await api.listWorks({ kind: 'manga' }).catch(() => [] as Work[]);
+        const all = await api.listWorks({}).catch(() => [] as Work[]);
         const sample = all.find((w) => w.author_id === authorId);
         if (sample) {
           a = {
@@ -71,7 +114,7 @@ export function AuthorPage() {
         return;
       }
       setAuthor(a);
-      const list = (await api.listWorks({ kind: 'manga' }).catch(() => [] as Work[])).filter((w) => w.author_id === a!.id);
+      const list = (await api.listWorks({}).catch(() => [] as Work[])).filter((w) => w.author_id === a!.id);
       if (!cancelled) {
         setWorks(list);
         setLoading(false);
@@ -97,6 +140,60 @@ export function AuthorPage() {
     return () => { cancelled = true; };
   }, [user, author]);
 
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      if (!isOwner || !api.writerSalesHistory) {
+        if (!cancelled) setPurchaseByWork(new Map());
+        return;
+      }
+      try {
+        const sales = await api.writerSalesHistory({ limit: 500 });
+        const map = new Map<string, number>();
+        for (const s of sales) {
+          map.set(s.work_id, (map.get(s.work_id) ?? 0) + 1);
+        }
+        if (!cancelled) setPurchaseByWork(map);
+      } catch {
+        if (!cancelled) setPurchaseByWork(new Map());
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [isOwner]);
+
+  const categories = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const w of works) {
+      const name = (w.category || '').trim() || 'ทั่วไป';
+      map.set(name, (map.get(name) ?? 0) + 1);
+    }
+    return [...map.entries()]
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'th'))
+      .map(([name, count]) => ({ name, count }));
+  }, [works]);
+
+  const filteredWorks = useMemo(() => {
+    const needle = workQuery.trim().toLowerCase();
+    return works.filter((w) => {
+      if (category !== 'all' && ((w.category || '').trim() || 'ทั่วไป') !== category) return false;
+      if (!needle) return true;
+      const hay = [
+        w.title,
+        w.category,
+        ...(w.tags || []),
+      ].join(' ').toLowerCase();
+      return hay.includes(needle);
+    });
+  }, [works, category, workQuery]);
+
+  // All charts use `works` already filtered to this author only
+  const featured = useMemo(() => rankOwnerWorks(works, 'views', 12), [works]);
+  const weekly = useMemo(() => rankOwnerWorks(works, 'weekly', 5), [works]);
+  const monthly = useMemo(() => rankOwnerWorks(works, 'monthly', 5), [works]);
+  const allTime = useMemo(() => rankOwnerWorks(works, 'views', 5), [works]);
+
+  const totalViews = useMemo(() => works.reduce((n, w) => n + (w.views || 0), 0), [works]);
+
   async function toggleFollow() {
     if (!author) return;
     if (!user) {
@@ -119,36 +216,6 @@ export function AuthorPage() {
     }
   }
 
-  async function onPickBanner(file: File | undefined) {
-    if (!file || !author || !api.updateAuthorBanner) return;
-    setBannerBusy(true);
-    try {
-      const out = await optimizeImageFile(file, { maxEdge: 1920, quality: 0.82, maxBytes: 900_000 });
-      const next = await api.updateAuthorBanner({ banner_blob: out.blob });
-      setAuthor({ ...author, banner_url: next.banner_url ?? null });
-      toast.ok('อัปเดตพื้นหลังแล้ว');
-    } catch (e) {
-      toast.error(errMessage(e));
-    } finally {
-      setBannerBusy(false);
-      if (bannerInputRef.current) bannerInputRef.current.value = '';
-    }
-  }
-
-  async function clearBanner() {
-    if (!author || !api.updateAuthorBanner) return;
-    setBannerBusy(true);
-    try {
-      const next = await api.updateAuthorBanner({ clear_banner: true });
-      setAuthor({ ...author, banner_url: next.banner_url ?? null });
-      toast.ok('ล้างพื้นหลังแล้ว');
-    } catch (e) {
-      toast.error(errMessage(e));
-    } finally {
-      setBannerBusy(false);
-    }
-  }
-
   if (loading) {
     return (
       <div className="author-page">
@@ -168,7 +235,6 @@ export function AuthorPage() {
     );
   }
 
-  const chapterCount = works.reduce((n, w) => n + w.chapter_count, 0);
   const followers = author.follower_count ?? 0;
   const bannerUrl = author.banner_url?.trim() || '';
   const profileUser = author.user_id
@@ -179,13 +245,20 @@ export function AuthorPage() {
       }
     : null;
   const profilePath = profileUser ? profilePathFor(profileUser) : null;
-  const profileHandle = profileUser ? `/${profileSlugFor(profileUser)}` : null;
+  const atHandle = profileUser
+    ? `@${profileSlugFor(profileUser)}`
+    : `@${author.display_name.replace(/\s+/g, '')}`;
   const portfolioUrl = author.portfolio_url?.trim() || '';
+  const isFacebook = /facebook\.com|fb\.com|fb\.me/i.test(portfolioUrl);
+
+  function openWorksTab() {
+    setTab('works');
+    setCategory('all');
+  }
 
   return (
     <div className="author-page">
-      <header
-        className={`author-page-hero${bannerUrl ? ' has-banner' : ''}`}
+      <div className={`author-banner${bannerUrl ? ' has-image' : ''}`}
         style={bannerUrl ? { ['--author-banner' as string]: `url(${JSON.stringify(bannerUrl)})` } : undefined}
       >
         <button
@@ -197,124 +270,221 @@ export function AuthorPage() {
           <IconBack size={20} />
         </button>
 
-        {isOwner && api.updateAuthorBanner ? (
-          <div className="author-page-banner-actions">
-            <input
-              ref={bannerInputRef}
-              type="file"
-              accept="image/*"
-              hidden
-              onChange={(e) => { void onPickBanner(e.target.files?.[0]); }}
-            />
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm author-page-banner-btn"
-              disabled={bannerBusy}
-              onClick={() => bannerInputRef.current?.click()}
-            >
-              <IconImage size={16} />
-              <span>{bannerBusy ? 'กำลังอัปโหลด…' : bannerUrl ? 'เปลี่ยนพื้นหลัง' : 'ตั้งพื้นหลัง'}</span>
-            </button>
-            {bannerUrl ? (
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm author-page-banner-btn"
-                disabled={bannerBusy}
-                onClick={() => { void clearBanner(); }}
-                aria-label="ล้างพื้นหลัง"
-              >
-                <IconX size={16} />
-                <span>ล้าง</span>
-              </button>
-            ) : null}
-          </div>
-        ) : null}
+      </div>
 
-        <div className="author-page-frame">
-          <div className="author-page-hero-inner">
+      <div className="author-page-frame author-profile-head">
+        <div className="author-identity">
+          <div className="author-av-slot">
             <UserAvatar
               name={author.display_name}
               src={author.avatar_url}
               className="author-page-av"
-              size={104}
+              size={112}
             />
-            <div className="author-page-identity">
-              <p className="author-page-eyebrow">นามปากกา</p>
+          </div>
+
+          <div className="author-profile-main">
+            <div className="author-name-row">
               <h1 className="author-page-name">{author.display_name}</h1>
-              {author.bio ? <p className="author-page-bio">{author.bio}</p> : null}
-              {(profilePath || portfolioUrl) ? (
-                <div className="author-page-links">
-                  {profilePath && profileHandle ? (
-                    <Link
-                      to={profilePath}
-                      className="author-page-profile-link"
-                      title="ดูโปรไฟล์บน Stock Comic"
-                    >
-                      <IconExternalLink size={13} />
-                      <span>{profileHandle}</span>
-                    </Link>
-                  ) : null}
-                  {portfolioUrl ? (
-                    <a
-                      href={portfolioUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="author-page-profile-link"
-                      title={portfolioUrl}
-                    >
-                      <IconExternalLink size={13} />
-                      <span>{pageUrlLabel(portfolioUrl)}</span>
-                    </a>
-                  ) : null}
-                </div>
+              {portfolioUrl ? (
+                <a
+                  href={portfolioUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="author-social-pill"
+                  title={portfolioUrl}
+                  aria-label={isFacebook ? 'Facebook' : pageUrlLabel(portfolioUrl)}
+                >
+                  {isFacebook ? <IconFacebook size={16} /> : <IconExternalLink size={14} />}
+                </a>
               ) : null}
-              {!isOwner ? (
+            </div>
+            {profilePath ? (
+              <Link to={profilePath} className="author-handle">{atHandle}</Link>
+            ) : (
+              <span className="author-handle">{atHandle}</span>
+            )}
+            {author.bio ? <p className="author-page-bio">{author.bio}</p> : null}
+          </div>
+
+          <div className="author-profile-aside">
+            {!isOwner ? (
+              <div className="author-profile-actions">
                 <button
                   type="button"
-                  className={`btn author-page-follow ${author.following ? 'btn-ghost' : 'btn-primary'}`}
+                  className={`author-btn-follow${author.following ? ' is-following' : ''}`}
                   disabled={busy}
                   onClick={() => { void toggleFollow(); }}
                 >
-                  {!author.following && <IconUserPlus size={16} />}
-                  <span>{author.following ? 'กำลังติดตาม' : 'ติดตาม'}</span>
+                  {!author.following && <IconUserPlus size={15} />}
+                  <span>{author.following ? 'ติดตามแล้ว' : '+ ติดตามนักแปล'}</span>
                 </button>
-              ) : null}
-            </div>
-          </div>
+              </div>
+            ) : null}
 
-          <div className="author-page-stats" aria-label="สถิติ">
-            <div>
-              <b>{works.length}</b>
-              <span>เรื่อง</span>
-            </div>
-            <div>
-              <b>{chapterCount}</b>
-              <span>ตอน</span>
-            </div>
-            <div>
-              <b>{formatCount(followers)}</b>
-              <span>ผู้ติดตาม</span>
+            <div className="author-page-stats" aria-label="สถิติ">
+              <button type="button" className="author-stat" onClick={openWorksTab}>
+                <b>{works.length.toLocaleString('th-TH')}</b>
+                <span>ผลงาน</span>
+              </button>
+              <div className="author-stat">
+                <b>{formatCount(totalViews)}</b>
+                <span>ยอดอ่านรวม</span>
+              </div>
+              <div className="author-stat">
+                <b>{formatCount(followers)}</b>
+                <span>ผู้ติดตาม</span>
+              </div>
             </div>
           </div>
         </div>
-      </header>
 
-      <section className="author-page-works">
+        <nav className="author-tabs" aria-label="เมนูโปรไฟล์">
+          <button
+            type="button"
+            className={tab === 'home' ? 'on' : undefined}
+            onClick={() => setTab('home')}
+          >
+            <IconHome size={16} aria-hidden />
+            <span>หน้าแรก</span>
+          </button>
+          <button
+            type="button"
+            className={tab === 'works' ? 'on' : undefined}
+            onClick={openWorksTab}
+          >
+            <IconBook size={16} aria-hidden />
+            <span>ผลงาน</span>
+            {works.length > 0 ? (
+              <span className="author-tab-count">{works.length}</span>
+            ) : null}
+          </button>
+        </nav>
+      </div>
+
+      <div className="author-page-body">
         <div className="author-page-frame">
-          <div className="author-page-works-head">
-            <h2>ผลงาน</h2>
-            <span className="muted">{works.length} เรื่อง</span>
-          </div>
+          {tab === 'home' ? (
+            works.length === 0 ? (
+              <p className="author-page-works-empty">ยังไม่มีผลงานที่เผยแพร่</p>
+            ) : (
+              <>
+                <section className="cm-section author-sec">
+                  <div className="sec author-sec-head">
+                    <h2><IconTrend size={18} className="sec-ic" aria-hidden />ผลงานมาแรง</h2>
+                  </div>
+                  <div className="cm-rail" role="list" aria-label="ผลงานมาแรง">
+                    {featured.map((w) => (
+                      <div key={w.id} className="cm-rail-item" role="listitem">
+                        <RailSeriesCard work={w} />
+                      </div>
+                    ))}
+                  </div>
+                </section>
 
-          {works.length > 0 ? (
-            <div className="cm-grid author-works-cm">
-              {works.map((w) => <SeriesCard key={w.id} work={w} />)}
-            </div>
-          ) : (
-            <p className="author-page-works-empty">ยังไม่มีผลงานที่เผยแพร่</p>
-          )}
+                <section className="cm-section author-sec">
+                  <div className="sec author-sec-head">
+                    <h2><IconTrophy size={18} className="sec-ic" aria-hidden />อันดับผลงานขายดี</h2>
+                  </div>
+                  <div className="author-rank-cols">
+                    {([
+                      ['สัปดาห์นี้', weekly],
+                      ['เดือนนี้', monthly],
+                      ['ตลอดกาล', allTime],
+                    ] as const).map(([label, rows]) => (
+                      <div key={label} className="cm-panel cm-rank-panel author-rank-col">
+                        <h3 className="author-rank-col-head">
+                          <IconCalendar size={16} className="author-rank-col-ic" aria-hidden />
+                          <span>{label}</span>
+                        </h3>
+                        <ol className="cm-rank-list">
+                          {rows.map((w, i) => {
+                            const rank = i + 1;
+                            const buys = purchaseByWork.get(w.id) ?? 0;
+                            return (
+                              <li key={w.id}>
+                                <Link to={`/works/${w.slug}`} className="author-rank-link">
+                                  <span className={`cm-rank-no${rank <= 3 ? ' is-top' : ''}`} aria-label={`อันดับ ${rank}`}>
+                                    {rank}
+                                  </span>
+                                  <span className="cm-rank-thumb"><Cover work={w} /></span>
+                                  <span className="cm-rank-copy author-rank-meta-stack">
+                                    <strong>{w.title}</strong>
+                                    <span>{w.category || 'ทั่วไป'}</span>
+                                    <span>{formatCount(w.views)} ยอดอ่าน</span>
+                                    <span>{formatCount(buys)} ยอดคนซื้ออ่านตอน</span>
+                                  </span>
+                                </Link>
+                              </li>
+                            );
+                          })}
+                        </ol>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              </>
+            )
+          ) : null}
+
+          {tab === 'works' ? (
+            <section className="author-sec">
+              <div className="author-sec-head">
+                <h2>ผลงาน</h2>
+                <span className="muted">{filteredWorks.length} เรื่อง</span>
+              </div>
+
+              <div className="author-works-toolbar">
+                <SearchInput
+                  value={workQuery}
+                  onChange={(e) => setWorkQuery(e.target.value)}
+                  placeholder="ค้นหาชื่อเรื่อง หมวด หรือแท็ก…"
+                  aria-label="ค้นหาผลงาน"
+                />
+              </div>
+
+              {categories.length > 0 ? (
+                <div className="chips author-cat-chips" role="tablist" aria-label="หมวดหมู่ของ Creator นี้">
+                  <button
+                    type="button"
+                    className={category === 'all' ? 'on' : undefined}
+                    onClick={() => setCategory('all')}
+                  >
+                    ทั้งหมด ({works.length})
+                  </button>
+                  {categories.map((c) => (
+                    <button
+                      key={c.name}
+                      type="button"
+                      className={category === c.name ? 'on' : undefined}
+                      onClick={() => setCategory(c.name)}
+                    >
+                      {c.name} ({c.count})
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+
+              {filteredWorks.length > 0 ? (
+                <div className="cm-grid author-works-cm">
+                  {filteredWorks.map((w) => <SeriesCard key={w.id} work={w} />)}
+                </div>
+              ) : (
+                <p className="author-page-works-empty">
+                  {works.length === 0
+                    ? 'ยังไม่มีผลงานที่เผยแพร่'
+                    : workQuery.trim()
+                      ? 'ไม่พบผลงานที่ตรงกับการค้นหา'
+                      : category !== 'all'
+                        ? `ไม่มีผลงานในหมวด «${category}»`
+                        : 'ไม่พบผลงาน'}
+                </p>
+              )}
+            </section>
+          ) : null}
+
         </div>
-      </section>
+      </div>
     </div>
   );
 }

@@ -21,6 +21,7 @@ import { ReaderAccessGate, type ReaderGateKind } from '../components/ReaderAcces
 import { isFreeEpisode, isCountryAllowed, needsPhoneVerify, readPathFor, seriesPathFor } from '../lib/access';
 import { detectCountryCode } from '../lib/countries';
 import { useReadingProgress } from '../hooks/useReadingProgress';
+import { useQualifiedReadReporter } from '../hooks/useQualifiedReadReporter';
 
 export function ReadMangaPage() {
   const { workId, chapterId } = useParams();
@@ -41,6 +42,7 @@ export function ReadMangaPage() {
   const shellRef = useRef<HTMLDivElement>(null);
 
   useReadingProgress(workId, chapterId, !!user && pages.length > 0 && !gate);
+  useQualifiedReadReporter(chapterId, !!user && pages.length > 0 && !gate, 0.7);
 
   useEffect(() => {
     if (!workId || !chapterId) return;

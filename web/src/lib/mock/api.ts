@@ -4,6 +4,7 @@ import { getShowAdultCatalog, workIsAdult } from '../adultCatalog';
 import { isAdultFromBirthDate, validateSignupBirthDate } from '../age';
 import { deviceRegisterPayload, getDeviceKey, MAX_USER_DEVICES } from '../device';
 import { mockDb } from './store';
+import { mockCollection } from './collection';
 import type { CoinReaderApi } from '../api';
 
 function requireUser(): SessionUser {
@@ -426,6 +427,153 @@ export const mockApi: CoinReaderApi = {
       }));
   },
 
+  async getLegalPage(id) {
+    return mockDb.getLegalPage(id);
+  },
+
+  async adminListLegalPages() {
+    requireUser();
+    return mockDb.adminListLegalPages();
+  },
+
+  async adminUpsertLegalPage(input) {
+    requireUser();
+    return mockDb.adminUpsertLegalPage(input);
+  },
+
+  async collectionListDiscoverable(input = {}) {
+    return mockCollection.listDiscoverable(input);
+  },
+
+  async collectionListOwned(userId) {
+    const u = requireUser();
+    return mockCollection.listOwned(userId ?? u.id);
+  },
+
+  async collectionGetEquipment(userId) {
+    const u = requireUser();
+    return mockCollection.equipment(userId ?? u.id);
+  },
+
+  async collectionGetPublicEquipment(userId) {
+    const eq = mockCollection.equipment(userId);
+    const owned = mockCollection.listOwned(userId);
+    const frame = owned.find((i) => i.item_id === eq.frame_item_id);
+    const background = owned.find((i) => i.item_id === eq.background_item_id);
+    return {
+      user_id: userId,
+      frame_item_id: eq.frame_item_id ?? null,
+      background_item_id: eq.background_item_id ?? null,
+      frame_preview_url: frame?.preview_url ?? null,
+      background_preview_url: background?.preview_url ?? null,
+    };
+  },
+
+  async collectionEquipItem(itemId) {
+    const u = requireUser();
+    try {
+      return mockCollection.equip(u.id, itemId);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : '';
+      if (msg === 'NOT_FOUND') throw new ApiError(404, 'NOT_FOUND', 'ไม่พบของสะสม');
+      if (msg === 'OWNERSHIP_REQUIRED') throw new ApiError(403, 'FORBIDDEN', 'ยังไม่มีของสะสมชิ้นนี้');
+      if (msg === 'ITEM_NOT_EQUIPPABLE') throw new ApiError(400, 'VALIDATION', 'ของสะสมนี้ยังสวมใส่ไม่ได้');
+      throw e;
+    }
+  },
+
+  async collectionUnequipSlot(slot) {
+    const u = requireUser();
+    return mockCollection.unequip(u.id, slot);
+  },
+
+  async reportQualifiedReadProgress(chapterId, progress, signal = 'progress') {
+    const u = requireUser();
+    const chapter = mockDb.chapters.find((c) => c.id === chapterId)
+      ?? mockDb.getState().writerChapters.find((c) => c.id === chapterId);
+    const work = chapter ? mockDb.works.find((w) => w.id === chapter.work_id) : undefined;
+    const author = work ? mockDb.getState().authorsRegistry.find((a) => a.id === work.author_id) : undefined;
+    const ownerPreview = Boolean(author && author.user_id === u.id);
+    return mockCollection.reportQualified({
+      user_id: u.id,
+      chapter_id: chapterId,
+      work_id: work?.id ?? chapter?.work_id ?? 'unknown-work',
+      author_id: work?.author_id ?? 'unknown-author',
+      content_type: work?.kind === 'manga' ? 'manga' : 'novel',
+      work_origin: work?.origin === 'translation' ? 'translation' : 'original',
+      progress,
+      signal,
+      ownerPreview,
+      hasAccess: chapter ? mockDb.canRead(u.id, chapter.id) : true,
+      published: chapter ? chapter.status === 'published' || !('status' in chapter) : true,
+      category_slugs: work?.category ? [work.category] : [],
+      tags: work?.tags ?? [],
+      bodyLen: typeof (chapter as { body?: string } | undefined)?.body === 'string'
+        ? (chapter as { body?: string }).body!.length
+        : 2000,
+      pageCount: chapter && 'page_count' in chapter ? Number(chapter.page_count ?? 10) : 10,
+      hasProgressRow: true,
+    });
+  },
+
+  async adminListCollectionItems(input = {}) {
+    requireUser();
+    return mockCollection.listItems(input);
+  },
+
+  async adminUpsertCollectionItem(input) {
+    requireUser();
+    return mockCollection.upsertItem({
+      ...input,
+      id: input.id ?? undefined,
+    });
+  },
+
+  async adminGrantCollectionItem(input) {
+    const u = requireUser();
+    try {
+      return mockCollection.grant({ ...input, actor_id: u.id });
+    } catch (e) {
+      if (e instanceof Error && e.message === 'NOT_FOUND') throw new ApiError(404, 'NOT_FOUND', 'ไม่พบของสะสม');
+      throw e;
+    }
+  },
+
+  async adminRevokeCollectionGrant(grantId, reason) {
+    requireUser();
+    try {
+      return mockCollection.revokeGrant(grantId, reason);
+    } catch (e) {
+      if (e instanceof Error && e.message === 'NOT_FOUND') throw new ApiError(404, 'NOT_FOUND', 'ไม่พบประวัติการมอบ');
+      throw e;
+    }
+  },
+
+  async adminRevokeCollectionOwnership(userId, itemId, reason) {
+    requireUser();
+    try {
+      return mockCollection.revokeOwnership(userId, itemId, reason);
+    } catch (e) {
+      if (e instanceof Error && e.message === 'OWNERSHIP_NOT_FOUND') throw new ApiError(404, 'NOT_FOUND', 'ไม่พบสิทธิ์ครอบครอง');
+      throw e;
+    }
+  },
+
+  async adminListCollectionGrants(input = {}) {
+    requireUser();
+    return mockCollection.listGrants(input.user_id);
+  },
+
+  async adminGetCollectionSettings() {
+    requireUser();
+    return mockCollection.settings();
+  },
+
+  async adminUpdateCollectionSettings(patch) {
+    requireUser();
+    return mockCollection.updateSettings(patch);
+  },
+
   async mockTopup(packId, idempotencyKey) {
     const u = requireUser();
     if (!idempotencyKey || !/^[0-9a-f-]{36}$/i.test(idempotencyKey)) {
@@ -660,6 +808,9 @@ export const mockApi: CoinReaderApi = {
     try {
       return mockDb.addWorkComment(u.id, workId, body);
     } catch (e) {
+      if (e instanceof Error && e.message === 'BLOCKED') {
+        throw new ApiError(403, 'FORBIDDEN', 'คุณถูก Creator บล็อก ไม่สามารถคอมเมนต์ได้');
+      }
       if (e instanceof Error && e.message === 'VALIDATION') throw new ApiError(400, 'VALIDATION', 'ความเห็นว่างหรือยาวเกินไป');
       throw e;
     }
@@ -672,6 +823,9 @@ export const mockApi: CoinReaderApi = {
     } catch (e) {
       if (e instanceof Error && e.message === 'UNAUTHORIZED') {
         throw new ApiError(403, 'UNAUTHORIZED', 'อ่านตอนนี้ก่อนจึงจะคอมเมนต์ได้');
+      }
+      if (e instanceof Error && e.message === 'BLOCKED') {
+        throw new ApiError(403, 'FORBIDDEN', 'คุณถูก Creator บล็อก ไม่สามารถคอมเมนต์ได้');
       }
       if (e instanceof Error && e.message === 'VALIDATION') throw new ApiError(400, 'VALIDATION', 'ความเห็นว่างหรือยาวเกินไป');
       throw e;
@@ -862,8 +1016,13 @@ export const mockApi: CoinReaderApi = {
     return mockDb.signup(normalized, 'demo1234', normalized.split('@')[0] || 'ผู้ใช้');
   },
 
-  async updatePassword(_newPassword) {
-    // mock: session already "recovered"
+  async updatePassword(_newPassword, currentPassword) {
+    if (currentPassword) {
+      // mock: accept any non-empty current password when changing while logged in
+      if (!currentPassword.trim()) {
+        throw new ApiError(401, 'UNAUTHORIZED', 'รหัสผ่านปัจจุบันไม่ถูกต้อง');
+      }
+    }
   },
 
   async closeAccount(password) {
@@ -1716,9 +1875,12 @@ export const mockApi: CoinReaderApi = {
         display_name: a.user.display_name,
         status: a.status,
         gold: a.gold,
+        avatar_url: a.user.avatar_url ?? null,
+        comment_frame: eco.comment_frame ?? 'none',
         author_id: a.author?.id ?? null,
         author_status: a.author?.status ?? null,
         author_display_name: a.author?.display_name ?? null,
+        author_banner_url: a.author?.banner_url ?? null,
         created_at: a.user.id,
         topup_deal: eco.topup_deal ?? 'special',
         cycle_progress: eco.cycle_progress ?? 0,
@@ -1728,6 +1890,21 @@ export const mockApi: CoinReaderApi = {
         crm_tags: eco.crm_tags ?? [],
       };
     });
+  },
+
+  async adminSetProfileCosmetics(userId, input) {
+    requireUser();
+    try {
+      return mockDb.adminSetProfileCosmetics(userId, input);
+    } catch (e) {
+      if (e instanceof Error && e.message === 'NOT_FOUND') {
+        throw new ApiError(404, 'NOT_FOUND');
+      }
+      if (e instanceof Error && e.message === 'INVALID_FRAME') {
+        throw new ApiError(400, 'VALIDATION', 'กรอบไม่ถูกต้อง');
+      }
+      throw e;
+    }
   },
 
   async adminListReaderCrmCohort(kind, days, limit, minGold) {
@@ -2066,6 +2243,39 @@ export const mockApi: CoinReaderApi = {
   async writerSetCommentStatus(commentId, status, note) {
     requireUser();
     return mockDb.setCommentStatus(commentId, status, note);
+  },
+
+  async writerListBlocks(limit = 200) {
+    const u = requireUser();
+    const author = mockDb.authorForUser(u.id);
+    if (!author || author.status !== 'approved') throw new ApiError(403, 'FORBIDDEN');
+    return mockDb.writerListBlocks(author.id).slice(0, Math.min(Math.max(limit, 1), 500));
+  },
+
+  async writerBlockUser(userId, note) {
+    const u = requireUser();
+    const author = mockDb.authorForUser(u.id);
+    if (!author || author.status !== 'approved') throw new ApiError(403, 'FORBIDDEN');
+    try {
+      return mockDb.writerBlockUser(author.id, userId, note);
+    } catch (e) {
+      if (e instanceof Error && e.message === 'CANNOT_BLOCK_SELF') {
+        throw new ApiError(400, 'VALIDATION', 'บล็อกตัวเองไม่ได้');
+      }
+      throw e;
+    }
+  },
+
+  async writerUnblockUser(userId) {
+    const u = requireUser();
+    const author = mockDb.authorForUser(u.id);
+    if (!author || author.status !== 'approved') throw new ApiError(403, 'FORBIDDEN');
+    try {
+      return mockDb.writerUnblockUser(author.id, userId);
+    } catch (e) {
+      if (e instanceof Error && e.message === 'NOT_FOUND') throw new ApiError(404, 'NOT_FOUND', 'ไม่พบรายการบล็อก');
+      throw e;
+    }
   },
 };
 

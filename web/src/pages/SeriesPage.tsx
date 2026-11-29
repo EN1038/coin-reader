@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../lib/supabase';
-import type { Chapter, Work } from '../lib/types';
+import type { Author, Chapter, Work } from '../lib/types';
 import { ApiError } from '../lib/types';
 import { useApp, errMessage } from '../context/AppContext';
 import { CommentThread } from '../components/CommentThread';
@@ -26,6 +26,7 @@ import {
   IconShelf,
   IconStar,
   IconThumbsUp,
+  IconUserPlus,
 } from '../components/icons';
 import { CoinAmount } from '../components/CoinAmount';
 import { PageLoading } from '../components/PageLoading';
@@ -51,6 +52,8 @@ export function SeriesPage() {
   const [tipAmount, setTipAmount] = useState(10);
   const [mine, setMine] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
+  const [followBusy, setFollowBusy] = useState(false);
+  const [creator, setCreator] = useState<Author | null>(null);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -81,6 +84,27 @@ export function SeriesPage() {
       setCommentCount((await api.listWorkComments(w.id)).length);
     } catch {
       setCommentCount(0);
+    }
+    if (api.getAuthorPublic) {
+      try {
+        setCreator(await api.getAuthorPublic(w.author_id));
+      } catch {
+        setCreator({
+          id: w.author_id,
+          display_name: w.author_name,
+          avatar_url: w.author_avatar_url ?? null,
+          following: false,
+          follower_count: 0,
+        });
+      }
+    } else {
+      setCreator({
+        id: w.author_id,
+        display_name: w.author_name,
+        avatar_url: w.author_avatar_url ?? null,
+        following: false,
+        follower_count: 0,
+      });
     }
     const all = await api.listWorks({ kind: 'manga' });
     const sameCat = all.filter((x) => x.id !== w.id && x.category === w.category);
@@ -178,6 +202,28 @@ export function SeriesPage() {
     toast.ok(on ? 'บันทึกแล้ว' : 'เอาออกจากคลังแล้ว');
   }
 
+  async function toggleFollowCreator() {
+    if (!work || !creator) return;
+    if (!user) {
+      nav(`/auth/login?next=/works/${work.slug}`);
+      return;
+    }
+    if (!api.followAuthor) {
+      toast.error('ยังไม่รองรับการติดตาม');
+      return;
+    }
+    setFollowBusy(true);
+    try {
+      const r = await api.followAuthor(creator.id);
+      setCreator({ ...creator, following: r.following, follower_count: r.follower_count });
+      toast.ok(r.following ? 'ติดตามแล้ว' : 'เลิกติดตามแล้ว');
+    } catch (e) {
+      toast.error(errMessage(e));
+    } finally {
+      setFollowBusy(false);
+    }
+  }
+
   async function rate(stars: number) {
     if (!work) return;
     if (!user) { nav(`/auth/login?next=/works/${work.slug}`); return; }
@@ -227,6 +273,11 @@ export function SeriesPage() {
   const hasRichSynopsis = /<[a-z][\s\S]*>/i.test(work.synopsis || '');
   const originLabel = work.origin === 'translation' ? 'งานแปล' : 'Original ต้นฉบับ';
   const price = sheet?.work ? (work.price_full_work ?? 0) : (sheet?.chapter?.coin_price ?? 0);
+  const creatorName = creator?.display_name || work.author_name;
+  const creatorAvatar = creator?.avatar_url ?? work.author_avatar_url;
+  const creatorBanner = creator?.banner_url?.trim() || '';
+  const isOwnCreator = Boolean(user && creator?.user_id && user.id === creator.user_id);
+  const followingCreator = Boolean(creator?.following);
   return (
     <div className="cm-detail">
       <nav className="cm-detail-bc" aria-label="เส้นทาง">
@@ -354,14 +405,38 @@ export function SeriesPage() {
             {work.rating === '18+' && <span>18+</span>}
           </div>
 
-          <Link to={`/authors/${work.author_id}`} className="cm-detail-creator-bar">
-            <UserAvatar name={work.author_name} src={work.author_avatar_url} size={36} />
-            <span className="cm-detail-creator-meta">
-              <small>Creator</small>
-              <strong>{work.author_name}</strong>
-            </span>
-            <IconChevronRight size={18} className="cm-detail-creator-chev" />
-          </Link>
+          <div className={`cm-detail-creator-card${creatorBanner ? ' has-banner' : ''}`}>
+            {creatorBanner ? (
+              <img className="cm-detail-creator-bg" src={creatorBanner} alt="" aria-hidden />
+            ) : null}
+            <Link
+              to={`/authors/${work.author_id}`}
+              className="cm-detail-creator-hit"
+              aria-label={`โปรไฟล์ Creator ${creatorName}`}
+            />
+            <div className="cm-detail-creator-main">
+              <UserAvatar name={creatorName} src={creatorAvatar} size={48} />
+              <span className="cm-detail-creator-meta">
+                <small>Creator</small>
+                <strong>{creatorName}</strong>
+              </span>
+            </div>
+            {!isOwnCreator ? (
+              <button
+                type="button"
+                className={`cm-detail-creator-follow${followingCreator ? ' is-following' : ''}`}
+                disabled={followBusy}
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  void toggleFollowCreator();
+                }}
+              >
+                {!followingCreator ? <IconUserPlus size={15} /> : null}
+                <span>{followingCreator ? 'ติดตามแล้ว' : 'ติดตาม'}</span>
+              </button>
+            ) : null}
+          </div>
 
           <div className="cm-detail-actions">
             {startChapter && (

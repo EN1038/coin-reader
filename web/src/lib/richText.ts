@@ -6,7 +6,7 @@ const ALLOWED_TAGS = new Set([
 const ALLOWED_ATTRS: Record<string, Set<string>> = {
   A: new Set(['href', 'title', 'target', 'rel']),
   SPAN: new Set(['style']),
-  DIV: new Set(['style']),
+  DIV: new Set(['style', 'class']),
   P: new Set(['style']),
 };
 
@@ -48,6 +48,11 @@ function walk(node: Node, out: DocumentFragment | HTMLElement) {
       if (attr.name === 'style') {
         const cleaned = sanitizeStyle(attr.value);
         if (cleaned) next.setAttribute('style', cleaned);
+        continue;
+      }
+      if (attr.name === 'class') {
+        // Legal CMS callout only — do not allow arbitrary classes
+        if (/\bcallout\b/.test(attr.value)) next.setAttribute('class', 'callout');
         continue;
       }
       if (attr.name === 'target') {

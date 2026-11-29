@@ -493,6 +493,152 @@ export interface ReaderAchievementInfo {
 
 export type TopupDealKind = 'special' | 'standard';
 
+/** CMS legal documents (admin-editable) */
+export type LegalPageId = 'tos' | 'privacy' | 'coins';
+
+export interface LegalPageDoc {
+  id: LegalPageId;
+  title: string;
+  version: string;
+  effective_label: string;
+  body_html: string;
+  updated_at?: string;
+}
+
+export type CollectionItemType =
+  | 'profile_frame'
+  | 'profile_background'
+  | 'achievement_badge'
+  | 'profile_title';
+
+export type CollectionRarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary';
+export type CollectionVisibility = 'public' | 'hidden' | 'private_legacy';
+export type CollectionReviewStatus = 'draft' | 'pending_review' | 'approved' | 'rejected' | 'suspended';
+export type CollectionDistributionStatus = 'not_started' | 'distributing' | 'stopped' | 'ended';
+export type CollectionAssetStatus = 'equippable' | 'unequippable' | 'revoked_display';
+export type CollectionOwnershipStatus = 'active' | 'revoked';
+export type CollectionEquipSlot = 'frame' | 'background' | 'badge' | 'title';
+export type CollectionGrantSourceKind =
+  | 'admin_manual'
+  | 'legacy_migrate'
+  | 'supporter_migrate'
+  | 'achievement'
+  | 'creator_reward'
+  | 'event'
+  | 'system';
+
+export interface CollectionSettingsInfo {
+  collection_enabled: boolean;
+  profile_collection_picker_enabled: boolean;
+  qualified_reads_enabled: boolean;
+  max_asset_bytes: number;
+  frame_max_width: number;
+  frame_max_height: number;
+  background_max_width: number;
+  background_max_height: number;
+  manga_threshold: number;
+  novel_threshold: number;
+  short_novel_chars: number;
+  short_manga_pages: number;
+  min_session_seconds_manga: number;
+  min_session_seconds_novel: number;
+  min_session_seconds_short: number;
+  qualification_rule_version: number;
+  updated_at?: string;
+}
+
+export interface CollectionItem {
+  id: string;
+  slug: string;
+  name: string;
+  description: string;
+  item_type: CollectionItemType;
+  rarity: CollectionRarity;
+  is_limited: boolean;
+  source_kind: string;
+  creator_user_id?: string | null;
+  related_work_id?: string | null;
+  related_category_slugs: string[];
+  preview_object_path?: string | null;
+  thumbnail_object_path?: string | null;
+  asset_object_path?: string | null;
+  visibility: CollectionVisibility;
+  review_status: CollectionReviewStatus;
+  distribution_status: CollectionDistributionStatus;
+  asset_status: CollectionAssetStatus;
+  metadata: Record<string, unknown>;
+  suspended_reason?: string | null;
+  created_by?: string | null;
+  created_at?: string;
+  updated_at?: string;
+  preview_url?: string | null;
+  thumbnail_url?: string | null;
+  asset_url?: string | null;
+}
+
+export interface CollectionOwnershipRow extends CollectionItem {
+  ownership_id: string;
+  item_id: string;
+  ownership_status: CollectionOwnershipStatus;
+  active_grant_count: number;
+  is_private_legacy: boolean;
+  acquired_at: string;
+  last_granted_at: string;
+  equipped_slot?: CollectionEquipSlot | null;
+}
+
+export interface CollectionEquipmentInfo {
+  user_id: string;
+  frame_item_id?: string | null;
+  background_item_id?: string | null;
+  badge_item_id?: string | null;
+  title_item_id?: string | null;
+  updated_at?: string;
+}
+
+export interface CollectionPublicEquipment {
+  user_id: string;
+  frame_item_id?: string | null;
+  background_item_id?: string | null;
+  frame_preview_path?: string | null;
+  background_preview_path?: string | null;
+  frame_preview_url?: string | null;
+  background_preview_url?: string | null;
+}
+
+export interface CollectionGrantHistoryRow {
+  grant_id: string;
+  user_id: string;
+  item_id: string;
+  item_name: string;
+  item_slug: string;
+  source_kind: CollectionGrantSourceKind | string;
+  source_ref?: string | null;
+  actor_id?: string | null;
+  reason?: string | null;
+  granted_at: string;
+  revoked_at?: string | null;
+  revoke_reason?: string | null;
+}
+
+export interface QualifiedReadResult {
+  accepted: boolean;
+  qualified: boolean;
+  reason?: string;
+  chapter_id?: string;
+  work_id?: string;
+  content_type?: WorkKind;
+  work_origin?: WorkOrigin;
+  rule_version?: number;
+  max_progress?: number;
+  elapsed_seconds?: number;
+  required_seconds?: number;
+  threshold?: number;
+  short_threshold?: number | null;
+  progress_row?: number;
+  session_progress?: number;
+}
+
 export interface TopupCycleSettingsInfo {
   mid_threshold: number;
   mid_bonus: number;

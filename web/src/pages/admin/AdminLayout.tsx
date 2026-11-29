@@ -14,13 +14,14 @@ import {
   IconBook,
   IconClock,
   IconCoin,
-  IconCrown,
   IconDiamond,
   IconFolder,
   IconGhost,
   IconHome,
+  IconScales,
   IconSearch,
   IconThumbsUp,
+  IconTrophy,
   IconUser,
 } from '../../components/icons';
 
@@ -48,6 +49,9 @@ const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
       { to: '/admin/categories', label: 'หมวดหมู่', icon: <IconFolder size={16} /> },
       { to: '/admin/banners', label: 'แบนเนอร์', icon: <IconThumbsUp size={16} /> },
       { to: '/admin/assets', label: 'ภาพเริ่มต้น', icon: <IconSearch size={16} /> },
+      { to: '/admin/legal', label: 'นโยบาย / Legal', icon: <IconScales size={16} /> },
+      { to: '/admin/collection', label: 'Twilight Collection', icon: <IconFolder size={16} /> },
+      { to: '/admin/achievements', label: 'ความสำเร็จ', icon: <IconTrophy size={16} /> },
     ],
   },
   {
@@ -57,7 +61,6 @@ const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
       { to: '/admin/gold-codes', label: 'โค้ดแจก Gold', icon: <IconCoin size={16} /> },
       { to: '/admin/authors', label: 'จัดการ Creator', icon: <IconUser size={16} />, badgeKey: 'authors' },
       { to: '/admin/tiers', label: 'ระดับ Creator', icon: <IconDiamond size={16} /> },
-      { to: '/admin/reader-ranks', label: 'ยศนักอ่าน', icon: <IconCrown size={16} /> },
     ],
   },
   {

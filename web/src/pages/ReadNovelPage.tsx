@@ -12,6 +12,7 @@ import { ReaderAccessGate, type ReaderGateKind } from '../components/ReaderAcces
 import { isCountryAllowed, isFreeEpisode, needsPhoneVerify, readPathFor } from '../lib/access';
 import { detectCountryCode } from '../lib/countries';
 import { useReadingProgress } from '../hooks/useReadingProgress';
+import { useQualifiedReadReporter } from '../hooks/useQualifiedReadReporter';
 
 export function ReadNovelPage() {
   const { workId, chapterId } = useParams();
@@ -27,6 +28,7 @@ export function ReadNovelPage() {
   const [loading, setLoading] = useState(true);
 
   useReadingProgress(workId, chapterId, !!user && !!body && !gate);
+  useQualifiedReadReporter(chapterId, !!user && !!body && !gate, 0.8);
 
   useEffect(() => {
     if (!workId || !chapterId) return;

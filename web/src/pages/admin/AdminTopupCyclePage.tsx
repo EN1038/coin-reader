@@ -201,7 +201,7 @@ export function AdminTopupCyclePage() {
     const hay = q.trim().toLowerCase();
     if (!hay) return rows;
     return rows.filter((r) =>
-      `${r.email} ${r.display_name} ${r.rank_id}`.toLowerCase().includes(hay),
+      `${r.email} ${r.display_name} ${r.topup_deal}`.toLowerCase().includes(hay),
     );
   }, [rows, q]);
 
@@ -344,7 +344,7 @@ export function AdminTopupCyclePage() {
               value={q}
               onChange={(e) => setQ(e.target.value)}
               onClear={() => setQ('')}
-              placeholder="ค้นหาชื่อ / อีเมล / ยศ…"
+              placeholder="ค้นหาชื่อ / อีเมล / ดีล…"
               aria-label="ค้นหาผู้ใช้หลอด"
               shellClassName="admin-users-search"
             />
@@ -359,7 +359,6 @@ export function AdminTopupCyclePage() {
                 <th>เติมสะสม</th>
                 <th>โบนัส</th>
                 <th>รอบ</th>
-                <th>ยศ</th>
                 <th />
               </tr>
             </thead>
@@ -407,7 +406,6 @@ export function AdminTopupCyclePage() {
                   <td>{r.lifetime_topup.toLocaleString()}</td>
                   <td>{r.lifetime_bonus_gold.toLocaleString()}</td>
                   <td>{r.cycles_completed}</td>
-                  <td className="muted">{r.rank_id}</td>
                   <td style={{ textAlign: 'right' }}>
                     <button
                       type="button"
@@ -421,7 +419,7 @@ export function AdminTopupCyclePage() {
               ))}
               {!filtered.length && (
                 <tr>
-                  <td colSpan={8} className="muted" style={{ padding: 20 }}>ยังไม่มีข้อมูลหลอด</td>
+                  <td colSpan={7} className="muted" style={{ padding: 20 }}>ยังไม่มีข้อมูลหลอด</td>
                 </tr>
               )}
             </tbody>

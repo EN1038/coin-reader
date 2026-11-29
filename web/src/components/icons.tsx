@@ -138,6 +138,15 @@ export function IconUserPlus({ size = 18, className }: IconProps) {
   );
 }
 
+export function IconBan({ size = 18, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" className={className} {...base}>
+      <circle cx="12" cy="12" r="8.25" />
+      <path d="M6.2 6.2 17.8 17.8" />
+    </svg>
+  );
+}
+
 export function IconDevices({ size = 18, className }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" className={className} {...base}>
@@ -211,6 +220,18 @@ export function IconLine({ size = 18, className }: IconProps) {
       <path
         fill="#fff"
         d="M17.35 10.2c0-2.7-2.78-4.9-6.2-4.9s-6.2 2.2-6.2 4.9c0 2.42 2.15 4.45 5.06 4.82.2.04.47.13.53.3.06.16.04.4.02.56l-.09.54c-.03.16-.13.63.56.35.69-.3 3.7-2.18 5.05-3.72.95-.95 1.27-1.93 1.27-2.85z"
+      />
+    </svg>
+  );
+}
+
+export function IconFacebook({ size = 18, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" className={className} aria-hidden>
+      <circle cx="12" cy="12" r="10" fill="#1877F2" />
+      <path
+        fill="#fff"
+        d="M13.2 17.5v-5.1h1.55l.23-2H13.2V9.2c0-.55.16-1 .98-1h1.12V6.15c-.2-.03-.86-.1-1.72-.1-1.78 0-2.92 1.05-2.92 2.92v1.43H9.2v2h1.46v5.1h2.54z"
       />
     </svg>
   );

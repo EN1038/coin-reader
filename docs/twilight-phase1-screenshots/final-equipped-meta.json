@@ -1,0 +1,32 @@
+{
+  "admin": "admin@admin.com",
+  "frame": {
+    "id": "0bebaf56-ba68-4d65-a05d-b27f58d4037d",
+    "slug": "final-frame-1795966365559",
+    "preview_object_path": "published/final-frame-1795966365559/preview.png",
+    "thumbnail_object_path": "thumbs/final-frame-1795966365559/thumb.png",
+    "asset_object_path": "published/final-frame-1795966365559/asset.png"
+  },
+  "bg": {
+    "id": "0261faae-9134-4645-9c37-5a8d445cb0d9",
+    "slug": "final-bg-1795966365559",
+    "preview_object_path": "published/final-bg-1795966365559/preview.png",
+    "thumbnail_object_path": "thumbs/final-bg-1795966365559/thumb.png",
+    "asset_object_path": "published/final-bg-1795966365559/asset.png"
+  },
+  "eq": {
+    "user_id": "469e30ca-ca9e-4940-8386-0745858e1246",
+    "updated_at": "2026-11-29T15:34:29.233945+00:00",
+    "badge_item_id": null,
+    "frame_item_id": "0bebaf56-ba68-4d65-a05d-b27f58d4037d",
+    "title_item_id": null,
+    "background_item_id": "0261faae-9134-4645-9c37-5a8d445cb0d9"
+  },
+  "pub": {
+    "user_id": "469e30ca-ca9e-4940-8386-0745858e1246",
+    "frame_item_id": "0bebaf56-ba68-4d65-a05d-b27f58d4037d",
+    "background_item_id": "0261faae-9134-4645-9c37-5a8d445cb0d9",
+    "frame_preview_path": "published/final-frame-1795966365559/preview.png",
+    "background_preview_path": "published/final-bg-1795966365559/preview.png"
+  }
+}
