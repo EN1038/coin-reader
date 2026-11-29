@@ -375,6 +375,57 @@ export const mockApi: CoinReaderApi = {
     return mockDb.getState().ledger.filter((e) => !e.user_id || e.user_id === u.id);
   },
 
+  async adminListLedger(limit = 100) {
+    requireUser();
+    const lim = Math.min(Math.max(limit, 1), 500);
+    return mockDb.getState().ledger
+      .slice()
+      .sort((a, b) => b.created_at.localeCompare(a.created_at))
+      .slice(0, lim)
+      .map((e) => ({
+        id: e.id,
+        transaction_id: e.transaction_id,
+        account: e.currency === 'diamond' ? 'writer_payable' : 'wallet',
+        amount: e.amount,
+        currency: e.currency ?? 'gold',
+        kind: e.kind,
+        label: e.label,
+        created_at: e.created_at,
+        user_id: e.user_id ?? null,
+        author_id: null,
+        email: '',
+        display_name: '',
+        author_name: '',
+      }));
+  },
+
+  async adminListPayments(limit = 100) {
+    requireUser();
+    const lim = Math.min(Math.max(limit, 1), 500);
+    const state = mockDb.getState();
+    // Reconstruct soft payment rows from topup ledger when mock_payments store is absent
+    return state.ledger
+      .filter((e) => e.kind === 'topup' || e.kind === 'admin_grant')
+      .slice()
+      .sort((a, b) => b.created_at.localeCompare(a.created_at))
+      .slice(0, lim)
+      .map((e) => ({
+        id: e.id,
+        user_id: e.user_id ?? '',
+        email: '',
+        display_name: '',
+        pack_id: null,
+        pack_name: e.label,
+        provider: e.kind === 'admin_grant' ? 'admin' : 'mock',
+        provider_ref: e.transaction_id,
+        status: 'succeeded',
+        coins: Math.abs(e.coins || e.amount || 0),
+        amount_thb: 0,
+        transaction_id: e.transaction_id,
+        created_at: e.created_at,
+      }));
+  },
+
   async mockTopup(packId, idempotencyKey) {
     const u = requireUser();
     if (!idempotencyKey || !/^[0-9a-f-]{36}$/i.test(idempotencyKey)) {

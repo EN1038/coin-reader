@@ -371,9 +371,30 @@ export function AdminTopupCyclePage() {
                     <div className="muted" style={{ fontSize: 12 }}>{r.email}</div>
                   </td>
                   <td>
-                    <Badge kind={r.topup_deal === 'special' ? 'ok' : 'note'}>
-                      {r.topup_deal === 'special' ? 'พิเศษ' : 'ปกติ'}
-                    </Badge>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      disabled={busy || !api.adminSetTopupDeal}
+                      title="สลับดีลพิเศษ / ปกติ"
+                      onClick={() => void (async () => {
+                        if (!api.adminSetTopupDeal) return;
+                        const next = r.topup_deal === 'special' ? 'standard' : 'special';
+                        setBusy(true);
+                        try {
+                          await api.adminSetTopupDeal(r.user_id, next);
+                          toast.ok(`ตั้งดีลเป็น ${next === 'special' ? 'พิเศษ' : 'ปกติ'}`);
+                          await load();
+                        } catch (e) {
+                          toast.error(errMessage(e));
+                        } finally {
+                          setBusy(false);
+                        }
+                      })()}
+                    >
+                      <Badge kind={r.topup_deal === 'special' ? 'ok' : 'note'}>
+                        {r.topup_deal === 'special' ? 'พิเศษ' : 'ปกติ'}
+                      </Badge>
+                    </button>
                   </td>
                   <td>
                     <CycleProgressBar

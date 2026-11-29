@@ -917,9 +917,17 @@ export const realApi: CoinReaderApi = {
   },
 
   async listLedger() {
-    const { data, error } = await sb().from('coin_ledger').select('*').order('created_at', { ascending: false }).limit(50);
+    const { data: auth } = await sb().auth.getUser();
+    const uid = auth.user?.id;
+    if (!uid) throw new ApiError(401, 'UNAUTHORIZED');
+    const { data, error } = await sb()
+      .from('coin_ledger')
+      .select('id,transaction_id,account,amount,created_at,user_id')
+      .eq('account', 'wallet')
+      .eq('user_id', uid)
+      .order('created_at', { ascending: false })
+      .limit(50);
     if (error) throw new ApiError(500, 'UNKNOWN', error.message);
-    // map loosely — UI shows label/amount; real schema differs
     return ((data ?? []) as Array<Record<string, unknown>>).map((row, i) => ({
       id: String(row.id ?? i),
       kind: 'topup' as const,
@@ -929,6 +937,48 @@ export const realApi: CoinReaderApi = {
       created_at: String(row.created_at ?? new Date().toISOString()),
       transaction_id: String(row.transaction_id ?? ''),
     })) as LedgerEntry[];
+  },
+
+  async adminListLedger(limit = 100) {
+    const { data, error } = await sb().rpc('admin_list_ledger', {
+      p_limit: Math.min(Math.max(limit, 1), 500),
+    });
+    if (error) {
+      const msg = error.message || '';
+      if (/schema cache|Could not find|does not exist|PGRST202/i.test(msg)) {
+        throw new ApiError(400, 'VALIDATION', 'ยังไม่มี RPC ledger — รัน migration 0079');
+      }
+      throw new ApiError(400, 'VALIDATION', msg);
+    }
+    return (Array.isArray(data) ? data as Array<Record<string, unknown>> : []).map(mapAdminLedgerRow);
+  },
+
+  async adminListPayments(limit = 100) {
+    const { data, error } = await sb().rpc('admin_list_payments', {
+      p_limit: Math.min(Math.max(limit, 1), 500),
+    });
+    if (error) {
+      const msg = error.message || '';
+      if (/schema cache|Could not find|does not exist|PGRST202/i.test(msg)) {
+        throw new ApiError(400, 'VALIDATION', 'ยังไม่มี RPC payments — รัน migration 0079');
+      }
+      throw new ApiError(400, 'VALIDATION', msg);
+    }
+    return (Array.isArray(data) ? data as Array<Record<string, unknown>> : []).map((r) => ({
+      id: String(r.id),
+      user_id: String(r.user_id ?? ''),
+      email: String(r.email ?? ''),
+      display_name: String(r.display_name ?? ''),
+      pack_id: r.pack_id ? String(r.pack_id) : null,
+      pack_name: String(r.pack_name ?? ''),
+      provider: String(r.provider ?? 'mock'),
+      provider_ref: r.provider_ref ? String(r.provider_ref) : null,
+      status: String(r.status ?? ''),
+      coins: Number(r.coins ?? 0),
+      amount_thb: Number(r.amount_thb ?? 0),
+      transaction_id: r.transaction_id ? String(r.transaction_id) : null,
+      created_at: String(r.created_at ?? ''),
+    }));
   },
 
   async mockTopup(packId, _idempotencyKey) {
@@ -3695,5 +3745,23 @@ function mapGoldPromoCode(row: Record<string, unknown>) {
     active: Boolean(row.active),
     created_at: row.created_at ? String(row.created_at) : undefined,
     updated_at: row.updated_at ? String(row.updated_at) : undefined,
+  };
+}
+
+function mapAdminLedgerRow(row: Record<string, unknown>) {
+  return {
+    id: String(row.id ?? ''),
+    transaction_id: String(row.transaction_id ?? ''),
+    account: String(row.account ?? ''),
+    amount: Number(row.amount ?? 0),
+    currency: String(row.currency ?? 'gold'),
+    kind: String(row.kind ?? ''),
+    label: String(row.label ?? row.kind ?? 'รายการ'),
+    created_at: String(row.created_at ?? ''),
+    user_id: row.user_id ? String(row.user_id) : null,
+    author_id: row.author_id ? String(row.author_id) : null,
+    email: String(row.email ?? ''),
+    display_name: String(row.display_name ?? ''),
+    author_name: String(row.author_name ?? ''),
   };
 }

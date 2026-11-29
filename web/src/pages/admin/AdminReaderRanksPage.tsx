@@ -343,6 +343,7 @@ export function AdminReaderRanksPage() {
                   <th>Gold</th>
                   <th>อ่านล่าสุด</th>
                   <th>แท็ก</th>
+                  <th />
                 </tr>
               </thead>
               <tbody>
@@ -361,10 +362,59 @@ export function AdminReaderRanksPage() {
                     <td className="muted" style={{ fontSize: 11 }}>
                       {(r.crm_tags || []).join(', ') || '—'}
                     </td>
+                    <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        disabled={crmBusy || !api.adminNotifyReader}
+                        onClick={() => void (async () => {
+                          if (!api.adminNotifyReader) return;
+                          setCrmBusy(true);
+                          try {
+                            await api.adminNotifyReader(
+                              r.user_id,
+                              'เรายินดีต้อนรับกลับ',
+                              'มีเรื่องใหม่รอคุณอยู่ — แวะมาอ่านต่อได้ทุกเมื่อ',
+                            );
+                            toast.ok(`ส่งแจ้งเตือนถึง ${r.display_name || r.email}`);
+                          } catch (e) {
+                            toast.error(errMessage(e));
+                          } finally {
+                            setCrmBusy(false);
+                          }
+                        })()}
+                      >
+                        แจ้งเตือน
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        disabled={crmBusy || !api.adminCrmIssueWinbackCode}
+                        onClick={() => void (async () => {
+                          if (!api.adminCrmIssueWinbackCode) return;
+                          setCrmBusy(true);
+                          try {
+                            const res = await api.adminCrmIssueWinbackCode(r.user_id, 20, 'winback', true);
+                            toast.ok(
+                              res?.code
+                                ? `แจกโค้ด ${res.code} (+${res.gold ?? 20} G)`
+                                : 'แจกโค้ด win-back แล้ว',
+                            );
+                            await loadCrm();
+                          } catch (e) {
+                            toast.error(errMessage(e));
+                          } finally {
+                            setCrmBusy(false);
+                          }
+                        })()}
+                      >
+                        แจกโค้ด
+                      </button>
+                    </td>
                   </tr>
                 ))}
                 {!filteredCrm.length && (
-                  <tr><td colSpan={5} className="muted" style={{ padding: 20 }}>ไม่มีใน cohort นี้</td></tr>
+                  <tr><td colSpan={6} className="muted" style={{ padding: 20 }}>ไม่มีใน cohort นี้</td></tr>
                 )}
               </tbody>
             </table>

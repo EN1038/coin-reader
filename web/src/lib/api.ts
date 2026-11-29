@@ -45,6 +45,10 @@ export interface CoinReaderApi {
   listPacks(): Promise<CoinPack[]>;
   myWallet(): Promise<WalletInfo>;
   listLedger(): Promise<LedgerEntry[]>;
+  /** Admin global coin ledger (wallet / writer_payable / platform_revenue) */
+  adminListLedger?(limit?: number): Promise<AdminLedgerRow[]>;
+  /** Soft-launch payment / pack topup records (basis for future gateway refunds) */
+  adminListPayments?(limit?: number): Promise<AdminPaymentRow[]>;
   mockTopup(packId: string, idempotencyKey: string): Promise<TopupResult>;
   unlockChapter(input: {
     chapter_id?: string;
@@ -479,6 +483,38 @@ export interface AdminUserRow {
   last_read_at?: string | null;
   crm_notes?: string;
   crm_tags?: string[];
+}
+
+export interface AdminLedgerRow {
+  id: string;
+  transaction_id: string;
+  account: string;
+  amount: number;
+  currency: string;
+  kind: string;
+  label: string;
+  created_at: string;
+  user_id?: string | null;
+  author_id?: string | null;
+  email?: string;
+  display_name?: string;
+  author_name?: string;
+}
+
+export interface AdminPaymentRow {
+  id: string;
+  user_id: string;
+  email: string;
+  display_name: string;
+  pack_id: string | null;
+  pack_name: string;
+  provider: string;
+  provider_ref: string | null;
+  status: string;
+  coins: number;
+  amount_thb: number;
+  transaction_id: string | null;
+  created_at: string;
 }
 
 export interface GoldPromoCodeRow {
