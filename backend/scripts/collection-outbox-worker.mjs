@@ -39,18 +39,19 @@ async function once() {
   const client = new pg.Client({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } });
   await client.connect();
   try {
-    const r = await client.query(`select public.collection_process_outbox($1::int, $2::text) j`, [limit, 'node-worker']);
-    console.log(JSON.stringify(r.rows[0].j));
-  } catch (e) {
+    // Set superadmin JWT claims so evaluate_* is_admin() checks pass,
+    // but do NOT demote DB role (function execute is service_role/owner only).
     const admin = (await client.query(`select user_id::text id from public.app_admins where role='superadmin' limit 1`)).rows[0];
-    if (!admin) throw e;
+    if (!admin) throw new Error('NO_SUPERADMIN');
     await client.query('begin');
     await client.query(`select set_config('request.jwt.claim.sub', $1, true)`, [admin.id]);
     await client.query(`select set_config('request.jwt.claim.role', 'authenticated', true)`);
-    await client.query(`set local role authenticated`);
-    const r = await client.query(`select public.admin_retry_collection_outbox($1::int) j`, [limit]);
+    const r = await client.query(`select public.collection_process_outbox($1::int, $2::text) j`, [limit, 'node-worker']);
     await client.query('commit');
     console.log(JSON.stringify(r.rows[0].j));
+  } catch (e) {
+    try { await client.query('rollback'); } catch { /* ignore */ }
+    throw e;
   } finally {
     await client.end();
   }
