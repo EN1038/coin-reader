@@ -1,0 +1,154 @@
+{
+  "summary": {
+    "PASS": 18
+  },
+  "results": [
+    {
+      "status": "PASS",
+      "name": "outbox schema columns",
+      "detail": [
+        "attempts",
+        "claimed_at",
+        "claimed_by",
+        "created_at",
+        "dedupe_key",
+        "finished_at",
+        "id",
+        "kind",
+        "last_error",
+        "next_run_at",
+        "payload",
+        "status",
+        "updated_at"
+      ]
+    },
+    {
+      "status": "PASS",
+      "name": "outbox has status"
+    },
+    {
+      "status": "PASS",
+      "name": "outbox has attempts"
+    },
+    {
+      "status": "PASS",
+      "name": "outbox has next_run_at"
+    },
+    {
+      "status": "PASS",
+      "name": "outbox has claimed_at"
+    },
+    {
+      "status": "PASS",
+      "name": "outbox has claimed_by"
+    },
+    {
+      "status": "PASS",
+      "name": "outbox has last_error"
+    },
+    {
+      "status": "PASS",
+      "name": "outbox has dedupe_key"
+    },
+    {
+      "status": "PASS",
+      "name": "process_outbox uses FOR UPDATE SKIP LOCKED"
+    },
+    {
+      "status": "PASS",
+      "name": "process_outbox handles achievement/creator/event kinds",
+      "detail": {
+        "achievements": true,
+        "creator": true,
+        "events": true
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "enqueued evaluate_achievements job",
+      "detail": {
+        "id": "592eb8cf-6edb-472f-8c10-3b54c43394e9",
+        "status": "pending"
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "worker run #1 exit",
+      "detail": {
+        "status": 0,
+        "out": "{\"ok\":0,\"dead\":0,\"worker\":\"node-worker\",\"processed\":7}"
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "concurrent workers completed",
+      "detail": {
+        "a": 0,
+        "b": 0,
+        "aOut": "{\"ok\":0,\"dead\":0,\"worker\":\"node-worker\",\"processed\":1}",
+        "bOut": "{\"ok\":0,\"dead\":0,\"worker\":\"node-worker\",\"processed\":0}"
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "concurrent claim left job in terminal/consistent state",
+      "detail": {
+        "status": "failed",
+        "attempts": 1,
+        "claimed_by": "node-worker"
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "stale running job after worker",
+      "detail": {
+        "before": "running",
+        "after": {
+          "status": "running",
+          "last_error": null
+        },
+        "worker": "{\"ok\":0,\"dead\":0,\"worker\":\"node-worker\",\"processed\":0}"
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "backlog by status",
+      "detail": [
+        {
+          "status": "done",
+          "n": 30
+        },
+        {
+          "status": "failed",
+          "n": 8
+        },
+        {
+          "status": "running",
+          "n": 1
+        }
+      ]
+    },
+    {
+      "status": "PASS",
+      "name": "asset validate worker one-shot",
+      "detail": {
+        "status": 0,
+        "out": "{\"ok\":true,\"processed\":0}",
+        "err": ""
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "worker restart / empty backlog safe",
+      "detail": {
+        "r1": "{\"ok\":0,\"dead\":0,\"worker\":\"node-worker\",\"processed\":0}",
+        "r2": "{\"ok\":0,\"dead\":0,\"worker\":\"node-worker\",\"processed\":0}",
+        "codes": [
+          0,
+          0
+        ]
+      }
+    }
+  ],
+  "at": "2026-11-29T17:51:14.639Z"
+}

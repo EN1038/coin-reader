@@ -1,0 +1,52 @@
+{
+  "summary": {
+    "PASS": 9
+  },
+  "results": [
+    {
+      "status": "PASS",
+      "name": "GoTrue reader sign-in",
+      "detail": "sec-reader-mx22bblk@test.local"
+    },
+    {
+      "status": "PASS",
+      "name": "GoTrue creator sign-in",
+      "detail": "sec-creator-mx22bblk@test.local"
+    },
+    {
+      "status": "PASS",
+      "name": "reader denied published/ upload via Storage API",
+      "detail": "new row violates row-level security policy"
+    },
+    {
+      "status": "PASS",
+      "name": "creator upload own draft path",
+      "detail": "creator/637c95aa-79e8-4199-b172-4320dfa44d6f/draft/frame-mx22bblk.png"
+    },
+    {
+      "status": "PASS",
+      "name": "creator denied other creator draft path",
+      "detail": "new row violates row-level security policy"
+    },
+    {
+      "status": "PASS",
+      "name": "reject SVG via validation RPC",
+      "detail": "SVG_OR_SCRIPTABLE_REJECTED"
+    },
+    {
+      "status": "PASS",
+      "name": "reject path traversal via validation RPC",
+      "detail": "PATH_TRAVERSAL"
+    },
+    {
+      "status": "PASS",
+      "name": "accept valid webp validation RPC"
+    },
+    {
+      "status": "PASS",
+      "name": "admin achievements/ upload",
+      "detail": "achievements/admin-mx22bblk/icon.png"
+    }
+  ],
+  "at": "2026-11-29T16:37:33.304Z"
+}

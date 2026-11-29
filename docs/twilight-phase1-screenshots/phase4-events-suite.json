@@ -1,0 +1,87 @@
+{
+  "summary": {
+    "PASS": 7
+  },
+  "results": [
+    {
+      "status": "PASS",
+      "name": "admin create draft event",
+      "detail": {
+        "id": "23289f51-2b3d-4b4e-a208-534087676064",
+        "slug": "launch-mx246h70"
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "schedule + activate event"
+    },
+    {
+      "status": "PASS",
+      "name": "public list includes active event"
+    },
+    {
+      "status": "PASS",
+      "name": "opt-in event",
+      "detail": {
+        "keys": [
+          "ok",
+          "event_id",
+          "opted_in",
+          "progress",
+          "newly_opted_in"
+        ]
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "supporter cosmetics preview (no gold mutation)",
+      "detail": {
+        "type": "object",
+        "sample": {
+          "sample": [],
+          "summary": {
+            "by_rank": {},
+            "would_grant": 0,
+            "missing_items": 0,
+            "already_granted": 0,
+            "candidate_users": 0,
+            "expected_grants": 0,
+            "admin_frame_differs": 0,
+            "drift_computed_vs_comment_frame": 0
+          },
+          "read_only": true,
+          "bridge_enabled": true
+        }
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "event cancellation"
+    },
+    {
+      "status": "PASS",
+      "name": "feature flags restored after phase4 test",
+      "detail": {
+        "events_enabled": false,
+        "supporter_cosmetics_bridge_enabled": false,
+        "achievements_auto_grant": false,
+        "creator_rewards_enabled": true
+      }
+    }
+  ],
+  "flagSnap": {
+    "before": {
+      "events_enabled": false,
+      "supporter_cosmetics_bridge_enabled": false,
+      "achievements_auto_grant": false,
+      "creator_rewards_enabled": true
+    },
+    "after": {
+      "events_enabled": false,
+      "supporter_cosmetics_bridge_enabled": false,
+      "achievements_auto_grant": false,
+      "creator_rewards_enabled": true
+    }
+  },
+  "at": "2026-11-29T17:29:43.901Z"
+}

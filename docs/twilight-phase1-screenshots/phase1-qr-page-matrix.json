@@ -1,0 +1,73 @@
+{
+  "generated_at": "2026-11-29T16:20:10.192Z",
+  "summary": {
+    "PASS": 13
+  },
+  "results": [
+    {
+      "name": "open then exit immediately does not qualify",
+      "status": "PASS",
+      "detail": "{\"open\":{\"reason\":\"MIN_DURATION_NOT_MET\",\"accepted\":true,\"qualified\":false,\"max_progress\":0.05,\"elapsed_seconds\":0,\"required_seconds\":2},\"hide\":{\"reason\":\"MIN_DURATION_NOT_MET\",\"accepted\":true,\"qualified\":false,\"max_progress\":0.05,\"elapsed_seconds\":0,\"required_seconds\":2},\"n\":0}"
+    },
+    {
+      "name": "manga read past threshold qualifies",
+      "status": "PASS",
+      "detail": "{\"work_id\":\"d5647fd4-4238-4fc9-96ee-798d74b90282\",\"accepted\":true,\"timezone\":\"Asia/Bangkok\",\"qualified\":true,\"chapter_id\":\"d0551a70-45a5-42e8-becc-5aaad8f51715\",\"period_year\":2026,\"work_origin\":\"original\",\"content_type\":\"manga\",\"max_progress\":0.85,\"period_month\":11,\"rule_version\":1}"
+    },
+    {
+      "name": "re-read same chapter no lifetime duplicate",
+      "status": "PASS",
+      "detail": "before=1 after=1"
+    },
+    {
+      "name": "resume then qualify novel",
+      "status": "PASS",
+      "detail": "{\"resume\":{\"reason\":\"THRESHOLD_NOT_MET\",\"accepted\":true,\"qualified\":false,\"threshold\":0.8,\"max_progress\":0.35,\"short_threshold\":null},\"done\":{\"work_id\":\"959de207-cd8d-4eb4-9807-70cf03fc2598\",\"accepted\":true,\"timezone\":\"Asia/Bangkok\",\"qualified\":true,\"chapter_id\":\"e8366414-a12e-41d7-9d73-8d393bd20e8d\",\"period_year\":2026,\"work_origin\":\"original\",\"content_type\":\"novel\",\"max_progress\":0.9,\"period_mont"
+    },
+    {
+      "name": "short manga qualifies at short threshold",
+      "status": "PASS",
+      "detail": "{\"work_id\":\"6266a5db-5935-4e43-8838-52135f9b9af0\",\"accepted\":true,\"timezone\":\"Asia/Bangkok\",\"qualified\":true,\"chapter_id\":\"55d85109-d43c-4867-b0f8-7289fc063dcc\",\"period_year\":2026,\"work_origin\":\"original\",\"content_type\":\"manga\",\"max_progress\":0.6,\"period_month\":11,\"rule_version\":1}"
+    },
+    {
+      "name": "no-scroll short manga qualifies with touches",
+      "status": "PASS",
+      "detail": "{\"work_id\":\"51d78caa-2c4f-489f-aac0-449c639f7ca2\",\"accepted\":true,\"timezone\":\"Asia/Bangkok\",\"qualified\":true,\"chapter_id\":\"85553b6b-8c06-490f-b09f-a0e88b1cc491\",\"period_year\":2026,\"work_origin\":\"original\",\"content_type\":\"manga\",\"max_progress\":0.05,\"period_month\":11,\"rule_version\":1}"
+    },
+    {
+      "name": "multi-tab concurrent reports one lifetime row",
+      "status": "PASS",
+      "detail": "n=1 a=true b=true"
+    },
+    {
+      "name": "translation origin snapshot",
+      "status": "PASS",
+      "detail": "{\"work_origin\":\"translation\"}"
+    },
+    {
+      "name": "original canvas origin snapshot",
+      "status": "PASS",
+      "detail": "{\"work_origin\":\"original\"}"
+    },
+    {
+      "name": "category/tag snapshot + rule version present",
+      "status": "PASS",
+      "detail": "{\"category_slugs\":[\"action\",\"fantasy\",\"romance\"],\"tags_normalized\":[\"action\",\"qr-multicat\",\"romance\"],\"qualification_rule_version\":1}"
+    },
+    {
+      "name": "re-read new month keeps lifetime unique; period rows accumulate",
+      "status": "PASS",
+      "detail": "{\"lifetime\":1,\"periods\":[{\"year\":2025,\"month\":10,\"read_count\":1},{\"year\":2026,\"month\":11,\"read_count\":2}]}"
+    },
+    {
+      "name": "ReadMangaPage wires useQualifiedReadReporter",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "ReadNovelPage wires useQualifiedReadReporter",
+      "status": "PASS",
+      "detail": ""
+    }
+  ]
+}

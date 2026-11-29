@@ -1,20 +1,20 @@
 {
-  "generated_at": "2026-11-29T15:33:26.845Z",
-  "stamp": 1795966365559,
-  "frameItemId": "0bebaf56-ba68-4d65-a05d-b27f58d4037d",
-  "bgItemId": "0261faae-9134-4645-9c37-5a8d445cb0d9",
+  "generated_at": "2026-11-29T16:38:19.510Z",
+  "stamp": 1795970263987,
+  "frameItemId": "90d7beae-af53-4bed-83df-e9a43992238f",
+  "bgItemId": "430fa3b9-d330-44c0-b5cf-2686b4056d7f",
   "framePaths": {
-    "preview": "published/final-frame-1795966365559/preview.png",
-    "thumb": "thumbs/final-frame-1795966365559/thumb.png",
-    "asset": "published/final-frame-1795966365559/asset.png"
+    "preview": "published/final-frame-1795970263987/preview.png",
+    "thumb": "thumbs/final-frame-1795970263987/thumb.png",
+    "asset": "published/final-frame-1795970263987/asset.png"
   },
   "bgPaths": {
-    "preview": "published/final-bg-1795966365559/preview.png",
-    "thumb": "thumbs/final-bg-1795966365559/thumb.png",
-    "asset": "published/final-bg-1795966365559/asset.png"
+    "preview": "published/final-bg-1795970263987/preview.png",
+    "thumb": "thumbs/final-bg-1795970263987/thumb.png",
+    "asset": "published/final-bg-1795970263987/asset.png"
   },
-  "readerA": "6f1f297f-27bc-4876-bde1-eff1985f83fd",
-  "readerB": "2137dad3-7da2-403a-bb09-1d13eefe1c2c",
+  "readerA": "ab972fdc-6968-4851-b56b-8c730847f027",
+  "readerB": "fbe951b9-9576-4b59-ba06-3da3f7274838",
   "summary": {
     "PASS": 60,
     "NOT RUN": 1,
@@ -55,7 +55,7 @@
       "area": "setup",
       "name": "role fixtures",
       "status": "PASS",
-      "detail": "A=6f1f297f B=2137dad3 creator=bce83a56"
+      "detail": "A=ab972fdc B=fbe951b9 creator=bce83a56"
     },
     {
       "area": "storage",
@@ -103,13 +103,13 @@
       "area": "e2e",
       "name": "admin create frame item",
       "status": "PASS",
-      "detail": "final-frame-1795966365559"
+      "detail": "final-frame-1795970263987"
     },
     {
       "area": "e2e",
       "name": "admin create background item",
       "status": "PASS",
-      "detail": "final-bg-1795966365559"
+      "detail": "final-bg-1795970263987"
     },
     {
       "area": "storage",
@@ -163,13 +163,13 @@
       "area": "e2e",
       "name": "reader equip frame+background",
       "status": "PASS",
-      "detail": "{\"eq\":{\"user_id\":\"6f1f297f-27bc-4876-bde1-eff1985f83fd\",\"updated_at\":\"2026-11-29T15:33:02.424639+00:00\",\"badge_item_id\":null,\"frame_item_id\":\"0bebaf56-ba68-4d65-a05d-b27f58d4037d\",\"title_item_id\":null,\"background_item_id\":\"0261faae-9134-4645-9c37-5a8d445cb0d9\"},\"equipFrame\":{\"user_id\":\"6f1f297f-27bc-4876-bde1-eff1985f83fd\",\"updated_at\":\"2026-11-29T15:33:02.362611+00:00\",\"badge_item_id\":null,\"frame_item_id\":\"0bebaf56-ba68-4d65-a05d-b27f58d4037d\",\"title_item_id\":null,\"background_item_id\":null},\"eq"
+      "detail": "{\"eq\":{\"user_id\":\"ab972fdc-6968-4851-b56b-8c730847f027\",\"updated_at\":\"2026-11-29T16:37:58.258886+00:00\",\"badge_item_id\":null,\"frame_item_id\":\"90d7beae-af53-4bed-83df-e9a43992238f\",\"title_item_id\":null,\"background_item_id\":\"430fa3b9-d330-44c0-b5cf-2686b4056d7f\"},\"equipFrame\":{\"user_id\":\"ab972fdc-6968-4851-b56b-8c730847f027\",\"updated_at\":\"2026-11-29T16:37:58.188361+00:00\",\"badge_item_id\":null,\"frame_item_id\":\"90d7beae-af53-4bed-83df-e9a43992238f\",\"title_item_id\":null,\"background_item_id\":null},\"eq"
     },
     {
       "area": "e2e",
       "name": "other user sees public cosmetics",
       "status": "PASS",
-      "detail": "{\"user_id\":\"6f1f297f-27bc-4876-bde1-eff1985f83fd\",\"frame_item_id\":\"0bebaf56-ba68-4d65-a05d-b27f58d4037d\",\"background_item_id\":\"0261faae-9134-4645-9c37-5a8d445cb0d9\",\"frame_preview_path\":\"published/final-frame-1795966365559/preview.png\",\"background_preview_path\":\"published/final-bg-1795966365559/preview.png\"}"
+      "detail": "{\"user_id\":\"ab972fdc-6968-4851-b56b-8c730847f027\",\"frame_item_id\":\"90d7beae-af53-4bed-83df-e9a43992238f\",\"background_item_id\":\"430fa3b9-d330-44c0-b5cf-2686b4056d7f\",\"frame_preview_path\":\"published/final-frame-1795970263987/preview.png\",\"background_preview_path\":\"published/final-bg-1795970263987/preview.png\"}"
     },
     {
       "area": "storage",
@@ -283,7 +283,7 @@
       "area": "flags",
       "name": "collection_client_flags reflect off",
       "status": "PASS",
-      "detail": "{\"collection_enabled\":false,\"qualified_reads_enabled\":false,\"profile_collection_picker_enabled\":false}"
+      "detail": "{\"collection_enabled\":false,\"achievements_enabled\":true,\"reader_stats_enabled\":true,\"creator_stats_enabled\":true,\"achievements_auto_grant\":false,\"qualified_reads_enabled\":false,\"profile_collection_picker_enabled\":false}"
     },
     {
       "area": "flags",
@@ -295,13 +295,13 @@
       "area": "flags",
       "name": "ownership preserved during flag off",
       "status": "PASS",
-      "detail": "n=59"
+      "detail": "n=91"
     },
     {
       "area": "flags",
       "name": "grant history preserved during flag off",
       "status": "PASS",
-      "detail": "n=87"
+      "detail": "n=122"
     },
     {
       "area": "flags",

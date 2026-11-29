@@ -1,0 +1,168 @@
+{
+  "summary": {
+    "PASS": 10,
+    "FAIL": 1
+  },
+  "results": [
+    {
+      "status": "PASS",
+      "name": "flag snapshot",
+      "detail": {
+        "collection_enabled": true,
+        "qualified_reads_enabled": true,
+        "achievements_enabled": true,
+        "achievements_auto_grant": false,
+        "reader_stats_enabled": true,
+        "creator_stats_enabled": true,
+        "creator_rewards_enabled": true,
+        "events_enabled": false,
+        "supporter_cosmetics_bridge_enabled": false,
+        "identity_cards_enabled": false,
+        "reading_wrapped_enabled": false
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "all collection flags temporarily ON"
+    },
+    {
+      "status": "PASS",
+      "name": "client flags reflect ON",
+      "detail": {
+        "events_enabled": true,
+        "collection_enabled": true,
+        "achievements_enabled": true,
+        "reader_stats_enabled": true,
+        "creator_stats_enabled": true,
+        "identity_cards_enabled": true,
+        "achievements_auto_grant": true,
+        "creator_rewards_enabled": true,
+        "qualified_reads_enabled": true,
+        "reading_wrapped_enabled": true,
+        "profile_collection_picker_enabled": true,
+        "supporter_cosmetics_bridge_enabled": true
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "reader stats with flags on",
+      "detail": {
+        "keys": [
+          "period",
+          "source",
+          "user_id",
+          "affinity",
+          "timezone",
+          "top_tags",
+          "verified",
+          "top_authors",
+          "unique_works",
+          "creators_read",
+          "followed_works",
+          "manga_chapters",
+          "novel_chapters",
+          "top_categories",
+          "completed_works",
+          "unique_chapters",
+          "collection_owned",
+          "translation_works",
+          "period_read_events",
+          "period_reread_events",
+          "uncategorized_weight",
+          "year_unique_chapters",
+          "achievements_unlocked",
+          "original_canvas_works",
+          "period_unique_chapters",
+          "lifetime_unique_chapters"
+        ]
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "creator stats with flags on",
+      "detail": {
+        "keys": [
+          "privacy",
+          "author_id",
+          "followers",
+          "supporters",
+          "manga_works",
+          "novel_works",
+          "works_count",
+          "works_total",
+          "canvas_share",
+          "unique_readers",
+          "completed_works",
+          "works_published",
+          "repeat_supporters",
+          "supporters_source",
+          "translation_share",
+          "translation_works",
+          "creator_categories",
+          "primary_categories",
+          "published_chapters",
+          "bookshelf_followers",
+          "achievements_unlocked",
+          "original_canvas_works",
+          "fan_favorite_categories"
+        ]
+      }
+    },
+    {
+      "status": "FAIL",
+      "name": "discover list",
+      "detail": "function public.collection_list_discoverable(unknown, integer) does not exist"
+    },
+    {
+      "status": "PASS",
+      "name": "events list with flags on",
+      "detail": {
+        "n": 0
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "identity card with flags on",
+      "detail": {
+        "keys": [
+          "card",
+          "kind",
+          "exists",
+          "preview",
+          "share_token",
+          "identity_label",
+          "suppressed_fields"
+        ]
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "wrapped with flags on",
+      "detail": {
+        "pages": 2
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "supporter preview with flags on",
+      "detail": {
+        "read_only": true
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "flags restored to authorized matrix",
+      "detail": {
+        "collection_enabled": true,
+        "qualified_reads_enabled": true,
+        "achievements_auto_grant": false,
+        "creator_rewards_enabled": true,
+        "events_enabled": false,
+        "supporter_cosmetics_bridge_enabled": false,
+        "identity_cards_enabled": false,
+        "reading_wrapped_enabled": false
+      }
+    }
+  ],
+  "at": "2026-11-29T17:51:22.000Z"
+}

@@ -1,0 +1,87 @@
+{
+  "summary": {
+    "PASS": 12
+  },
+  "results": [
+    {
+      "status": "PASS",
+      "name": "client register pending_server only",
+      "detail": {
+        "status": "pending_server"
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "creator cannot self-accept"
+    },
+    {
+      "status": "PASS",
+      "name": "path traversal rejected"
+    },
+    {
+      "status": "PASS",
+      "name": "svg/scriptable rejected"
+    },
+    {
+      "status": "PASS",
+      "name": "decompression-bomb sized dims rejected"
+    },
+    {
+      "status": "PASS",
+      "name": "admin server accept",
+      "detail": {
+        "sha": "00a39355"
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "re-register invalidates prior accept",
+      "detail": {
+        "status": "invalidated",
+        "invalidate_reason": "OBJECT_REPLACED_CLIENT_REREGISTER"
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "require_validated fails after invalidation"
+    },
+    {
+      "status": "PASS",
+      "name": "public work rewards returned",
+      "detail": {
+        "n": 0,
+        "evidence_urls_leaked": false
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "rights evidence not exposed as public URL in list"
+    },
+    {
+      "status": "PASS",
+      "name": "collection-assets storage policies exist",
+      "detail": {
+        "n": 8,
+        "names": [
+          "collection_assets_achievements_admin_insert",
+          "collection_assets_admin_delete",
+          "collection_assets_admin_insert",
+          "collection_assets_admin_update",
+          "collection_assets_creator_draft_insert",
+          "collection_assets_creator_draft_select",
+          "collection_assets_creator_draft_update",
+          "collection_assets_public_select"
+        ]
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "server re-encode assessment",
+      "detail": {
+        "current": "client optimizeImage + server magic/dims/hash accept; full server re-encode not required for gate if binary checks + size caps hold",
+        "residual_risk": "PARTIAL — exotic polyglot files; recommend re-encode before prod creator upload if threat model requires"
+      }
+    }
+  ],
+  "at": "2026-11-29T17:51:18.098Z"
+}

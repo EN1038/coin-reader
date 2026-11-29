@@ -1,0 +1,359 @@
+{
+  "suite": "phase6-supporter-bridge",
+  "summary": {
+    "PASS": 30
+  },
+  "results": [
+    {
+      "status": "PASS",
+      "name": "flags snapshot taken",
+      "detail": {
+        "collection_enabled": true,
+        "events_enabled": false,
+        "qualified_reads_enabled": true,
+        "creator_rewards_enabled": true,
+        "achievements_enabled": true,
+        "achievements_auto_grant": false,
+        "supporter_cosmetics_bridge_enabled": false
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "reader_rank_defs has supporter ranks",
+      "detail": [
+        "bronze",
+        "silver",
+        "gold",
+        "platinum"
+      ]
+    },
+    {
+      "status": "PASS",
+      "name": "supporter milestone catalog items exist + approved for every rank",
+      "detail": {
+        "missing": []
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "no real supporter candidates; fixture comment_frame set on a test user (restored at end)",
+      "detail": {
+        "user": "8aea71e9-e688-46ae-95d3-92506fda1fb6",
+        "rank": "silver"
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "at least one supporter test user available",
+      "detail": {
+        "realCandidates": 0,
+        "chosen": [
+          {
+            "id": "8aea71e9-e688-46ae-95d3-92506fda1fb6",
+            "rank": "silver"
+          }
+        ]
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "financial fingerprint captured (ledger, top-up cycle, rank defs, frames, top-up/bonus/rank function source)",
+      "detail": {
+        "functions": [
+          "admin_grant_gold(p_user uuid, p_amount numeric, p_reason text, p_count_cycle boolean)",
+          "admin_list_gold_promo_codes()",
+          "admin_list_near_topup_threshold(p_kind text)",
+          "admin_list_reader_rank_defs()",
+          "admin_list_topup_cycles(p_limit integer)",
+          "admin_reset_topup_cycle(p_user uuid, p_reason text)",
+          "admin_set_topup_deal(p_user uuid, p_deal text)",
+          "admin_topup_cycle_report()",
+          "admin_update_topup_cycle_settings(p_patch jsonb)",
+          "admin_upsert_gold_promo_code(p_code text, p_label text, p_gold_per_redeem numeric, p_total_gold_limit numeric, p_active boolean, p_max_users integer, p_allowed_emails text[])",
+          "admin_upsert_reader_rank_def(p_id text, p_label text, p_min_lifetime numeric, p_min_cycles integer, p_frame text, p_sort_order integer, p_bonus_percent numeric)",
+          "apply_reader_topup_cycle(p_user uuid, p_paid_amount numeric, p_source_tx uuid)",
+          "convert_diamond_to_gold(p_amount numeric)",
+          "mock_topup(p_user uuid, p_pack uuid, p_request uuid)",
+          "reader_cosmetic_rank(p_lifetime numeric, p_cycles integer)",
+          "reader_rank_label(p_rank text)",
+          "reader_topup_cycle_status()",
+          "redeem_gold_promo_code(p_code text)",
+          "soft_mock_topup_pack(p_pack uuid, p_user uuid)"
+        ],
+        "rank_samples": [
+          "none",
+          "bronze",
+          "gold",
+          "platinum",
+          "platinum"
+        ]
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "bridge SQL contains no write to ledger / top-up / profiles / unlock tables",
+      "detail": {
+        "candidates": 1291,
+        "grant_for_user": 1891,
+        "preview": 2670,
+        "apply": 1917,
+        "sync_my": 889
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "candidates + preview are read-only SQL (no insert/update/delete)"
+    },
+    {
+      "status": "PASS",
+      "name": "apply_reader_topup_cycle does not reference collection_* (collection failure cannot break top-up)"
+    },
+    {
+      "status": "PASS",
+      "name": "preview works with bridge OFF: read_only=true, bridge_enabled=false, summary keys present",
+      "detail": {
+        "by_rank": {
+          "silver": 1
+        },
+        "would_grant": 2,
+        "missing_items": 0,
+        "already_granted": 0,
+        "candidate_users": 1,
+        "expected_grants": 2,
+        "admin_frame_differs": 1,
+        "drift_computed_vs_comment_frame": 1
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "preview sample size honours limit (<=10)",
+      "detail": {
+        "n": 1
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "preview candidate_users matches candidates function",
+      "detail": {
+        "preview": 1,
+        "candidates": 1
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "preview wrote nothing (grant_events / supporter ownership unchanged)",
+      "detail": {
+        "bc0": {
+          "grant_events": 0,
+          "ownership_items": 0
+        },
+        "bc1": {
+          "grant_events": 0,
+          "ownership_items": 0
+        }
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "preview forbidden for non-admin",
+      "detail": "FORBIDDEN"
+    },
+    {
+      "status": "PASS",
+      "name": "flag OFF: admin apply refuses (SUPPORTER_BRIDGE_DISABLED)",
+      "detail": "SUPPORTER_BRIDGE_DISABLED"
+    },
+    {
+      "status": "PASS",
+      "name": "flag OFF: self sync returns ok=false reason=DISABLED (never raises)",
+      "detail": {
+        "ok": false,
+        "reason": "DISABLED"
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "flag OFF: no supporter ownership / grant created for test user",
+      "detail": {
+        "grant_events": 0,
+        "ownership": []
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "flag OFF: client flags report supporter_cosmetics_bridge_enabled=false",
+      "detail": {
+        "events_enabled": false,
+        "collection_enabled": true,
+        "achievements_enabled": true,
+        "reader_stats_enabled": true,
+        "creator_stats_enabled": true,
+        "identity_cards_enabled": false,
+        "achievements_auto_grant": false,
+        "creator_rewards_enabled": true,
+        "qualified_reads_enabled": true,
+        "reading_wrapped_enabled": false,
+        "profile_collection_picker_enabled": true,
+        "supporter_cosmetics_bridge_enabled": false
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "flag OFF: legacy cosmetic path intact (computed rank from top-up still resolves; frames untouched)",
+      "detail": {
+        "legacyRank": "none",
+        "comment_frame": "silver",
+        "profile_frame": null
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "flag ON: preview reports bridge_enabled=true and still read_only",
+      "detail": {
+        "by_rank": {
+          "silver": 1
+        },
+        "would_grant": 2,
+        "missing_items": 0,
+        "already_granted": 0,
+        "candidate_users": 1,
+        "expected_grants": 2,
+        "admin_frame_differs": 1,
+        "drift_computed_vs_comment_frame": 1
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "user#1 (silver) admin apply (batch 1 targeted) processed 1, granted+replayed == 2, failed 0",
+      "detail": {
+        "done": false,
+        "failed": 0,
+        "granted": 2,
+        "replayed": 0,
+        "next_after_user": "8aea71e9-e688-46ae-95d3-92506fda1fb6",
+        "processed_users": 1
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "user#1: ownership active for each milestone <= silver",
+      "detail": {
+        "owned": 2,
+        "expected": 2
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "user#1: grant_events source_kind=supporter_migrate, one per milestone",
+      "detail": {
+        "n": 2
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "admin apply wrote audit_log entry",
+      "detail": {
+        "n": 1
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "user#1: re-apply + re-sync idempotent (granted=0, replayed=2, ownership counters + grant_events unchanged)",
+      "detail": {
+        "res2": {
+          "done": false,
+          "failed": 0,
+          "granted": 0,
+          "replayed": 2,
+          "next_after_user": "8aea71e9-e688-46ae-95d3-92506fda1fb6",
+          "processed_users": 1
+        },
+        "res3": {
+          "ok": true,
+          "failed": 0,
+          "granted": 0,
+          "replayed": 2,
+          "milestone_rank": "silver"
+        }
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "preview after apply: already_granted covers test users, no missing items",
+      "detail": {
+        "by_rank": {
+          "silver": 1
+        },
+        "would_grant": 0,
+        "missing_items": 0,
+        "already_granted": 2,
+        "candidate_users": 1,
+        "expected_grants": 2,
+        "admin_frame_differs": 1,
+        "drift_computed_vs_comment_frame": 1
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "turning flag OFF disables apply + sync but keeps existing ownership (no revoke)",
+      "detail": {
+        "syncOff2": {
+          "ok": false,
+          "reason": "DISABLED"
+        }
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "preview still available with flag OFF (read-only diagnostics)"
+    },
+    {
+      "status": "PASS",
+      "name": "gold / bonus math untouched: ledger, top-up cycle, rank defs, frames, top-up/bonus/rank function source and rank outputs identical before vs after",
+      "detail": {
+        "diffs": []
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "feature flags restored to snapshot",
+      "detail": {
+        "snapshot": {
+          "collection_enabled": true,
+          "events_enabled": false,
+          "qualified_reads_enabled": true,
+          "creator_rewards_enabled": true,
+          "achievements_enabled": true,
+          "achievements_auto_grant": false,
+          "supporter_cosmetics_bridge_enabled": false
+        },
+        "after": {
+          "collection_enabled": true,
+          "events_enabled": false,
+          "qualified_reads_enabled": true,
+          "creator_rewards_enabled": true,
+          "achievements_enabled": true,
+          "achievements_auto_grant": false,
+          "supporter_cosmetics_bridge_enabled": false
+        }
+      }
+    }
+  ],
+  "flagSnap": {
+    "collection_enabled": true,
+    "events_enabled": false,
+    "qualified_reads_enabled": true,
+    "creator_rewards_enabled": true,
+    "achievements_enabled": true,
+    "achievements_auto_grant": false,
+    "supporter_cosmetics_bridge_enabled": false
+  },
+  "testUsers": [
+    {
+      "id": "8aea71e9-e688-46ae-95d3-92506fda1fb6",
+      "rank": "silver"
+    }
+  ],
+  "note": "Supporter cosmetic ownership granted to test users is kept as evidence; no ledger / gold / bonus writes.",
+  "at": "2026-11-29T17:49:53.258Z"
+}

@@ -52,6 +52,9 @@ const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
       { to: '/admin/legal', label: 'นโยบาย / Legal', icon: <IconScales size={16} /> },
       { to: '/admin/collection', label: 'Twilight Collection', icon: <IconFolder size={16} /> },
       { to: '/admin/achievements', label: 'ความสำเร็จ', icon: <IconTrophy size={16} /> },
+      { to: '/admin/creator-rewards', label: 'Creator Rewards', icon: <IconTrophy size={16} /> },
+      { to: '/admin/events', label: 'Events', icon: <IconTrophy size={16} /> },
+      { to: '/admin/identity', label: 'Identity & Wrapped', icon: <IconUser size={16} /> },
     ],
   },
   {

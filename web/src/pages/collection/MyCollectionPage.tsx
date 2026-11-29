@@ -151,7 +151,11 @@ export function MyCollectionPage() {
             options={RARITY_OPTIONS}
             aria-label="ความหายาก"
           />
+          <Link to="/me/collection/discover" className="btn btn-ghost">Discover / Fan Rewards</Link>
           <Link to="/me/settings/collection" className="btn btn-primary">Collection Picker</Link>
+        </div>
+        <div className="card pad muted" style={{ fontSize: 13 }}>
+          รวมของสะสมจาก Achievement และ Creator Fan Rewards ที่คุณได้รับแล้ว — Draft/Pending ไม่แสดง
         </div>
 
         {loading ? (

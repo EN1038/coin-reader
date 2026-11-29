@@ -1,0 +1,126 @@
+{
+  "summary": {
+    "PASS": 9
+  },
+  "results": [
+    {
+      "status": "PASS",
+      "name": "identity card private by default",
+      "detail": {
+        "visibility": "private"
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "reader identity label",
+      "detail": {
+        "slug": null,
+        "source": "default",
+        "window": {
+          "end_year": 2026,
+          "end_month": 11,
+          "start_year": 2026,
+          "start_month": 9
+        },
+        "timezone": "Asia/Bangkok",
+        "match_kind": null,
+        "display_name": "Curious Reader",
+        "total_chapters": 0,
+        "sufficient_data": false,
+        "affinity_percent": null
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "publish identity card",
+      "detail": {
+        "token": "c1f952ea"
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "public card privacy filter",
+      "detail": {
+        "keys": [
+          "kind",
+          "fields",
+          "template",
+          "cosmetics",
+          "avatar_url",
+          "display_name",
+          "card_template"
+        ]
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "unpublish / revoke link"
+    },
+    {
+      "status": "PASS",
+      "name": "monthly summary",
+      "detail": {
+        "keys": [
+          "frozen",
+          "period",
+          "source",
+          "totals",
+          "monthly",
+          "audience",
+          "has_data",
+          "timezone",
+          "top_works",
+          "categories",
+          "collection",
+          "first_read",
+          "achievements",
+          "top_creators",
+          "busiest_month",
+          "identity_label",
+          "schema_version",
+          "uncategorized_chapters"
+        ]
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "yearly wrapped",
+      "detail": {
+        "keys": [
+          "pages",
+          "frozen",
+          "period",
+          "source",
+          "totals",
+          "monthly",
+          "audience",
+          "has_data",
+          "timezone",
+          "top_works",
+          "categories",
+          "collection",
+          "first_read",
+          "achievements",
+          "top_creators",
+          "busiest_month",
+          "identity_label",
+          "schema_version",
+          "uncategorized_chapters"
+        ],
+        "pages": 2
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "identity rules seeded",
+      "detail": {
+        "count": 6
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "feature flags restored after phase5 test"
+    }
+  ],
+  "at": "2026-11-29T17:29:47.430Z"
+}

@@ -1,0 +1,90 @@
+{
+  "summary": {
+    "PASS": 16
+  },
+  "results": [
+    {
+      "status": "PASS",
+      "name": "enable achievements_auto_grant for test"
+    },
+    {
+      "status": "PASS",
+      "name": "incomplete read does not auto-grant chapter achievement"
+    },
+    {
+      "status": "PASS",
+      "name": "auto-grant on threshold (multi-reward achievement)",
+      "detail": {
+        "grant": "60136bc1-e5d6-4381-8cb0-10ad482a0c41"
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "auto-grant multiple rewards appear in ownership / My Collection data"
+    },
+    {
+      "status": "PASS",
+      "name": "auto-grant achievement with zero decorative rewards"
+    },
+    {
+      "status": "PASS",
+      "name": "auto-grant category achievement"
+    },
+    {
+      "status": "PASS",
+      "name": "auto-grant notification recorded",
+      "detail": {
+        "n": 5
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "auto-grant membership_days without force flag"
+    },
+    {
+      "status": "PASS",
+      "name": "creator published-works auto-grant"
+    },
+    {
+      "status": "PASS",
+      "name": "creator followers auto-grant"
+    },
+    {
+      "status": "PASS",
+      "name": "historical achievement evaluation grants eligible readers"
+    },
+    {
+      "status": "PASS",
+      "name": "idempotent auto-grant / ownership"
+    },
+    {
+      "status": "PASS",
+      "name": "concurrent auto evaluation single grant"
+    },
+    {
+      "status": "PASS",
+      "name": "outbox retry after failure",
+      "detail": {
+        "ok": 1,
+        "dead": 0,
+        "worker": "admin-retry",
+        "processed": 1
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "stats yearly unique + reread metric + Bangkok",
+      "detail": {
+        "year_unique": 1,
+        "period_unique": 1,
+        "reread": 1
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "restore achievements_auto_grant=false after test"
+    }
+  ],
+  "flagRestored": true,
+  "at": "2026-11-29T16:32:46.271Z"
+}

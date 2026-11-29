@@ -5,7 +5,7 @@ import { Switch } from '../../components/Switch';
 import { toast } from '../../components/Toast';
 import { errMessage } from '../../context/AppContext';
 import { api, getSupabase } from '../../lib/supabase';
-import { prepareCollectionAsset } from '../../lib/collectionAssets';
+import { acceptCollectionAssetFromStorage, prepareCollectionAsset, registerValidatedCollectionAsset } from '../../lib/collectionAssets';
 import type {
   CollectionAssetStatus,
   CollectionDistributionStatus,
@@ -169,6 +169,17 @@ export function AdminCollectionPage() {
       cacheControl: '3600',
     });
     if (error) throw error;
+    await registerValidatedCollectionAsset({
+      object_path: path,
+      purpose: 'collection_item',
+      mime_declared: prepared.mime,
+      mime_detected: prepared.mime,
+      byte_size: prepared.blob.size,
+      width: prepared.width,
+      height: prepared.height,
+      has_alpha: prepared.hasAlpha,
+    });
+    await acceptCollectionAssetFromStorage(path, 'collection_item');
     return path;
   }
 

@@ -76,7 +76,18 @@ import { ProfileCollectionPickerPage } from './pages/collection/ProfileCollectio
 import { ReaderStatsPage } from './pages/collection/ReaderStatsPage';
 import { MyAchievementsPage } from './pages/collection/MyAchievementsPage';
 import { DiscoverCollectionPage } from './pages/collection/DiscoverCollectionPage';
+import { IdentityCardPage } from './pages/collection/IdentityCardPage';
+import { ReadingWrappedPage } from './pages/collection/ReadingWrappedPage';
+import { PublicIdentitySharePage } from './pages/collection/PublicIdentitySharePage';
+import { EventsPage } from './pages/EventsPage';
+import { EventDetailPage } from './pages/EventDetailPage';
 import { WriterCollectionStatsPage } from './pages/writer/WriterCollectionStatsPage';
+import { WriterRewardsPage } from './pages/writer/WriterRewardsPage';
+import { WriterIdentityPage } from './pages/writer/WriterIdentityPage';
+import { WriterYearlySummaryPage } from './pages/writer/WriterYearlySummaryPage';
+import { AdminCreatorRewardsPage } from './pages/admin/AdminCreatorRewardsPage';
+import { AdminEventsPage } from './pages/admin/AdminEventsPage';
+import { AdminIdentityPage } from './pages/admin/AdminIdentityPage';
 
 export default function App() {
   return (
@@ -113,6 +124,11 @@ export default function App() {
             <Route path="me/collection/discover" element={<DiscoverCollectionPage />} />
             <Route path="me/stats" element={<ReaderStatsPage />} />
             <Route path="me/achievements" element={<MyAchievementsPage />} />
+            <Route path="me/identity" element={<IdentityCardPage />} />
+            <Route path="me/wrapped" element={<ReadingWrappedPage />} />
+            <Route path="share/identity/:token" element={<PublicIdentitySharePage />} />
+            <Route path="events" element={<EventsPage />} />
+            <Route path="events/:slug" element={<EventDetailPage />} />
             <Route path="me/settings" element={<SettingsPage />} />
             <Route path="me/settings/collection" element={<ProfileCollectionPickerPage />} />
             <Route path="me/settings/devices" element={<DevicesPage />} />
@@ -138,6 +154,9 @@ export default function App() {
               <Route path="reports" element={<WriterReportsPage />} />
               <Route path="comments" element={<WriterCommentsPage />} />
               <Route path="stats" element={<WriterCollectionStatsPage />} />
+              <Route path="rewards" element={<WriterRewardsPage />} />
+              <Route path="identity" element={<WriterIdentityPage />} />
+              <Route path="yearly" element={<WriterYearlySummaryPage />} />
               <Route path="notifications" element={<WriterNotificationsPage />} />
               <Route path="terms" element={<WriterTermsPage />} />
               <Route path="register" element={<WriterRegisterPage />} />
@@ -169,6 +188,9 @@ export default function App() {
               <Route path="legal" element={<AdminLegalPagesPage />} />
               <Route path="collection" element={<AdminCollectionPage />} />
               <Route path="achievements" element={<AdminAchievementsPage />} />
+              <Route path="creator-rewards" element={<AdminCreatorRewardsPage />} />
+              <Route path="events" element={<AdminEventsPage />} />
+              <Route path="identity" element={<AdminIdentityPage />} />
             </Route>
 
             <Route path="*" element={<Navigate to="/" replace />} />

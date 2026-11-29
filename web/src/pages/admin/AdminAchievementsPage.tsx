@@ -5,20 +5,33 @@ import { Switch } from '../../components/Switch';
 import { TextInput } from '../../components/TextInput';
 import { toast } from '../../components/Toast';
 import { errMessage } from '../../context/AppContext';
-import { api } from '../../lib/supabase';
+import { acceptCollectionAssetFromStorage, prepareCollectionAsset, registerValidatedCollectionAsset } from '../../lib/collectionAssets';
+import { api, getSupabase } from '../../lib/supabase';
 
 const RULE_OPTIONS = [
   { value: 'first_qualified_read', label: 'อ่านตอนแรก' },
   { value: 'qualified_chapters_count', label: 'อ่านครบจำนวนตอน' },
   { value: 'qualified_works_count', label: 'อ่านครบจำนวนเรื่อง' },
+  { value: 'qualified_completed_works', label: 'อ่านเรื่องจบครบจำนวน' },
+  { value: 'qualified_manga_chapters', label: 'อ่านตอน Manga' },
+  { value: 'qualified_novel_chapters', label: 'อ่านตอน Novel' },
   { value: 'qualified_category_chapters', label: 'อ่านตามหมวดหมู่' },
   { value: 'qualified_canvas_works', label: 'อ่านผลงาน Canvas' },
   { value: 'qualified_translation_works', label: 'อ่านผลงาน Translation' },
+  { value: 'followed_works_count', label: 'ติดตามเรื่องครบจำนวน' },
+  { value: 'collection_items_owned', label: 'ครอบครองของสะสม' },
   { value: 'membership_days', label: 'เป็นสมาชิกครบระยะเวลา' },
+  { value: 'membership_founders', label: 'สมาชิกช่วงเปิดตัว' },
   { value: 'creator_first_published_work', label: 'เผยแพร่เรื่องแรก' },
+  { value: 'creator_published_works', label: 'เผยแพร่ครบจำนวนเรื่อง' },
   { value: 'creator_published_chapters', label: 'เผยแพร่ครบจำนวนตอน' },
+  { value: 'creator_completed_works', label: 'เผยแพร่เรื่องจบ' },
   { value: 'creator_published_category_works', label: 'เผยแพร่ตามหมวดหมู่' },
+  { value: 'creator_translation_works', label: 'เผยแพร่ Translation' },
+  { value: 'creator_canvas_works', label: 'เผยแพร่ Canvas' },
+  { value: 'creator_unique_readers', label: 'ผู้อ่านไม่ซ้ำครบจำนวน' },
   { value: 'creator_followers_count', label: 'ผู้ติดตามครบจำนวน' },
+  { value: 'creator_supporters_count', label: 'ผู้สนับสนุนครบจำนวน' },
 ];
 
 type Draft = {
@@ -35,6 +48,8 @@ type Draft = {
   is_active: boolean;
   accept_new_grants: boolean;
   published_rule_frozen: boolean;
+  count_historical: boolean;
+  icon_object_path: string;
 };
 
 function emptyDraft(): Draft {
@@ -51,6 +66,8 @@ function emptyDraft(): Draft {
     is_active: true,
     accept_new_grants: true,
     published_rule_frozen: false,
+    count_historical: true,
+    icon_object_path: '',
   };
 }
 
@@ -59,12 +76,16 @@ export function AdminAchievementsPage() {
   const [draft, setDraft] = useState<Draft>(emptyDraft());
   const [grantUserId, setGrantUserId] = useState('');
   const [grantAchievementId, setGrantAchievementId] = useState('');
+  const [outbox, setOutbox] = useState<Array<Record<string, unknown>>>([]);
   const [busy, setBusy] = useState(false);
 
   async function load() {
     if (!api.adminListAchievements) return;
     try {
       setRows(await api.adminListAchievements());
+      if (api.adminListCollectionOutbox) {
+        setOutbox(await api.adminListCollectionOutbox(null, 50));
+      }
     } catch (err) {
       toast.error(errMessage(err));
     }
@@ -100,6 +121,8 @@ export function AdminAchievementsPage() {
         is_active: draft.is_active,
         accept_new_grants: draft.accept_new_grants,
         published_rule_frozen: draft.published_rule_frozen,
+        count_historical: draft.count_historical,
+        icon_object_path: draft.icon_object_path || null,
         rule_params: {
           target_count: draft.target_count ? Number(draft.target_count) : null,
           category_slug: draft.target_category_slug || null,
@@ -132,6 +155,75 @@ export function AdminAchievementsPage() {
     }
   }
 
+  async function runHistorical() {
+    if (!api.adminEvaluateAchievementHistorical) return;
+    if (!grantAchievementId) {
+      toast.error('เลือกความสำเร็จก่อน');
+      return;
+    }
+    setBusy(true);
+    try {
+      const res = await api.adminEvaluateAchievementHistorical(grantAchievementId, 500);
+      toast.ok(`Historical: scanned ${Number(res.scanned ?? 0)}, granted ${Number(res.granted ?? 0)}`);
+      await load();
+    } catch (err) {
+      toast.error(errMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function retryOutbox() {
+    if (!api.adminRetryCollectionOutbox) return;
+    setBusy(true);
+    try {
+      const res = await api.adminRetryCollectionOutbox(50);
+      toast.ok(`Retry outbox: ${Number(res.ok ?? 0)}/${Number(res.processed ?? 0)}`);
+      await load();
+    } catch (err) {
+      toast.error(errMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function uploadIcon(file: File | null) {
+    if (!file) return;
+    const client = getSupabase();
+    if (!client) {
+      toast.error('Supabase client ไม่พร้อม');
+      return;
+    }
+    setBusy(true);
+    try {
+      const prepared = await prepareCollectionAsset(file, { maxEdge: 512, maxBytes: 1_048_576 });
+      const code = draft.code.trim() || `ach-${Date.now()}`;
+      const path = `achievements/${code}/icon-${Date.now()}.webp`;
+      const { error } = await client.storage.from('collection-assets').upload(path, prepared.blob, {
+        upsert: false,
+        contentType: prepared.mime || 'image/webp',
+      });
+      if (error) throw error;
+      await registerValidatedCollectionAsset({
+        object_path: path,
+        purpose: 'achievement_icon',
+        mime_declared: prepared.mime,
+        mime_detected: prepared.mime,
+        byte_size: prepared.blob.size,
+        width: prepared.width,
+        height: prepared.height,
+        has_alpha: prepared.hasAlpha,
+      });
+      await acceptCollectionAssetFromStorage(path, 'achievement_icon');
+      setDraft({ ...draft, icon_object_path: path });
+      toast.ok('อัปโหลดไอคอนแล้ว');
+    } catch (err) {
+      toast.error(errMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div className="pad">
       <div className="admin-section-head">
@@ -156,6 +248,19 @@ export function AdminAchievementsPage() {
           <label className="field">
             <span>รายละเอียด</span>
             <textarea className="textarea" value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} />
+          </label>
+          <label className="field">
+            <span>ไอคอนความสำเร็จ</span>
+            <input
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              onChange={(e) => void uploadIcon(e.target.files?.[0] ?? null)}
+            />
+            {draft.icon_object_path ? (
+              <span className="muted" style={{ fontSize: 12 }}>อัปโหลดแล้ว: {draft.icon_object_path}</span>
+            ) : (
+              <span className="muted" style={{ fontSize: 12 }}>อัปโหลดผ่าน Storage — ไม่ต้องกรอก path เอง</span>
+            )}
           </label>
           <label className="field">
             <span>กลุ่มเป้าหมาย</span>
@@ -207,6 +312,10 @@ export function AdminAchievementsPage() {
             <span>แช่แข็งเงื่อนไขที่เผยแพร่แล้ว</span>
             <Switch checked={draft.published_rule_frozen} onChange={(v) => setDraft({ ...draft, published_rule_frozen: v })} aria-label="freeze" />
           </label>
+          <label className="field collection-switch-row">
+            <span>นับข้อมูล Qualified Reading ย้อนหลัง</span>
+            <Switch checked={draft.count_historical} onChange={(v) => setDraft({ ...draft, count_historical: v })} aria-label="historical" />
+          </label>
           <div className="collection-actions">
             <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void save()}>
               {busy ? 'กำลังบันทึก...' : 'บันทึก'}
@@ -216,7 +325,7 @@ export function AdminAchievementsPage() {
         </div>
 
         <div className="card pad">
-          <h2>มอบความสำเร็จ (ทดสอบ)</h2>
+          <h2>มอบ / Historical / Outbox</h2>
           <label className="field">
             <span>User ID</span>
             <TextInput value={grantUserId} onChange={(e) => setGrantUserId(e.target.value)} />
@@ -233,7 +342,11 @@ export function AdminAchievementsPage() {
               aria-label="achievement"
             />
           </label>
-          <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void grant()}>มอบ</button>
+          <div className="collection-actions">
+            <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void grant()}>มอบ</button>
+            <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void runHistorical()}>Historical Eval</button>
+            <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void retryOutbox()}>Retry Outbox</button>
+          </div>
 
           <h2 style={{ marginTop: 24 }}>รายการ</h2>
           <div style={{ display: 'grid', gap: 10 }}>
@@ -257,15 +370,31 @@ export function AdminAchievementsPage() {
                   is_active: Boolean(r.is_active),
                   accept_new_grants: Boolean(r.accept_new_grants),
                   published_rule_frozen: Boolean(r.published_rule_frozen),
+                  count_historical: r.count_historical !== false,
+                  icon_object_path: String(r.icon_object_path ?? ''),
                 })}
               >
                 <span>
                   <strong>{String(r.title)}</strong>
-                  <span className="muted"> — {String(r.code)} / {String(r.rule_kind)}</span>
+                  <span className="muted"> — {String(r.code)} / {String(r.rule_kind)} / v{String(r.rule_version ?? 1)}</span>
                 </span>
               </button>
             ))}
           </div>
+
+          <h2 style={{ marginTop: 24 }}>Outbox / รายการล้มเหลว</h2>
+          {outbox.length === 0 ? (
+            <p className="muted">ไม่มีคิวค้าง</p>
+          ) : (
+            <ul>
+              {outbox.slice(0, 20).map((job) => (
+                <li key={String(job.id)}>
+                  {String(job.kind)} — {String(job.status)}
+                  {job.last_error ? ` — ${String(job.last_error)}` : ''}
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       </div>
     </div>
