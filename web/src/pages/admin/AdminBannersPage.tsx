@@ -19,6 +19,8 @@ export function AdminBannersPage() {
     alt: '',
     image_url: heroFallback,
     href: '/discover',
+    badge: '',
+    cta_label: '',
     sort_order: 1,
     active: true,
   };
@@ -45,7 +47,9 @@ export function AdminBannersPage() {
       (r) =>
         r.title.toLowerCase().includes(qq)
         || r.href.toLowerCase().includes(qq)
-        || r.alt.toLowerCase().includes(qq),
+        || r.alt.toLowerCase().includes(qq)
+        || (r.badge || '').toLowerCase().includes(qq)
+        || (r.cta_label || '').toLowerCase().includes(qq),
     );
   }, [rows, q]);
 
@@ -65,6 +69,8 @@ export function AdminBannersPage() {
       alt: row.alt,
       image_url: row.image_url,
       href: row.href,
+      badge: row.badge || '',
+      cta_label: row.cta_label || '',
       sort_order: row.sort_order,
       active: row.active,
     });
@@ -97,9 +103,11 @@ export function AdminBannersPage() {
       await api.upsertBanner({
         id: form.id,
         title: form.title,
-        alt: form.alt || form.title,
+        alt: form.alt,
         image_url: form.image_url,
         href: form.href || '/discover',
+        badge: form.badge,
+        cta_label: form.cta_label,
         sort_order: Number(form.sort_order) || 0,
         active: form.active,
       });
@@ -130,7 +138,7 @@ export function AdminBannersPage() {
     <div className="admin-page">
       <AdminPageHeader
         title="แบนเนอร์หน้าแรก"
-        desc="สไลด์โปรโมทเรื่องฮิต · อัปโหลดรูป · ลิงก์ปลายทาง · เรียงลำดับ / เปิด-ปิด"
+        desc="รูปแบนเนอร์ + ข้อความบนภาพ (ว่าง = ไม่แสดง) · ลิงก์ · เรียงลำดับ / เปิด-ปิด"
         action={
           <button type="button" className="btn btn-primary" onClick={openCreate}>
             + เพิ่มแบนเนอร์
@@ -169,7 +177,7 @@ export function AdminBannersPage() {
                 <td>
                   <img className="admin-banner-thumb" src={r.image_url} alt="" width={96} height={32} />
                 </td>
-                <td style={{ fontWeight: 600 }}>{r.title}</td>
+                <td style={{ fontWeight: 600 }}>{r.title || r.badge || r.cta_label || '— รูปอย่างเดียว —'}</td>
                 <td className="muted">{r.href}</td>
                 <td>{r.sort_order}</td>
                 <td>
@@ -193,25 +201,47 @@ export function AdminBannersPage() {
       <AdminModal open={open} title={form.id ? 'แก้ไขแบนเนอร์' : 'เพิ่มแบนเนอร์'} onClose={closeModal}>
         <form onSubmit={onSave}>
           <div className="field">
-            <label htmlFor="banner-title">ชื่อ (ภายใน)</label>
+            <label htmlFor="banner-badge">แท็กบนแบนเนอร์</label>
+            <TextInput
+              id="banner-badge"
+              value={form.badge}
+              onChange={(e) => setForm((f) => ({ ...f, badge: e.target.value }))}
+              maxLength={40}
+              placeholder="เช่น โปรโมท / ใหม่ — ว่าง = ไม่แสดง"
+              aria-label="แท็กบนแบนเนอร์"
+            />
+          </div>
+          <div className="field">
+            <label htmlFor="banner-title">หัวข้อบนแบนเนอร์</label>
             <TextInput
               id="banner-title"
               value={form.title}
               onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
-              required
               maxLength={80}
-              aria-label="ชื่อแบนเนอร์"
+              placeholder="ว่าง = ไม่แสดงหัวข้อ"
+              aria-label="หัวข้อบนแบนเนอร์"
             />
           </div>
           <div className="field">
-            <label htmlFor="banner-alt">คำอธิบายรูป (alt)</label>
+            <label htmlFor="banner-alt">คำโปรยบนแบนเนอร์</label>
             <TextInput
               id="banner-alt"
               value={form.alt}
               onChange={(e) => setForm((f) => ({ ...f, alt: e.target.value }))}
               maxLength={160}
-              placeholder="ข้อความบนแบนเนอร์ / สำหรับ accessibility"
-              aria-label="คำอธิบายรูป"
+              placeholder="ว่าง = ไม่แสดงคำโปรย"
+              aria-label="คำโปรยบนแบนเนอร์"
+            />
+          </div>
+          <div className="field">
+            <label htmlFor="banner-cta">ข้อความปุ่ม</label>
+            <TextInput
+              id="banner-cta"
+              value={form.cta_label}
+              onChange={(e) => setForm((f) => ({ ...f, cta_label: e.target.value }))}
+              maxLength={40}
+              placeholder="เช่น เริ่มอ่านเลย — ว่าง = ไม่แสดงปุ่ม"
+              aria-label="ข้อความปุ่ม"
             />
           </div>
           <div className="field">

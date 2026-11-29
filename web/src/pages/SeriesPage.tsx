@@ -31,6 +31,7 @@ import {
 import { CoinAmount } from '../components/CoinAmount';
 import { PageLoading } from '../components/PageLoading';
 import { Portal } from '../components/Portal';
+import { CreatorFanRewardsPanel } from '../components/CreatorFanRewardsPanel';
 import { useWorkAccessGate, WorkAccessGatePanel } from '../components/WorkAccessGate';
 const TIP_AMOUNTS = [5, 10, 20, 50];
 type DetailTab = 'chapters' | 'reviews';
@@ -590,6 +591,8 @@ export function SeriesPage() {
           />
         </section>
       )}
+
+      <CreatorFanRewardsPanel mode="work" workId={work.id} />
 
       {related.length > 0 && (
         <section className="cm-detail-related">

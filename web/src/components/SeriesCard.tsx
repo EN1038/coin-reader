@@ -1,9 +1,13 @@
 import { Link } from 'react-router-dom';
 import type { Work } from '../lib/types';
 import { Cover } from './CoverCard';
+import { AgeRatingBadge } from './AgeRatingBadge';
 import { formatCount, kindLabel, relativeTime } from '../lib/format';
 import { IconEye, IconHeart, IconShelf, IconStar } from './icons';
 import { UserAvatar } from './UserAvatar';
+import { StarScore } from './home/HomeBookCover';
+
+export { AgeRatingBadge } from './AgeRatingBadge';
 
 export function CoverBadges({ work }: { work: Work }) {
   return (
@@ -11,13 +15,14 @@ export function CoverBadges({ work }: { work: Work }) {
       {work.origin === 'original' && <span className="mini-badge canvas">Original</span>}
       {work.status === 'completed' && <span className="mini-badge done">จบ</span>}
       {work.is_new && <span className="mini-badge fresh">ใหม่</span>}
-      {work.rating === '18+' && <span className="mini-badge age">18+</span>}
+      <AgeRatingBadge work={work} />
     </span>
   );
 }
 
 /**
  * Shared work poster card — home / discover / library / author / related.
+ * Layout: cover → title (1 line) → author → stars → stats icons
  */
 export function SeriesCard({ work, showNew }: { work: Work; showNew?: boolean }) {
   const badgeWork = showNew ? { ...work, is_new: true } : work;
@@ -28,10 +33,12 @@ export function SeriesCard({ work, showNew }: { work: Work; showNew?: boolean })
       </div>
       <div className="cm-poster-body">
         <div className="cm-poster-title">{work.title}</div>
+        <div className="cm-poster-author muted">{work.author_name || '—'}</div>
+        <StarScore score={work.score} />
         <div className="cm-poster-meta">
-          <span className="meta-inline" title="วิว"><IconEye size={12} /> {formatCount(work.views)}</span>
-          <span className="meta-inline" title="บุ๊คมาร์ก"><IconShelf size={12} /> {formatCount(work.bookmark_count ?? 0)}</span>
-          <span className="meta-inline" title="ไลค์"><IconHeart size={12} /> {formatCount(work.rating_count)}</span>
+          <span className="meta-inline" title="วิว"><IconEye size={15} /> {formatCount(work.views)}</span>
+          <span className="meta-inline" title="บุ๊คมาร์ก"><IconShelf size={15} /> {formatCount(work.bookmark_count ?? 0)}</span>
+          <span className="meta-inline" title="ไลค์"><IconHeart size={15} /> {formatCount(work.rating_count)}</span>
         </div>
       </div>
     </Link>

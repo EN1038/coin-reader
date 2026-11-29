@@ -17,7 +17,7 @@ const PAGE_TOPBAR = [
   /^\/wallet/,
 ];
 
-const REVEAL_SEL = [
+  const REVEAL_SEL = [
   '.cm-section',
   '.cm-panel',
   '.cm-hero',
@@ -38,6 +38,11 @@ const REVEAL_SEL = [
   '.cm-detail-body > *',
 ].join(',');
 
+/** Homepage V7 manages its own reveal flags — skip AppShell opacity gate. */
+function shouldSkipReveal(el: Element) {
+  return Boolean(el.closest('.home-v7'));
+}
+
 export function AppShell() {
   const { pathname } = useLocation();
   const hideChrome = HIDE_CHROME.some((re) => re.test(pathname));
@@ -52,7 +57,10 @@ export function AppShell() {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
 
     const nodes = [...root.querySelectorAll(REVEAL_SEL)].filter(
-      (el) => el instanceof HTMLElement && !el.classList.contains('is-revealed'),
+      (el) =>
+        el instanceof HTMLElement
+        && !el.classList.contains('is-revealed')
+        && !shouldSkipReveal(el),
     );
     if (!nodes.length) return undefined;
 

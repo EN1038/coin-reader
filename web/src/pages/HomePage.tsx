@@ -1,93 +1,90 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useMemo, useState } from 'react';
 import { api } from '../lib/supabase';
 import type { HeroBanner, ReadingProgress, SeriesUpdate, Work } from '../lib/types';
-import { RailSeriesCard, UpdateCard } from '../components/SeriesCard';
-import { Cover } from '../components/CoverCard';
-import { HeroCarousel } from '../components/HeroCarousel';
 import { useAdultCatalog } from '../context/AdultCatalogContext';
 import { useApp } from '../context/AppContext';
-import { BrandMascot } from '../components/BrandAssets';
-import { SiteFooter } from '../components/SiteFooter';
+import { useSiteAsset } from '../context/SiteAssetsContext';
 import {
-  IconBook,
-  IconBookmark,
-  IconChevronRight,
-  IconClock,
-  IconCrown,
-  IconHeart,
-  IconStar,
-  IconTrophy,
-} from '../components/icons';
+  resolveBannerHref,
+  workSlugFromHref,
+} from '../lib/heroBanner';
+import { SiteFooter } from '../components/SiteFooter';
+import { ContinueReadingCard, type ContinueItem } from '../components/home/ContinueReadingCard';
+import { DualTrackSplitShelf } from '../components/home/DualTrackSplitShelf';
+import { HeroAccordion, type HeroComicItem } from '../components/home/HeroAccordion';
+import { LatestUpdatesSection } from '../components/home/LatestUpdatesSection';
+import { PopularityRankingCard } from '../components/home/PopularityRankingCard';
+import { WeeklyCuratedTabs } from '../components/home/WeeklyCuratedTabs';
 
 const RAIL_SIZE = 12;
 const UPDATES_SIZE = 20;
+const HERO_SIZE = 5;
 
-type RankPeriod = 'weekly' | 'monthly' | 'all';
+function isTranslated(w: Work) {
+  return w.origin === 'translation';
+}
 
-type ContinueItem = {
-  work: Work;
-  chapterId: string;
-  chapterNumber: number;
-  progressPct: number;
-};
+/** Map CMS hero_banners — overlay fields empty ⇒ hidden on homepage (no invented defaults). */
+function toHeroItems(
+  works: Work[],
+  banners: HeroBanner[],
+  loggedIn: boolean,
+  heroFallback: string,
+): HeroComicItem[] {
+  const bySlug = new Map(works.map((w) => [w.slug, w]));
+  const slides = banners.length
+    ? banners
+    : [
+        {
+          id: 'fallback-hero',
+          title: 'Stock Comic',
+          alt: 'อ่านคอมิกออนไลน์ อัปเดตตอนใหม่ทุกวัน — คลังคอมิกคุณภาพ หลากหลายแนว อ่านได้ฟรี สะดวก ทุกอุปกรณ์',
+          image_url: heroFallback,
+          href: '/discover',
+          badge: '',
+          cta_label: 'เริ่มอ่านเลย',
+          sort_order: 1,
+          active: true,
+        },
+        {
+          id: 'fallback-hero-creator',
+          title: 'สมัครเป็น Creator',
+          alt: 'สมัครเป็น Creator — สร้างผลงานการ์ตูน มังงะ และนิยาย เผยแพร่สู่ผู้อ่านทั่วประเทศ',
+          image_url: '/brand/hero-creator.webp',
+          href: '/writer/register',
+          badge: '',
+          cta_label: 'สมัคร Creator',
+          sort_order: 2,
+          active: true,
+        },
+      ] satisfies HeroBanner[];
 
-function RailZone({
-  title,
-  icon,
-  moreTo,
-  loading,
-  works,
-  emptyLabel,
-}: {
-  title: string;
-  icon: ReactNode;
-  moreTo: string;
-  loading: boolean;
-  works: Work[];
-  emptyLabel: string;
-}) {
-  return (
-    <section className="cm-section">
-      <div className="sec">
-        <h2>{icon}{title}</h2>
-        <Link to={moreTo} className="sec-more">
-          ดูทั้งหมด
-          <IconChevronRight size={16} className="sec-more-ic" />
-        </Link>
-      </div>
-      {loading ? (
-        <div className="cm-rail" aria-hidden>
-          {Array.from({ length: 5 }).map((_, i) => (
-            <div key={i} className="cm-skel cm-rail-skel" />
-          ))}
-        </div>
-      ) : works.length === 0 ? (
-        <div className="cm-empty cm-zone-empty">
-          <BrandMascot size="sm" />
-          <p>{emptyLabel}</p>
-        </div>
-      ) : (
-        <div className="cm-rail" role="list" aria-label={title}>
-          {works.map((w) => (
-            <div key={`${title}-${w.id}`} className="cm-rail-item" role="listitem">
-              <RailSeriesCard work={w} />
-            </div>
-          ))}
-        </div>
-      )}
-    </section>
-  );
+  return slides.slice(0, HERO_SIZE).map((b) => {
+    const href = resolveBannerHref(b, loggedIn);
+    const slug = workSlugFromHref(b.href || '');
+    const work = slug ? bySlug.get(slug) : undefined;
+
+    return {
+      id: `banner-${b.id}`,
+      title: (b.title || '').trim(),
+      synopsis: (b.alt || '').trim() || null,
+      imageUrl: b.image_url || work?.cover_url || heroFallback,
+      thumbUrl: work?.cover_url || b.image_url || heroFallback,
+      href,
+      badge: (b.badge || '').trim() || null,
+      ctaLabel: (b.cta_label || '').trim() || null,
+    };
+  });
 }
 
 export function HomePage() {
   const { user } = useApp();
   const { revision: adultRevision } = useAdultCatalog();
+  const heroFallback = useSiteAsset('hero_fallback');
   const [works, setWorks] = useState<Work[]>([]);
   const [banners, setBanners] = useState<HeroBanner[]>([]);
   const [continueItems, setContinueItems] = useState<ContinueItem[]>([]);
   const [updates, setUpdates] = useState<SeriesUpdate[]>([]);
-  const [rankPeriod, setRankPeriod] = useState<RankPeriod>('weekly');
   const [loading, setLoading] = useState(true);
   const [updatesLoading, setUpdatesLoading] = useState(true);
 
@@ -141,6 +138,77 @@ export function HomePage() {
     };
   }, [adultRevision]);
 
+  useEffect(() => {
+    const root = document.querySelector('.home-v7');
+    if (!root) return undefined;
+
+    const reveal = (el: Element) => {
+      el.classList.add('in', 'is-revealed');
+    };
+
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      root.querySelectorAll('.reveal, .motion-reveal').forEach(reveal);
+      return undefined;
+    }
+
+    const nodes = [...root.querySelectorAll('.reveal, .motion-reveal')].filter(
+      (el) => el instanceof HTMLElement && !el.classList.contains('in'),
+    );
+    if (!nodes.length) return undefined;
+
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          reveal(entry.target);
+          io.unobserve(entry.target);
+        }
+      },
+      { threshold: 0.05, rootMargin: '0px 0px -4% 0px' },
+    );
+    for (const node of nodes) io.observe(node);
+
+    const paint = () => {
+      for (const node of nodes) {
+        if (!(node instanceof HTMLElement) || node.classList.contains('in')) continue;
+        const rect = node.getBoundingClientRect();
+        if (rect.top < window.innerHeight * 0.96 && rect.bottom > 0) {
+          reveal(node);
+          io.unobserve(node);
+        }
+      }
+    };
+    const raf = window.requestAnimationFrame(() => {
+      paint();
+      window.requestAnimationFrame(paint);
+    });
+    // Safety net: never leave homepage sections invisible after load
+    const failsafe = window.setTimeout(() => {
+      root.querySelectorAll('.reveal, .motion-reveal').forEach(reveal);
+    }, 1200);
+
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.clearTimeout(failsafe);
+      io.disconnect();
+    };
+  }, [loading, updatesLoading, works.length]);
+
+  const heroItems = useMemo(
+    () => toHeroItems(works, banners, Boolean(user), heroFallback),
+    [works, banners, user, heroFallback],
+  );
+
+  const translatedShelf = useMemo(
+    () => works.filter(isTranslated).slice(0, 3),
+    [works],
+  );
+
+  const canvasShelf = useMemo(
+    () => works.filter((w) => !isTranslated(w)).slice(0, 3),
+    [works],
+  );
+
   const weeklyBest = useMemo(
     () => [...works].sort((a, b) => b.rank_weekly - a.rank_weekly || b.views - a.views).slice(0, RAIL_SIZE),
     [works],
@@ -156,10 +224,18 @@ export function HomePage() {
     [works],
   );
 
-  const ranking = useMemo(() => {
-    const key = rankPeriod === 'weekly' ? 'rank_weekly' : rankPeriod === 'monthly' ? 'rank_monthly' : 'rank_daily';
-    return [...works].sort((a, b) => b[key] - a[key]).slice(0, 5);
-  }, [works, rankPeriod]);
+  const rankWeekly = useMemo(
+    () => [...works].sort((a, b) => b.rank_weekly - a.rank_weekly).slice(0, 5),
+    [works],
+  );
+  const rankMonthly = useMemo(
+    () => [...works].sort((a, b) => b.rank_monthly - a.rank_monthly).slice(0, 5),
+    [works],
+  );
+  const rankAll = useMemo(
+    () => [...works].sort((a, b) => b.rank_daily - a.rank_daily || b.views - a.views).slice(0, 5),
+    [works],
+  );
 
   const fallbackUpdates = useMemo(() => {
     if (updates.length > 0) return updates;
@@ -170,158 +246,38 @@ export function HomePage() {
   }, [updates, works]);
 
   return (
-    <div className="home clean-home">
-      <HeroCarousel banners={banners} />
-
-      <div className="cm-layout">
-        <div className="cm-main">
-          <RailZone
-            title="ขายดี ประจำสัปดาห์"
-            icon={<IconTrophy size={20} className="sec-ic" />}
-            moreTo="/ranking?tab=weekly"
-            loading={loading}
-            works={weeklyBest}
-            emptyLabel="ยังไม่มีอันดับขายดีสัปดาห์นี้"
-          />
-
-          <RailZone
-            title="ผู้คนชื่นชอบ ประจำสัปดาห์"
-            icon={<IconHeart size={20} className="sec-ic" />}
-            moreTo="/discover?sort=rating"
-            loading={loading}
-            works={weeklyLoved}
-            emptyLabel="ยังไม่มีคะแนนชื่นชอบ"
-          />
-
-          <RailZone
-            title="บุ๊คมาร์ค ประจำสัปดาห์"
-            icon={<IconBookmark size={20} className="sec-ic" />}
-            moreTo="/discover"
-            loading={loading}
-            works={weeklyBookmarks}
-            emptyLabel="ยังไม่มีบุ๊คมาร์ค"
-          />
-
-          <section className="cm-section">
-            <div className="sec">
-              <h2><IconClock size={20} className="sec-ic" />อัปเดตตอนล่าสุด</h2>
-              <Link to="/discover?sort=updated" className="sec-more btn btn-primary btn-sm cm-sec-all">
-                แสดงทั้งหมด
-              </Link>
-            </div>
-            {updatesLoading && loading ? (
-              <div className="cm-update-grid">
-                {Array.from({ length: 4 }).map((_, i) => (
-                  <div key={i} className="cm-skel cm-update-skel" aria-hidden />
-                ))}
-              </div>
-            ) : fallbackUpdates.length === 0 ? (
-              <div className="cm-empty cm-zone-empty">
-                <BrandMascot size="sm" />
-                <p>ยังไม่มีตอนอัปเดต</p>
-              </div>
-            ) : (
-              <div className="cm-update-grid">
-                {fallbackUpdates.map((row) => (
-                  <UpdateCard key={row.work.id} work={row.work} episodes={row.episodes.slice(0, 3)} />
-                ))}
-              </div>
-            )}
-          </section>
+    <div className="home clean-home home-v7">
+      <div className="hv7-wrap">
+        <HeroAccordion items={heroItems} loading={loading} />
+        <DualTrackSplitShelf
+          translated={translatedShelf}
+          canvas={canvasShelf}
+          loading={loading}
+        />
+        <div className="hv7-main-grid">
+          <div className="hv7-main-col">
+            <WeeklyCuratedTabs
+              best={weeklyBest}
+              loved={weeklyLoved}
+              bookmarks={weeklyBookmarks}
+              loading={loading}
+            />
+            <LatestUpdatesSection
+              updates={fallbackUpdates}
+              loading={updatesLoading && loading}
+            />
+          </div>
+          <aside className="hv7-side">
+            <ContinueReadingCard user={Boolean(user)} items={continueItems} />
+            <PopularityRankingCard
+              weekly={rankWeekly}
+              monthly={rankMonthly}
+              all={rankAll}
+              loading={loading}
+            />
+          </aside>
         </div>
-
-        <aside className="cm-side">
-          <section className="cm-panel">
-            <div className="cm-panel-head">
-              <h2><IconBook size={18} className="sec-ic" />อ่านต่อจากที่ค้างไว้</h2>
-              {user && <Link to="/library?tab=history" className="sec-more">ทั้งหมด<IconChevronRight size={16} className="sec-more-ic" /></Link>}
-            </div>
-            {!user ? (
-              <div className="cm-empty">
-                <BrandMascot size="sm" />
-                <p>เข้าสู่ระบบเพื่อบันทึกความคืบหน้า</p>
-                <Link to="/auth/login" className="btn btn-primary btn-sm">เข้าสู่ระบบ</Link>
-              </div>
-            ) : continueItems.length === 0 ? (
-              <div className="cm-empty">
-                <BrandMascot size="sm" />
-                <p>ยังไม่มีประวัติการอ่าน</p>
-                <Link to="/discover" className="btn btn-ghost btn-sm">เริ่มเลือกเรื่อง</Link>
-              </div>
-            ) : (
-              <ul className="cm-continue-list">
-                {continueItems.map((item) => (
-                  <li key={item.work.id}>
-                    <Link
-                      to={`/read/${item.work.kind}/${item.work.id}/${item.chapterId}`}
-                      className="cm-continue-row"
-                    >
-                      <span className="cm-continue-cover"><Cover work={item.work} /></span>
-                      <span className="cm-continue-copy">
-                        <strong>{item.work.title}</strong>
-                        <small>ตอนที่ {item.chapterNumber}</small>
-                        <span className="cm-progress" aria-label={`ความคืบหน้า ${item.progressPct}%`}>
-                          <span style={{ width: `${item.progressPct}%` }} />
-                        </span>
-                      </span>
-                      <span className="btn btn-primary btn-sm">อ่านต่อ</span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-
-          <section className="cm-panel cm-rank-panel">
-            <div className="cm-panel-head">
-              <h2><IconCrown size={18} className="sec-ic" />อันดับยอดนิยม</h2>
-              <Link to="/ranking" className="sec-more">ทั้งหมด<IconChevronRight size={16} className="sec-more-ic" /></Link>
-            </div>
-            <div className="cm-rank-tabs" role="tablist" aria-label="ช่วงอันดับ">
-              {(
-                [
-                  ['weekly', 'รายสัปดาห์'],
-                  ['monthly', 'รายเดือน'],
-                  ['all', 'ทั้งหมด'],
-                ] as const
-              ).map(([key, label]) => (
-                <button
-                  key={key}
-                  type="button"
-                  role="tab"
-                  aria-selected={rankPeriod === key}
-                  className={rankPeriod === key ? 'on' : undefined}
-                  onClick={() => setRankPeriod(key)}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-            <ol className="cm-rank-list">
-              {ranking.map((w, i) => {
-                const rank = i + 1;
-                return (
-                  <li key={w.id}>
-                    <Link to={`/works/${w.slug}`}>
-                      <span className={`cm-rank-no${rank <= 3 ? ' is-top' : ''}`} aria-label={`อันดับ ${rank}`}>
-                        {rank}
-                      </span>
-                      <span className="cm-rank-thumb"><Cover work={w} /></span>
-                      <span className="cm-rank-copy">
-                        <strong>{w.title}</strong>
-                        <small className="meta-inline">
-                          <IconStar size={12} className="ic-star" /> {w.score.toFixed(1)} · {w.chapter_count} ตอน
-                        </small>
-                      </span>
-                    </Link>
-                  </li>
-                );
-              })}
-            </ol>
-          </section>
-        </aside>
       </div>
-
       <SiteFooter />
     </div>
   );

@@ -27,10 +27,16 @@ export interface Category {
 /** Homepage hero slides — managed from admin CMS */
 export interface HeroBanner {
   id: string;
+  /** Overlay headline — empty hides title on homepage */
   title: string;
+  /** Overlay synopsis / image alt — empty hides synopsis */
   alt: string;
   image_url: string;
   href: string;
+  /** Overlay badge/tag — empty hides badge */
+  badge: string;
+  /** Overlay CTA button label — empty hides button (href still used if panel links) */
+  cta_label: string;
   sort_order: number;
   active: boolean;
 }
@@ -180,8 +186,10 @@ export interface Work {
   kind: WorkKind;
   category: string;
   tags: string[];
-  /** 'ทั่วไป' or '18+' — badge only, not an age check */
+  /** 'ทั่วไป' or '18+' — adult catalog filter (18+ only) */
   rating: string;
+  /** เรทอายุจาก CMS / writer — ใช้โชว์ป้าย 7+ · 13+ · 17+ · 18+ */
+  age_rating?: AgeRating;
   /** published = กำลังดำเนินเรื่อง, completed = จบ */
   status: 'published' | 'completed';
   /** Original ต้นฉบับ vs แปล */

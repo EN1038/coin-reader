@@ -179,6 +179,8 @@ export interface CoinReaderApi {
     alt: string;
     image_url: string;
     href: string;
+    badge?: string;
+    cta_label?: string;
     sort_order: number;
     active: boolean;
   }): Promise<HeroBanner>;
@@ -360,19 +362,70 @@ export interface CoinReaderApi {
   adminGetCollectionSettings?(): Promise<import('./types').CollectionSettingsInfo>;
   adminUpdateCollectionSettings?(patch: Partial<import('./types').CollectionSettingsInfo>): Promise<import('./types').CollectionSettingsInfo>;
   /** Phase 2 */
-  collectionReaderStats?(userId?: string): Promise<Record<string, unknown>>;
+  collectionReaderStats?(userId?: string, period?: string): Promise<Record<string, unknown>>;
   collectionCreatorStats?(authorId?: string | null): Promise<Record<string, unknown>>;
   collectionListMyAchievements?(): Promise<Array<Record<string, unknown>>>;
-  collectionListDiscoverable?(input?: { q?: string; limit?: number; offset?: number }): Promise<Array<Record<string, unknown>>>;
   collectionUpsertPrivacySettings?(patch: {
     stats_public?: boolean;
     affinity_public?: boolean;
     achievements_public?: boolean;
   }): Promise<Record<string, unknown>>;
   collectionRecomputeAffinity?(year: number, month: number): Promise<Record<string, unknown>>;
+  collectionEvaluateMyAchievements?(trigger?: string, forceGrant?: boolean): Promise<Record<string, unknown>>;
+  collectionDrainMyAchievementJobs?(limit?: number): Promise<Record<string, unknown>>;
+  collectionRegisterAssetValidation?(patch: Record<string, unknown>): Promise<Record<string, unknown>>;
   adminListAchievements?(input?: { q?: string; limit?: number; offset?: number }): Promise<Array<Record<string, unknown>>>;
   adminUpsertAchievement?(input: Record<string, unknown>): Promise<Record<string, unknown>>;
   adminGrantAchievement?(userId: string, achievementId: string, sourceRef?: string | null): Promise<Record<string, unknown>>;
+  adminEvaluateAchievementHistorical?(achievementId: string, limit?: number): Promise<Record<string, unknown>>;
+  adminListCollectionOutbox?(status?: string | null, limit?: number): Promise<Array<Record<string, unknown>>>;
+  adminRetryCollectionOutbox?(limit?: number): Promise<Record<string, unknown>>;
+  /** Phase 3 Creator Fan Rewards */
+  creatorRewardDashboard?(): Promise<Record<string, unknown>>;
+  creatorListMyRewards?(input?: { q?: string; limit?: number; offset?: number }): Promise<Array<Record<string, unknown>>>;
+  creatorUpsertReward?(input: Record<string, unknown>): Promise<Record<string, unknown>>;
+  creatorSubmitReward?(id: string): Promise<Record<string, unknown>>;
+  creatorSubmitRewardRevision?(id: string, patch: Record<string, unknown>): Promise<Record<string, unknown>>;
+  adminListCreatorRewards?(status?: string | null, limit?: number): Promise<Array<Record<string, unknown>>>;
+  adminReviewCreatorReward?(id: string, action: string, note?: string, rarity?: string | null): Promise<Record<string, unknown>>;
+  adminListRewardRevisions?(rewardId: string): Promise<Array<Record<string, unknown>>>;
+  adminListRewardReviewHistory?(rewardId: string): Promise<Array<Record<string, unknown>>>;
+  collectionListWorkRewards?(workId: string): Promise<Array<Record<string, unknown>>>;
+  collectionListCreatorPublicRewards?(authorId: string): Promise<Array<Record<string, unknown>>>;
+  collectionCreatorRewardProgress?(rewardId: string): Promise<Record<string, unknown>>;
+  collectionEvaluateCreatorRewards?(trigger?: string): Promise<Record<string, unknown>>;
+  collectionRequestServerAssetValidation?(objectPath: string): Promise<Record<string, unknown>>;
+  collectionServerAcceptAssetValidation?(objectPath: string, patch: Record<string, unknown>): Promise<Record<string, unknown>>;
+  /** Phase 4 Events */
+  collectionListEvents?(status?: string | null, limit?: number): Promise<Array<Record<string, unknown>>>;
+  collectionGetEvent?(slug: string): Promise<Record<string, unknown>>;
+  collectionOptInEvent?(eventId: string): Promise<Record<string, unknown>>;
+  collectionEventProgress?(eventId: string): Promise<Record<string, unknown>>;
+  adminListEvents?(status?: string | null, limit?: number): Promise<Array<Record<string, unknown>>>;
+  adminUpsertEvent?(input: Record<string, unknown>): Promise<Record<string, unknown>>;
+  adminSetEventStatus?(id: string, status: string, note?: string): Promise<Record<string, unknown>>;
+  /** Phase 5 Identity / Wrapped */
+  collectionGetMyIdentityCard?(kind?: 'reader' | 'creator'): Promise<Record<string, unknown>>;
+  collectionUpsertIdentityCard?(kind: 'reader' | 'creator', patch: Record<string, unknown>): Promise<Record<string, unknown>>;
+  collectionPublishIdentityCard?(kind?: 'reader' | 'creator'): Promise<Record<string, unknown>>;
+  collectionUnpublishIdentityCard?(kind?: 'reader' | 'creator'): Promise<Record<string, unknown>>;
+  collectionGetPublicIdentityCard?(token: string): Promise<Record<string, unknown>>;
+  collectionBuildMonthlySummary?(year: number, month: number): Promise<Record<string, unknown>>;
+  collectionBuildYearlyWrapped?(year: number): Promise<Record<string, unknown>>;
+  collectionResolveReaderIdentityLabel?(): Promise<Record<string, unknown>>;
+  collectionRegenerateIdentityShareToken?(kind?: 'reader' | 'creator'): Promise<Record<string, unknown>>;
+  /** authorId null => caller's own author. Payload may include a private `financial` block; never render it. */
+  collectionBuildCreatorYearlySummary?(year: number, authorId?: string | null): Promise<Record<string, unknown>>;
+  /** Active card templates selectable for the given card kind (reads RLS-protected card_templates). */
+  collectionListCardTemplates?(kind?: 'reader' | 'creator'): Promise<Array<Record<string, unknown>>>;
+  /** Unlocked creator-eligible achievements (audience creator|both) for featured selection. */
+  collectionListMyCreatorAchievements?(): Promise<Array<Record<string, unknown>>>;
+  adminListCardTemplates?(kind?: string | null, limit?: number, offset?: number): Promise<Array<Record<string, unknown>>>;
+  adminUpsertCardTemplate?(id: string | null, patch: Record<string, unknown>): Promise<Record<string, unknown>>;
+  adminListIdentityRules?(limit?: number, offset?: number): Promise<Array<Record<string, unknown>>>;
+  adminUpsertIdentityRule?(id: string | null, patch: Record<string, unknown>): Promise<Record<string, unknown>>;
+  /** patch omitted/null => read; object => update (superadmin only). */
+  adminWrappedSettings?(patch?: Record<string, unknown> | null): Promise<Record<string, unknown>>;
   adminNotifyReader?(
     userId: string,
     title: string,

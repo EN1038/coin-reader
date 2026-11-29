@@ -21,6 +21,7 @@ import { toast } from '../components/Toast';
 import { useApp, errMessage } from '../context/AppContext';
 import { formatCount } from '../lib/format';
 import { PageLoading } from '../components/PageLoading';
+import { CreatorFanRewardsPanel } from '../components/CreatorFanRewardsPanel';
 import { profilePathFor, profileSlugFor } from '../lib/profileSlug';
 
 type TabId = 'home' | 'works';
@@ -381,6 +382,8 @@ export function AuthorPage() {
                     ))}
                   </div>
                 </section>
+
+                {author ? <CreatorFanRewardsPanel mode="author" authorId={author.id} /> : null}
 
                 <section className="cm-section author-sec">
                   <div className="sec author-sec-head">

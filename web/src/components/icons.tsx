@@ -602,6 +602,16 @@ export function IconUpload({ size = 18, className }: IconProps) {
   );
 }
 
+export function IconDownload({ size = 18, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" className={className} {...base}>
+      <path d="M12 7.5V16" />
+      <path d="m8.5 12.5 3.5 3.5 3.5-3.5" />
+      <path d="M5 16.5v1.2A1.8 1.8 0 0 0 6.8 19.5h10.4a1.8 1.8 0 0 0 1.8-1.8v-1.2" />
+    </svg>
+  );
+}
+
 export function IconGlobe({ size = 18, className }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" className={className} {...base}>

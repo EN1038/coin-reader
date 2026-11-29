@@ -4,21 +4,23 @@ import { Topbar } from '../../components/Topbar';
 import { SearchInput } from '../../components/TextInput';
 import { toast } from '../../components/Toast';
 import { errMessage } from '../../context/AppContext';
+import type { CollectionItem } from '../../lib/types';
 import { api } from '../../lib/supabase';
 
 export function DiscoverCollectionPage() {
   const [q, setQ] = useState('');
-  const [rows, setRows] = useState<Array<Record<string, unknown>>>([]);
+  const [rows, setRows] = useState<CollectionItem[]>([]);
   const [loading, setLoading] = useState(true);
 
   async function load(query = q) {
-    if (!api.collectionListDiscoverable) {
+    const list = api.collectionListDiscoverable;
+    if (!list) {
       setLoading(false);
       return;
     }
     setLoading(true);
     try {
-      setRows(await api.collectionListDiscoverable({ q: query || undefined }));
+      setRows(await list({ q: query || undefined }));
     } catch (err) {
       toast.error(errMessage(err));
     } finally {
@@ -47,7 +49,7 @@ export function DiscoverCollectionPage() {
           <Link to="/me/collection" className="btn btn-ghost">ของที่ฉันมี</Link>
         </div>
         <div className="card pad muted">
-          แสดงเฉพาะของที่เปิดเผยต่อสาธารณะ — ไม่แสดง Hidden Achievement ที่ยังไม่ปลดล็อก
+          แสดงเฉพาะของที่เปิดเผยต่อสาธารณะ — รวม Creator Fan Rewards ที่อนุมัติแล้ว · ไม่แสดง Draft / Pending Review
         </div>
         {loading ? (
           <div className="card pad muted">กำลังโหลด...</div>

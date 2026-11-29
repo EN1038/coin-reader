@@ -12,14 +12,18 @@ export function MyAchievementsPage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (!api.collectionListMyAchievements) {
+    const listAchievements = api.collectionListMyAchievements;
+    if (!listAchievements) {
       setLoading(false);
       return;
     }
     void (async () => {
       setLoading(true);
       try {
-        setRows(await api.collectionListMyAchievements());
+        if (api.collectionDrainMyAchievementJobs) {
+          try { await api.collectionDrainMyAchievementJobs(20); } catch { /* best-effort */ }
+        }
+        setRows(await listAchievements());
       } catch (err) {
         toast.error(errMessage(err));
       } finally {

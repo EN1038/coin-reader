@@ -7,9 +7,10 @@ import type {
   HeroBanner, WriterWork, WriterChapter, WorkOrigin, ReaderComment, UserDevice,
   LegalPageDoc, LegalPageId, CollectionItem, CollectionOwnershipRow,
   CollectionEquipmentInfo, CollectionGrantHistoryRow, CollectionSettingsInfo, QualifiedReadResult,
-  CollectionPublicEquipment,
+  CollectionPublicEquipment, AgeRating,
 } from '../types';
 import { COVER_DEFAULT } from '../brand';
+import { normalizeAgeRating } from '../ageRating';
 import { getShowAdultCatalog, workIsAdult } from '../adultCatalog';
 import { isAdultFromBirthDate, validateSignupBirthDate } from '../age';
 import { deviceRegisterPayload, getDeviceKey, MAX_USER_DEVICES } from '../device';
@@ -32,13 +33,15 @@ function actionLabelTh(action: string): string {
 
 const FALLBACK_BANNERS: HeroBanner[] = [
   {
-  id: 'fallback-hero',
+    id: 'fallback-hero',
     title: 'Stock Comic',
     alt: 'อ่านคอมิกออนไลน์ อัปเดตตอนใหม่ทุกวัน',
     image_url: '/brand/hero-banner.webp',
-  href: '/discover',
-  sort_order: 1,
-  active: true,
+    href: '/discover',
+    badge: '',
+    cta_label: 'เริ่มอ่านเลย',
+    sort_order: 1,
+    active: true,
   },
   {
     id: 'fallback-hero-creator',
@@ -46,10 +49,26 @@ const FALLBACK_BANNERS: HeroBanner[] = [
     alt: 'สมัครเป็น Creator — สร้างผลงานการ์ตูน มังงะ และนิยาย เผยแพร่สู่ผู้อ่านทั่วประเทศ',
     image_url: '/brand/hero-creator.webp',
     href: '/writer/register',
+    badge: '',
+    cta_label: 'สมัคร Creator',
     sort_order: 2,
     active: true,
   },
 ];
+
+function mapHeroBannerRow(row: Record<string, unknown>): HeroBanner {
+  return {
+    id: String(row.id ?? ''),
+    title: String(row.title ?? ''),
+    alt: String(row.alt ?? ''),
+    image_url: String(row.image_url ?? ''),
+    href: String(row.href ?? '/discover'),
+    badge: String(row.badge ?? ''),
+    cta_label: String(row.cta_label ?? ''),
+    sort_order: Number(row.sort_order ?? 0),
+    active: Boolean(row.active),
+  };
+}
 
 const COVER_SIGN_TTL = 60 * 60; // 1 hour — refresh on each fetch; never persist
 const COLLECTION_SIGN_TTL = 60 * 30;
@@ -199,7 +218,11 @@ async function hydrateWorkAuthorAvatars(works: Work[]): Promise<Work[]> {
 function mapWork(row: Record<string, unknown>): Work {
   const tags = Array.isArray(row.tags) ? (row.tags as string[]) : [];
   const dbRating = String(row.rating ?? 'general');
-  const rating = dbRating === '18+' || tags.includes('18+') ? '18+' : 'ทั่วไป';
+  const rawAge = String(row.age_rating ?? '');
+  const age_rating: AgeRating = rawAge
+    ? normalizeAgeRating(rawAge)
+    : (dbRating === '18+' || tags.includes('18+') ? '18' : 'all');
+  const rating = age_rating === '18' || dbRating === '18+' || tags.includes('18+') ? '18+' : 'ทั่วไป';
   const completed = Boolean(row.completed) || row.status === 'completed';
   return {
     id: String(row.id),
@@ -210,6 +233,7 @@ function mapWork(row: Record<string, unknown>): Work {
     category: String(row.category ?? ''),
     tags,
     rating,
+    age_rating,
     status: completed ? 'completed' : 'published',
     origin: row.origin === 'translation' ? 'translation' : 'original',
     cover_tone: (['default', 'warm', 'teal', 'rose', 'blue'].includes(String(row.cover_tone))
@@ -1757,19 +1781,24 @@ export const realApi: CoinReaderApi = {
 
   async listBanners(activeOnly = true) {
     try {
-      let q = sb().from('hero_banners').select('id,title,alt,image_url,href,sort_order,active').order('sort_order');
+      const client = sb();
+      let q = client.from('hero_banners')
+        .select('id,title,alt,image_url,href,badge,cta_label,sort_order,active')
+        .order('sort_order');
       if (activeOnly) q = q.eq('active', true);
-      const { data, error } = await q;
+      let { data, error } = await q;
+      // Pre-migration DBs may lack badge/cta_label — retry without them.
+      if (error) {
+        let q2 = client.from('hero_banners')
+          .select('id,title,alt,image_url,href,sort_order,active')
+          .order('sort_order');
+        if (activeOnly) q2 = q2.eq('active', true);
+        const retry = await q2;
+        data = (retry.data ?? []).map((row) => ({ ...row, badge: '', cta_label: '' }));
+        error = retry.error;
+      }
       if (error || !data?.length) return FALLBACK_BANNERS;
-      return data.map((row) => ({
-        id: String(row.id),
-        title: String(row.title ?? ''),
-        alt: String(row.alt ?? ''),
-        image_url: String(row.image_url ?? ''),
-        href: String(row.href ?? '/discover'),
-        sort_order: Number(row.sort_order ?? 0),
-        active: Boolean(row.active),
-      }));
+      return data.map((row) => mapHeroBannerRow(row as Record<string, unknown>));
     } catch {
       return FALLBACK_BANNERS;
     }
@@ -1780,10 +1809,12 @@ export const realApi: CoinReaderApi = {
     const { data: auth } = await client.auth.getUser();
     if (!auth.user) throw new ApiError(401, 'UNAUTHORIZED');
     const payload = {
-      title: input.title.trim() || 'แบนเนอร์',
-      alt: input.alt.trim() || input.title.trim() || 'แบนเนอร์',
+      title: input.title.trim(),
+      alt: input.alt.trim(),
       image_url: input.image_url.trim(),
       href: input.href.trim() || '/discover',
+      badge: (input.badge ?? '').trim(),
+      cta_label: (input.cta_label ?? '').trim(),
       sort_order: input.sort_order,
       active: input.active,
     };
@@ -1793,28 +1824,12 @@ export const realApi: CoinReaderApi = {
       const { data, error } = await client.from('hero_banners').update(payload).eq('id', input.id).select('*').maybeSingle();
       if (error) throw new ApiError(400, 'VALIDATION', error.message);
       if (!data) throw new ApiError(404, 'NOT_FOUND');
-      return {
-        id: String(data.id),
-        title: String(data.title ?? ''),
-        alt: String(data.alt ?? ''),
-        image_url: String(data.image_url ?? ''),
-        href: String(data.href ?? '/discover'),
-        sort_order: Number(data.sort_order ?? 0),
-        active: Boolean(data.active),
-      };
+      return mapHeroBannerRow(data as Record<string, unknown>);
     }
 
     const { data, error } = await client.from('hero_banners').insert(payload).select('*').single();
     if (error) throw new ApiError(400, 'VALIDATION', error.message);
-    return {
-      id: String(data.id),
-      title: String(data.title ?? ''),
-      alt: String(data.alt ?? ''),
-      image_url: String(data.image_url ?? ''),
-      href: String(data.href ?? '/discover'),
-      sort_order: Number(data.sort_order ?? 0),
-      active: Boolean(data.active),
-    };
+    return mapHeroBannerRow(data as Record<string, unknown>);
   },
 
   async deleteBanner(id) {
@@ -2945,8 +2960,8 @@ export const realApi: CoinReaderApi = {
     return mapCollectionSettings((data ?? {}) as Record<string, unknown>);
   },
 
-  async collectionReaderStats(userId) {
-    const args: Record<string, unknown> = {};
+  async collectionReaderStats(userId, period = 'all') {
+    const args: Record<string, unknown> = { p_period: period ?? 'all' };
     if (userId) args.p_user = userId;
     const { data, error } = await sb().rpc('collection_reader_stats', args);
     if (error) throw rpcErr(error.message);
@@ -2963,16 +2978,6 @@ export const realApi: CoinReaderApi = {
 
   async collectionListMyAchievements() {
     const { data, error } = await sb().rpc('collection_list_my_achievements');
-    if (error) throw rpcErr(error.message);
-    return (Array.isArray(data) ? data : []) as Array<Record<string, unknown>>;
-  },
-
-  async collectionListDiscoverable(input = {}) {
-    const { data, error } = await sb().rpc('collection_list_discoverable_v2', {
-      p_query: input.q ?? null,
-      p_limit: Math.min(Math.max(input.limit ?? 100, 1), 300),
-      p_offset: Math.max(input.offset ?? 0, 0),
-    });
     if (error) throw rpcErr(error.message);
     return (Array.isArray(data) ? data : []) as Array<Record<string, unknown>>;
   },
@@ -3022,6 +3027,432 @@ export const realApi: CoinReaderApi = {
       p_achievement: achievementId,
       p_source_ref: sourceRef ?? null,
     });
+    if (error) throw rpcErr(error.message);
+    return (data ?? {}) as Record<string, unknown>;
+  },
+
+  async collectionEvaluateMyAchievements(trigger = 'manual', forceGrant = false) {
+    const { data: userData } = await sb().auth.getUser();
+    const uid = userData.user?.id;
+    if (!uid) throw rpcErr('UNAUTHORIZED');
+    const { data, error } = await sb().rpc('collection_evaluate_user_achievements', {
+      p_user: uid,
+      p_trigger: trigger,
+      p_force_grant: forceGrant,
+    });
+    if (error) throw rpcErr(error.message);
+    return (data ?? {}) as Record<string, unknown>;
+  },
+
+  async collectionDrainMyAchievementJobs(limit = 20) {
+    const { data, error } = await sb().rpc('collection_drain_my_achievement_jobs', { p_limit: limit });
+    if (error) throw rpcErr(error.message);
+    return (data ?? {}) as Record<string, unknown>;
+  },
+
+  async collectionRegisterAssetValidation(patch) {
+    const { data, error } = await sb().rpc('collection_register_asset_validation', { p_patch: patch });
+    if (error) throw rpcErr(error.message);
+    return (data ?? {}) as Record<string, unknown>;
+  },
+
+  async adminEvaluateAchievementHistorical(achievementId, limit = 500) {
+    const { data, error } = await sb().rpc('admin_evaluate_achievement_historical', {
+      p_achievement: achievementId,
+      p_limit: limit,
+    });
+    if (error) throw rpcErr(error.message);
+    return (data ?? {}) as Record<string, unknown>;
+  },
+
+  async adminListCollectionOutbox(status = null, limit = 100) {
+    const { data, error } = await sb().rpc('admin_list_collection_outbox', {
+      p_status: status,
+      p_limit: limit,
+    });
+    if (error) throw rpcErr(error.message);
+    return (Array.isArray(data) ? data : []) as Array<Record<string, unknown>>;
+  },
+
+  async adminRetryCollectionOutbox(limit = 50) {
+    const { data, error } = await sb().rpc('admin_retry_collection_outbox', {
+      p_limit: limit,
+    });
+    if (error) throw rpcErr(error.message);
+    return (data ?? {}) as Record<string, unknown>;
+  },
+
+  async creatorRewardDashboard() {
+    const { data, error } = await sb().rpc('creator_reward_dashboard');
+    if (error) throw rpcErr(error.message);
+    return (data ?? {}) as Record<string, unknown>;
+  },
+
+  async creatorListMyRewards(input = {}) {
+    const { data, error } = await sb().rpc('creator_list_my_rewards', {
+      p_query: input.q ?? null,
+      p_limit: Math.min(Math.max(input.limit ?? 100, 1), 300),
+      p_offset: Math.max(input.offset ?? 0, 0),
+    });
+    if (error) throw rpcErr(error.message);
+    return (Array.isArray(data) ? data : []) as Array<Record<string, unknown>>;
+  },
+
+  async creatorUpsertReward(input) {
+    const { data, error } = await sb().rpc('creator_upsert_reward', {
+      p_id: (input.id as string | null | undefined) ?? null,
+      p_patch: input,
+    });
+    if (error) throw rpcErr(error.message);
+    return (data ?? {}) as Record<string, unknown>;
+  },
+
+  async creatorSubmitReward(id) {
+    const { data, error } = await sb().rpc('creator_submit_reward', { p_id: id });
+    if (error) throw rpcErr(error.message);
+    return (data ?? {}) as Record<string, unknown>;
+  },
+
+  async creatorSubmitRewardRevision(id, patch) {
+    const { data, error } = await sb().rpc('creator_submit_reward_revision', {
+      p_id: id,
+      p_patch: patch,
+    });
+    if (error) throw rpcErr(error.message);
+    return (data ?? {}) as Record<string, unknown>;
+  },
+
+  async adminListCreatorRewards(status = null, limit = 100) {
+    const { data, error } = await sb().rpc('admin_list_creator_rewards', {
+      p_status: status,
+      p_limit: limit,
+      p_offset: 0,
+    });
+    if (error) throw rpcErr(error.message);
+    return (Array.isArray(data) ? data : []) as Array<Record<string, unknown>>;
+  },
+
+  async adminReviewCreatorReward(id, action, note = '', rarity = null) {
+    const { data, error } = await sb().rpc('admin_review_creator_reward', {
+      p_id: id,
+      p_action: action,
+      p_note: note,
+      p_rarity: rarity,
+    });
+    if (error) throw rpcErr(error.message);
+    return (data ?? {}) as Record<string, unknown>;
+  },
+
+  async adminListRewardRevisions(rewardId) {
+    const { data, error } = await sb().rpc('admin_list_reward_revisions', { p_reward: rewardId });
+    if (error) throw rpcErr(error.message);
+    return (Array.isArray(data) ? data : []) as Array<Record<string, unknown>>;
+  },
+
+  async adminListRewardReviewHistory(rewardId) {
+    const { data, error } = await sb().rpc('admin_list_reward_review_history', { p_reward: rewardId });
+    if (error) throw rpcErr(error.message);
+    return (Array.isArray(data) ? data : []) as Array<Record<string, unknown>>;
+  },
+
+  async collectionListWorkRewards(workId) {
+    const { data, error } = await sb().rpc('collection_list_work_rewards', { p_work: workId });
+    if (error) throw rpcErr(error.message);
+    const rows = (Array.isArray(data) ? data : []) as Array<Record<string, unknown>>;
+    return hydrateCollectionItems(rows as Array<{
+      preview_object_path?: string | null;
+      thumbnail_object_path?: string | null;
+      asset_object_path?: string | null;
+    }>);
+  },
+
+  async collectionListCreatorPublicRewards(authorId) {
+    const { data, error } = await sb().rpc('collection_list_creator_public_rewards', { p_author: authorId });
+    if (error) throw rpcErr(error.message);
+    const rows = (Array.isArray(data) ? data : []) as Array<Record<string, unknown>>;
+    return hydrateCollectionItems(rows as Array<{
+      preview_object_path?: string | null;
+      thumbnail_object_path?: string | null;
+      asset_object_path?: string | null;
+    }>);
+  },
+
+  async collectionCreatorRewardProgress(rewardId) {
+    const { data, error } = await sb().rpc('collection_creator_reward_progress', { p_reward: rewardId });
+    if (error) throw rpcErr(error.message);
+    return (data ?? {}) as Record<string, unknown>;
+  },
+
+  async collectionEvaluateCreatorRewards(trigger = 'manual') {
+    const { data: userData } = await sb().auth.getUser();
+    const uid = userData.user?.id;
+    if (!uid) throw rpcErr('UNAUTHORIZED');
+    const { data, error } = await sb().rpc('collection_evaluate_creator_rewards_for_user', {
+      p_user: uid,
+      p_trigger: trigger,
+    });
+    if (error) throw rpcErr(error.message);
+    return (data ?? {}) as Record<string, unknown>;
+  },
+
+  async collectionRequestServerAssetValidation(objectPath) {
+    // Client can only queue pending_server via register; this re-registers as pending.
+    const { data, error } = await sb().rpc('collection_register_asset_validation', {
+      p_patch: {
+        object_path: objectPath,
+        mime_detected: 'image/webp',
+        decode_ok: true,
+        byte_size: 1,
+        width: 64,
+        height: 64,
+        purpose: 'creator_reward',
+      },
+    });
+    if (error) throw rpcErr(error.message);
+    return (data ?? {}) as Record<string, unknown>;
+  },
+
+  async collectionServerAcceptAssetValidation(objectPath, patch) {
+    const { data, error } = await sb().rpc('collection_server_accept_asset_validation', {
+      p_object_path: objectPath,
+      p_patch: patch,
+    });
+    if (error) throw rpcErr(error.message);
+    return (data ?? {}) as Record<string, unknown>;
+  },
+
+  async collectionListEvents(status = null, limit = 50) {
+    const { data, error } = await sb().rpc('collection_list_events', {
+      p_status: status,
+      p_limit: limit,
+      p_offset: 0,
+    });
+    if (error) throw rpcErr(error.message);
+    return (Array.isArray(data) ? data : []) as Array<Record<string, unknown>>;
+  },
+
+  async collectionGetEvent(slug) {
+    const { data, error } = await sb().rpc('collection_get_event', { p_slug: slug });
+    if (error) throw rpcErr(error.message);
+    return (data ?? {}) as Record<string, unknown>;
+  },
+
+  async collectionOptInEvent(eventId) {
+    const { data, error } = await sb().rpc('collection_opt_in_event', { p_event: eventId });
+    if (error) throw rpcErr(error.message);
+    return (data ?? {}) as Record<string, unknown>;
+  },
+
+  async collectionEventProgress(eventId) {
+    const { data, error } = await sb().rpc('collection_event_progress', { p_event: eventId });
+    if (error) throw rpcErr(error.message);
+    return (data ?? {}) as Record<string, unknown>;
+  },
+
+  async adminListEvents(status = null, limit = 100) {
+    const { data, error } = await sb().rpc('admin_list_events', {
+      p_status: status,
+      p_type: null,
+      p_author: null,
+      p_limit: limit,
+      p_offset: 0,
+    });
+    if (error) throw rpcErr(error.message);
+    return (Array.isArray(data) ? data : []) as Array<Record<string, unknown>>;
+  },
+
+  async adminUpsertEvent(input) {
+    const { data, error } = await sb().rpc('admin_upsert_event', {
+      p_event_id: (input.id as string | null | undefined) ?? null,
+      p_patch: input,
+    });
+    if (error) throw rpcErr(error.message);
+    return (data ?? {}) as Record<string, unknown>;
+  },
+
+  async adminSetEventStatus(id, status, note = '') {
+    const { data, error } = await sb().rpc('admin_set_event_status', {
+      p_event: id,
+      p_status: status,
+      p_note: note,
+    });
+    if (error) throw rpcErr(error.message);
+    return (data ?? {}) as Record<string, unknown>;
+  },
+
+  async collectionGetMyIdentityCard(kind = 'reader') {
+    const { data, error } = await sb().rpc('collection_get_my_identity_card', { p_kind: kind });
+    if (error) throw rpcErr(error.message);
+    return (data ?? {}) as Record<string, unknown>;
+  },
+
+  async collectionUpsertIdentityCard(kind, patch) {
+    const { data, error } = await sb().rpc('collection_upsert_identity_card', {
+      p_kind: kind,
+      p_patch: patch,
+    });
+    if (error) throw rpcErr(error.message);
+    return (data ?? {}) as Record<string, unknown>;
+  },
+
+  async collectionPublishIdentityCard(kind = 'reader') {
+    const { data, error } = await sb().rpc('collection_publish_identity_card', { p_kind: kind });
+    if (error) throw rpcErr(error.message);
+    return (data ?? {}) as Record<string, unknown>;
+  },
+
+  async collectionUnpublishIdentityCard(kind = 'reader') {
+    const { data, error } = await sb().rpc('collection_unpublish_identity_card', { p_kind: kind });
+    if (error) throw rpcErr(error.message);
+    return (data ?? {}) as Record<string, unknown>;
+  },
+
+  async collectionGetPublicIdentityCard(token) {
+    const { data, error } = await sb().rpc('collection_get_public_identity_card', { p_token: token });
+    if (error) throw rpcErr(error.message);
+    return (data ?? {}) as Record<string, unknown>;
+  },
+
+  async collectionBuildMonthlySummary(year, month) {
+    const { data: userData } = await sb().auth.getUser();
+    const uid = userData.user?.id;
+    if (!uid) throw rpcErr('UNAUTHORIZED');
+    const { data, error } = await sb().rpc('collection_build_monthly_summary', {
+      p_user: uid,
+      p_year: year,
+      p_month: month,
+    });
+    if (error) throw rpcErr(error.message);
+    return (data ?? {}) as Record<string, unknown>;
+  },
+
+  async collectionBuildYearlyWrapped(year) {
+    const { data: userData } = await sb().auth.getUser();
+    const uid = userData.user?.id;
+    if (!uid) throw rpcErr('UNAUTHORIZED');
+    const { data, error } = await sb().rpc('collection_build_yearly_wrapped', {
+      p_user: uid,
+      p_year: year,
+    });
+    if (error) throw rpcErr(error.message);
+    return (data ?? {}) as Record<string, unknown>;
+  },
+
+  async collectionResolveReaderIdentityLabel() {
+    const { data, error } = await sb().rpc('collection_resolve_reader_identity_label');
+    if (error) throw rpcErr(error.message);
+    return (data ?? {}) as Record<string, unknown>;
+  },
+
+  async collectionRegenerateIdentityShareToken(kind = 'reader') {
+    const { data, error } = await sb().rpc('collection_regenerate_identity_share_token', { p_kind: kind });
+    if (error) throw rpcErr(error.message);
+    return (data ?? {}) as Record<string, unknown>;
+  },
+
+  /** p_author null => caller's own author. Response includes a PRIVATE `financial` block — UI must not render it. */
+  async collectionBuildCreatorYearlySummary(year, authorId = null) {
+    const { data, error } = await sb().rpc('collection_build_creator_yearly_summary', {
+      p_author: authorId,
+      p_year: year,
+    });
+    if (error) throw rpcErr(error.message);
+    return (data ?? {}) as Record<string, unknown>;
+  },
+
+  /**
+   * Active card templates the caller may pick. No dedicated user RPC exists in 0095, so this reads
+   * the RLS-protected table (policy card_templates_read: active + identity enabled).
+   */
+  async collectionListCardTemplates(kind = 'reader') {
+    const allowed = kind === 'creator'
+      ? ['default', 'creator', 'seasonal', 'special']
+      : ['default', 'fantasy', 'romance', 'action', 'seasonal', 'special'];
+    const { data, error } = await sb()
+      .from('card_templates')
+      .select('id, slug, name, kind, color_theme, branding, supported_fields, active')
+      .eq('active', true)
+      .in('kind', allowed)
+      .order('slug', { ascending: true });
+    if (error) throw rpcErr(error.message);
+    return (Array.isArray(data) ? data : []) as Array<Record<string, unknown>>;
+  },
+
+  /**
+   * Unlocked, non-hidden achievements usable as featured items on a CREATOR card.
+   * collection_list_my_achievements only returns audience reader|both, so creator-only grants
+   * are read from achievement_grants (RLS: own rows) joined to achievement_defs.
+   */
+  async collectionListMyCreatorAchievements() {
+    const { data: userData } = await sb().auth.getUser();
+    const uid = userData.user?.id;
+    if (!uid) throw rpcErr('UNAUTHORIZED');
+    const { data, error } = await sb()
+      .from('achievement_grants')
+      .select('achievement_id, granted_at, achievement_defs!inner(id, code, title, description, icon_object_path, audience, is_hidden, is_active)')
+      .eq('user_id', uid)
+      .in('achievement_defs.audience', ['creator', 'both'])
+      .eq('achievement_defs.is_hidden', false)
+      .eq('achievement_defs.is_active', true)
+      .order('granted_at', { ascending: false });
+    if (error) throw rpcErr(error.message);
+    const rows = (Array.isArray(data) ? data : []) as unknown as Array<Record<string, unknown>>;
+    return rows.map((r) => {
+      const raw = r.achievement_defs;
+      const d = (Array.isArray(raw) ? raw[0] : raw) as Record<string, unknown>;
+      return {
+        id: String(d?.id ?? r.achievement_id),
+        code: d?.code ?? null,
+        title: d?.title ?? '',
+        description: d?.description ?? '',
+        icon_object_path: d?.icon_object_path ?? null,
+        audience: d?.audience ?? null,
+        granted_at: r.granted_at ?? null,
+        unlocked: true,
+      } as Record<string, unknown>;
+    });
+  },
+
+  async adminListCardTemplates(kind = null, limit = 200, offset = 0) {
+    const { data, error } = await sb().rpc('admin_list_card_templates', {
+      p_kind: kind,
+      p_limit: limit,
+      p_offset: offset,
+    });
+    if (error) throw rpcErr(error.message);
+    return (Array.isArray(data) ? data : []) as Array<Record<string, unknown>>;
+  },
+
+  async adminUpsertCardTemplate(id, patch) {
+    const { data, error } = await sb().rpc('admin_upsert_card_template', {
+      p_id: id,
+      p_patch: patch,
+    });
+    if (error) throw rpcErr(error.message);
+    return (data ?? {}) as Record<string, unknown>;
+  },
+
+  async adminListIdentityRules(limit = 200, offset = 0) {
+    const { data, error } = await sb().rpc('admin_list_identity_rules', {
+      p_limit: limit,
+      p_offset: offset,
+    });
+    if (error) throw rpcErr(error.message);
+    return (Array.isArray(data) ? data : []) as Array<Record<string, unknown>>;
+  },
+
+  async adminUpsertIdentityRule(id, patch) {
+    const { data, error } = await sb().rpc('admin_upsert_identity_rule', {
+      p_id: id,
+      p_patch: patch,
+    });
+    if (error) throw rpcErr(error.message);
+    return (data ?? {}) as Record<string, unknown>;
+  },
+
+  /** patch null/undefined => read (any admin); object => update (superadmin). */
+  async adminWrappedSettings(patch = null) {
+    const { data, error } = await sb().rpc('admin_wrapped_settings', { p_patch: patch });
     if (error) throw rpcErr(error.message);
     return (data ?? {}) as Record<string, unknown>;
   },

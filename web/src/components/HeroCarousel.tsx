@@ -3,27 +3,9 @@ import { Link } from 'react-router-dom';
 import type { HeroBanner } from '../lib/types';
 import { useSiteAsset } from '../context/SiteAssetsContext';
 import { useApp } from '../context/AppContext';
+import { CREATOR_APPLY_PATH, resolveBannerHref } from '../lib/heroBanner';
 
 const FADE_MS = 360;
-const CREATOR_APPLY_PATH = '/writer/register';
-
-/** Creator promo: guests → login (then register); signed-in readers → writer apply. */
-function resolveBannerHref(
-  banner: Pick<HeroBanner, 'href' | 'image_url' | 'title'>,
-  loggedIn: boolean,
-): string {
-  const raw = (banner.href || '/discover').trim() || '/discover';
-  const path = raw.split('?')[0];
-  const isCreatorPromo =
-    path === CREATOR_APPLY_PATH
-    || path === '/auth/signup'
-    || path === '/writer'
-    || (banner.image_url || '').includes('hero-creator')
-    || (banner.title || '').includes('Creator');
-  if (!isCreatorPromo) return raw;
-  if (loggedIn) return CREATOR_APPLY_PATH;
-  return `/auth/login?next=${encodeURIComponent(CREATOR_APPLY_PATH)}`;
-}
 
 export function HeroCarousel({ banners }: { banners: HeroBanner[] }) {
   const { user } = useApp();
@@ -35,6 +17,8 @@ export function HeroCarousel({ banners }: { banners: HeroBanner[] }) {
       alt: 'อ่านคอมิกออนไลน์ อัปเดตตอนใหม่ทุกวัน — คลังคอมิกคุณภาพ หลากหลายแนว อ่านได้ฟรี สะดวก ทุกอุปกรณ์',
       image_url: heroFallback,
       href: '/discover',
+      badge: '',
+      cta_label: '',
       sort_order: 1,
       active: true,
     },
@@ -44,6 +28,8 @@ export function HeroCarousel({ banners }: { banners: HeroBanner[] }) {
       alt: 'สมัครเป็น Creator — สร้างผลงานการ์ตูน มังงะ และนิยาย เผยแพร่สู่ผู้อ่านทั่วประเทศ',
       image_url: '/brand/hero-creator.webp',
       href: CREATOR_APPLY_PATH,
+      badge: '',
+      cta_label: '',
       sort_order: 2,
       active: true,
     },

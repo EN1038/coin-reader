@@ -1,8 +1,14 @@
 import type {
   SessionUser, UnlockRecord, BookshelfItem, ReadingProgress, LedgerEntry, ReaderComment,
   Work, Chapter, Category, CategoryIconKey, HeroBanner, WorkType, UserDevice,
-  LegalPageDoc, LegalPageId,
+  LegalPageDoc, LegalPageId, AgeRating,
 } from '../types';
+import {
+  AGE_RATING_OPTIONS,
+  ageRatingLabel,
+  ageRatingShort,
+  normalizeAgeRating,
+} from '../ageRating';
 import { LEGAL_PAGE_DEFAULTS } from '../legalDefaults';
 import { MAX_USER_DEVICES } from '../device';
 import {
@@ -45,38 +51,16 @@ import {
 /** Soft-launch: bump key so taxonomy seeds (categories + work types) refresh */
 const LS_KEY = 'stock-manga-mock-v7-writer-apply';
 
-export type AgeRating = 'all' | '7' | '13' | '17' | '18';
+export type { AgeRating } from '../types';
 export type SeriesStatus = 'ongoing' | 'completed';
 export type ContentLanguage = 'th' | 'en';
 
-/** ตัวเลือกเรทอายุ — ข้อความเต็มแบบแพลตฟอร์มอ่านคอมิก */
-export const AGE_RATING_OPTIONS: { value: AgeRating; label: string }[] = [
-  { value: 'all', label: 'เหมาะสำหรับผู้ชมทุกวัย' },
-  { value: '7', label: 'ผู้ปกครองควรแนะนำ (7+)' },
-  { value: '13', label: 'ผู้ปกครองควรแนะนำ (13+)' },
-  { value: '17', label: 'เหมาะสำหรับผู้มีอายุ 17+' },
-  { value: '18', label: 'เหมาะสำหรับผู้มีอายุ 18+' },
-];
-
-export function ageRatingLabel(r: AgeRating | string): string {
-  const hit = AGE_RATING_OPTIONS.find((o) => o.value === r);
-  if (hit) return hit.label;
-  if (r === '15') return 'เหมาะสำหรับผู้มีอายุ 17+'; // legacy
-  return 'เหมาะสำหรับผู้ชมทุกวัย';
-}
-
-/** ป้ายสั้นสำหรับรายการผลงาน */
-export function ageRatingShort(r: AgeRating | string): string {
-  const n = normalizeAgeRating(r);
-  if (n === 'all') return 'ทุกวัย';
-  return `${n}+`;
-}
-
-export function normalizeAgeRating(raw: string | null | undefined): AgeRating {
-  if (raw === '15') return '17';
-  if (raw === '7' || raw === '13' || raw === '17' || raw === '18') return raw;
-  return 'all';
-}
+export {
+  AGE_RATING_OPTIONS,
+  ageRatingLabel,
+  ageRatingShort,
+  normalizeAgeRating,
+};
 
 function slugify(raw: string, fallback: string) {
   return raw.trim().toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9\u0e00-\u0e7f-]/gi, '') || fallback;
@@ -561,7 +545,7 @@ function seedWriterCatalog(): { works: WriterWork[]; chapters: WriterChapter[] }
         kind: w.kind,
         category: cat?.name ?? w.category,
         category_ids: cat ? [cat.id] : [],
-        age_rating: (w.rating === '18+' ? '18' : 'all') as AgeRating,
+        age_rating: normalizeAgeRating(w.age_rating ?? (w.rating === '18+' ? '18' : 'all')),
         language: 'th' as ContentLanguage,
         series_status: (w.status === 'completed' ? 'completed' : 'ongoing') as SeriesStatus,
         status: 'published' as WorkAdminStatus,
@@ -1108,17 +1092,22 @@ export const mockDb = {
     alt: string;
     image_url: string;
     href: string;
+    badge?: string;
+    cta_label?: string;
     sort_order: number;
     active: boolean;
   }): HeroBanner {
-    const title = input.title.trim() || 'แบนเนอร์';
+    const title = input.title.trim();
     const image_url = input.image_url.trim();
     if (!image_url) throw new Error('VALIDATION');
     const href = input.href.trim() || '/discover';
-    const alt = input.alt.trim() || title;
+    const alt = input.alt.trim();
+    const badge = (input.badge ?? '').trim();
+    const cta_label = (input.cta_label ?? '').trim();
     const actor = state.user
       ? { id: state.user.id, name: state.user.display_name || 'แอดมิน' }
       : { id: 'admin', name: 'แอดมิน' };
+    const label = title || badge || 'แบนเนอร์';
 
     if (input.id) {
       const idx = state.banners.findIndex((b) => b.id === input.id);
@@ -1129,6 +1118,8 @@ export const mockDb = {
         alt,
         image_url,
         href,
+        badge,
+        cta_label,
         sort_order: input.sort_order,
         active: input.active,
       };
@@ -1139,7 +1130,7 @@ export const mockDb = {
         action: 'banner_upsert',
         target_type: 'banner',
         target_id: next.id,
-        summary: `แก้ไขแบนเนอร์ · ${next.title}`,
+        summary: `แก้ไขแบนเนอร์ · ${label}`,
       });
       save(state);
       return next;
@@ -1151,6 +1142,8 @@ export const mockDb = {
       alt,
       image_url,
       href,
+      badge,
+      cta_label,
       sort_order: input.sort_order,
       active: input.active,
     };
@@ -1161,7 +1154,7 @@ export const mockDb = {
       action: 'banner_upsert',
       target_type: 'banner',
       target_id: created.id,
-      summary: `สร้างแบนเนอร์ · ${created.title}`,
+      summary: `สร้างแบนเนอร์ · ${label}`,
     });
     save(state);
     return created;
@@ -2431,7 +2424,8 @@ export const mockDb = {
       if (w.status !== 'published') continue;
       const catMeta = resolveCategoryMeta(state.categories, w.category_ids, w.category);
       const synopsis = [w.short_synopsis, w.synopsis].filter(Boolean).join('\n\n') || w.synopsis;
-      const rating = ageRatingLabel(w.age_rating ?? 'all');
+      const age = normalizeAgeRating(w.age_rating ?? 'all');
+      const rating = age === '18' ? '18+' : 'ทั่วไป';
       const seriesStatus = w.series_status === 'completed' ? 'completed' : 'published';
       const idx = mockDb.works.findIndex((x) => x.id === w.id);
       if (idx >= 0) {
@@ -2443,6 +2437,7 @@ export const mockDb = {
           category: catMeta.category,
           tags: catMeta.tags,
           rating,
+          age_rating: age,
           status: seriesStatus,
           kind: w.kind,
           origin: w.origin ?? 'original',
@@ -2468,6 +2463,7 @@ export const mockDb = {
           category: catMeta.category,
           tags: catMeta.tags,
           rating,
+          age_rating: age,
           status: seriesStatus,
           cover_tone: w.cover_tone,
           cover_url: w.cover_url ?? COVER_DEFAULT,

@@ -1,0 +1,275 @@
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { Link } from 'react-router-dom';
+import { useSiteAsset } from '../../context/SiteAssetsContext';
+import { BrandMascot } from '../BrandAssets';
+
+export interface HeroComicItem {
+  id: string;
+  title: string;
+  synopsis?: string | null;
+  /** Landscape/CMS banner art (preferred) */
+  imageUrl: string;
+  /** Narrow-panel thumbnail; falls back to imageUrl */
+  thumbUrl?: string;
+  href: string;
+  /** Empty = hide badge */
+  badge?: string | null;
+  /** Empty = hide CTA button */
+  ctaLabel?: string | null;
+}
+
+const AUTO_MS = 6500;
+
+export function HeroAccordion({ items, loading }: { items: HeroComicItem[]; loading?: boolean }) {
+  const heroFallback = useSiteAsset('hero_fallback');
+  const count = items.length;
+  const defaultActive = count >= 3 ? Math.min(2, count - 1) : 0;
+  const [active, setActive] = useState(defaultActive);
+  const [paused, setPaused] = useState(false);
+  const [runKey, setRunKey] = useState(0);
+  const reduced = useMemo(
+    () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+    [],
+  );
+  const touchRef = useRef<{ x: number; y: number } | null>(null);
+
+  const itemKey = useMemo(() => items.map((i) => i.id).join('|'), [items]);
+
+  useEffect(() => {
+    setActive(defaultActive);
+  }, [defaultActive, itemKey]);
+
+  useEffect(() => {
+    if (reduced || paused || count < 2) return undefined;
+    const t = window.setTimeout(() => {
+      setActive((i) => (i + 1) % count);
+      setRunKey((k) => k + 1);
+    }, AUTO_MS);
+    return () => window.clearTimeout(t);
+  }, [active, paused, count, reduced, runKey]);
+
+  const onParallax = (e: ReactPointerEvent<HTMLElement>, enabled: boolean) => {
+    if (!enabled || reduced) return;
+    const el = e.currentTarget;
+    const r = el.getBoundingClientRect();
+    const px = ((e.clientX - r.left) / r.width) * 2 - 1;
+    const py = ((e.clientY - r.top) / r.height) * 2 - 1;
+    el.style.setProperty('--px', String(Math.max(-1, Math.min(1, px))));
+    el.style.setProperty('--py', String(Math.max(-1, Math.min(1, py))));
+  };
+
+  if (loading) {
+    return <div className="hv7-skel" style={{ height: 440, borderRadius: 18 }} aria-hidden />;
+  }
+
+  if (count === 0) {
+    return (
+      <section className="card hv7-card-pad reveal" aria-label="แบนเนอร์โปรโมท">
+        <div className="hv7-empty">
+          <BrandMascot size="md" />
+          <strong>ยินดีต้อนรับสู่ Stock Comic</strong>
+          <p className="muted">ยังไม่มีแบนเนอร์ — เริ่มสำรวจคลังคอมิกได้เลย</p>
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', justifyContent: 'center' }}>
+            <Link to="/discover" className="btn-cobalt">ไปคลังการ์ตูน</Link>
+            <Link to="/writer/register" className="btn-gold">สมัคร Creator</Link>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  const single = count === 1;
+  const current = items[Math.min(active, count - 1)]!;
+
+  const itemAria = (item: HeroComicItem) => item.title || item.badge || 'แบนเนอร์';
+
+  return (
+    <section aria-label="แบนเนอร์โปรโมท">
+      <div
+        className={`acc hv7-desktop-only${paused ? ' paused' : ''}${single ? ' is-single' : ''}`}
+        onMouseEnter={() => setPaused(true)}
+        onMouseLeave={() => setPaused(false)}
+        onFocusCapture={() => setPaused(true)}
+        onBlurCapture={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node)) setPaused(false);
+        }}
+      >
+        {items.map((item, index) => {
+          const isActive = index === active || single;
+          const art = item.imageUrl || heroFallback;
+          const badge = item.badge?.trim() || '';
+          const title = item.title?.trim() || '';
+          const synopsis = item.synopsis?.trim() || '';
+          const cta = item.ctaLabel?.trim() || '';
+          const hasOverlay = Boolean(badge || title || synopsis || cta);
+          return (
+            <article
+              key={item.id}
+              className={`panel${isActive ? ' active run' : ''}`}
+              style={single ? { flexGrow: 1 } : undefined}
+              tabIndex={0}
+              role="button"
+              aria-pressed={isActive}
+              aria-label={itemAria(item)}
+              onClick={() => {
+                setActive(index);
+                setRunKey((k) => k + 1);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  setActive(index);
+                  setRunKey((k) => k + 1);
+                }
+                if (e.key === 'ArrowRight') {
+                  e.preventDefault();
+                  setActive((i) => (i + 1) % count);
+                  setRunKey((k) => k + 1);
+                }
+                if (e.key === 'ArrowLeft') {
+                  e.preventDefault();
+                  setActive((i) => (i - 1 + count) % count);
+                  setRunKey((k) => k + 1);
+                }
+              }}
+              onPointerMove={(e) => onParallax(e, isActive)}
+            >
+              <img
+                className="art"
+                src={art}
+                alt=""
+                draggable={false}
+                onError={(e) => {
+                  const el = e.currentTarget;
+                  if (el.dataset.fallback === '1') return;
+                  el.dataset.fallback = '1';
+                  el.src = heroFallback;
+                }}
+              />
+              <div className="shade" aria-hidden />
+              {hasOverlay ? <div className="shade-active" aria-hidden /> : null}
+              {!single && (
+                <div className="mini">
+                  <span className="chip-num">{index + 1}/{count}</span>
+                  {badge ? (
+                    <div style={{ marginTop: 8 }}>
+                      <span className="tag tag-promo">{badge}</span>
+                    </div>
+                  ) : null}
+                  {title ? (
+                    <strong className="clamp2" style={{ color: '#fff', marginTop: 8, display: 'block', textShadow: '0 2px 10px rgba(0,0,0,.55)' }}>
+                      {title}
+                    </strong>
+                  ) : null}
+                </div>
+              )}
+              {hasOverlay ? (
+                <div className="full">
+                  {badge ? (
+                    <div className="stg">
+                      <span className="tag tag-promo">{badge}</span>
+                    </div>
+                  ) : null}
+                  {title ? (
+                    <h2 className="stg hero-title" style={{ fontSize: 'clamp(1.45rem, 2.4vw, 2.1rem)', margin: badge ? '10px 0 8px' : '0 0 8px' }}>
+                      {title}
+                    </h2>
+                  ) : null}
+                  {synopsis ? (
+                    <p className="stg clamp2" style={{ color: 'rgba(255,255,255,.88)', margin: '0 0 14px', fontSize: '.95rem' }}>
+                      {synopsis}
+                    </p>
+                  ) : null}
+                  {cta ? (
+                    <div className="stg" style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+                      <Link
+                        to={item.href}
+                        className="btn-cobalt"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        {cta}
+                      </Link>
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
+              {!reduced && <div className="progress" aria-hidden><i key={runKey} /></div>}
+            </article>
+          );
+        })}
+      </div>
+
+      <div className="hv7-mobile-only">
+        <div
+          className="mhero-card"
+          onTouchStart={(e) => {
+            const t = e.changedTouches[0];
+            touchRef.current = { x: t.clientX, y: t.clientY };
+          }}
+          onTouchEnd={(e) => {
+            const start = touchRef.current;
+            touchRef.current = null;
+            if (!start || count < 2) return;
+            const t = e.changedTouches[0];
+            const dx = t.clientX - start.x;
+            if (Math.abs(dx) < 40) return;
+            setActive((i) => (dx < 0 ? (i + 1) % count : (i - 1 + count) % count));
+          }}
+        >
+          <img
+            src={current.imageUrl || heroFallback}
+            alt={itemAria(current)}
+            onError={(e) => {
+              const el = e.currentTarget;
+              if (el.dataset.fallback === '1') return;
+              el.dataset.fallback = '1';
+              el.src = heroFallback;
+            }}
+          />
+          {(current.badge?.trim() || current.title?.trim() || current.ctaLabel?.trim()) ? (
+            <>
+              <div className="shade-active" style={{ opacity: 1 }} aria-hidden />
+              <div className="full" style={{ pointerEvents: 'auto', width: '90%' }}>
+                {current.badge?.trim() ? (
+                  <span className="tag tag-promo">{current.badge.trim()}</span>
+                ) : null}
+                {current.title?.trim() ? (
+                  <h2 className="hero-title" style={{ fontSize: '1.35rem', margin: '8px 0' }}>{current.title.trim()}</h2>
+                ) : null}
+                {current.ctaLabel?.trim() ? (
+                  <Link to={current.href} className="btn-cobalt">{current.ctaLabel.trim()}</Link>
+                ) : null}
+              </div>
+            </>
+          ) : null}
+        </div>
+        {!single && (
+          <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+            {items.map((item, index) => (
+              <button
+                key={item.id}
+                type="button"
+                className={`mslot${index === active ? ' active' : ''}`}
+                aria-label={itemAria(item)}
+                aria-pressed={index === active}
+                onClick={() => setActive(index)}
+              >
+                <img
+                  src={item.thumbUrl || item.imageUrl || heroFallback}
+                  alt=""
+                  onError={(e) => {
+                    const el = e.currentTarget;
+                    if (el.dataset.fallback === '1') return;
+                    el.dataset.fallback = '1';
+                    el.src = heroFallback;
+                  }}
+                />
+                <span className="chip-num">{index + 1}/{count}</span>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}

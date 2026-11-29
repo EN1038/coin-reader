@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import type { Work } from '../lib/types';
 import { useSiteAsset } from '../context/SiteAssetsContext';
@@ -7,8 +7,8 @@ import { Badge } from './Badge';
 export function Cover({
   work, tag, className = '', onOpen,
 }: {
-  work: Pick<Work, 'title' | 'cover_tone' | 'cover_url'>;
-  tag?: React.ReactNode;
+  work: Pick<Work, 'title' | 'cover_url'> & Partial<Pick<Work, 'cover_tone'>>;
+  tag?: ReactNode;
   className?: string;
   /** When set, cover is clickable and opens the resolved image URL. */
   onOpen?: (src: string) => void;
@@ -22,11 +22,10 @@ export function Cover({
 
   const img = (
     <img
-      className="cover-img"
       src={src}
       alt={work.title}
       width={240}
-      height={320}
+      height={336}
       sizes="(max-width: 720px) 42vw, 160px"
       loading="lazy"
       decoding="async"
@@ -37,25 +36,27 @@ export function Cover({
   );
 
   return (
-    <div className={`cover has-img${onOpen ? ' is-zoomable' : ''} ${className}`.trim()}>
-      {tag && <span className="tag">{tag}</span>}
-      {onOpen ? (
-        <button
-          type="button"
-          className="cover-zoom-hit"
-          aria-label={`ดูปกใหญ่ · ${work.title}`}
-          onClick={() => onOpen(src)}
-        >
-          {img}
-        </button>
-      ) : (
-        img
-      )}
+    <div className={`bk bk-frame${onOpen ? ' is-zoomable' : ''} ${className}`.trim()}>
+      <div className="im">
+        {onOpen ? (
+          <button
+            type="button"
+            className="cover-zoom-hit"
+            aria-label={`ดูปกใหญ่ · ${work.title}`}
+            onClick={() => onOpen(src)}
+          >
+            {img}
+          </button>
+        ) : (
+          img
+        )}
+        {tag}
+      </div>
     </div>
   );
 }
 
-export function CoverRailItem({ work, badge }: { work: Work; badge?: React.ReactNode }) {
+export function CoverRailItem({ work, badge }: { work: Work; badge?: ReactNode }) {
   return (
     <Link to={`/works/${work.slug}`} className="item">
       <Cover work={work} tag={badge} />
