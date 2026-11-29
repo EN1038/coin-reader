@@ -4,12 +4,12 @@ import { Topbar } from '../components/Topbar';
 export function WriterStubPage() {
   return (
     <>
-      <Topbar title="นักเขียน" back="/me" showCoin={false} />
+      <Topbar title="Creator" back="/me" showCoin={false} />
       <div className="pad">
         <div className="card">
           <h1 style={{ fontSize: 18, marginBottom: 8 }}>โครง MVP</h1>
           <p className="muted" style={{ lineHeight: 1.6 }}>
-            หน้านักเขียนยังไม่ทำในรอบนี้ — มีแค่โครงตามแผน (ลงทะเบียน, dashboard, แก้ไขเรื่อง/ตอน, รายได้)
+            หน้า Creator ยังไม่ทำในรอบนี้ — มีแค่โครงตามแผน (ลงทะเบียน, dashboard, แก้ไขเรื่อง/ตอน, รายได้)
             ไม่บล็อกการส่งมอบฝั่งผู้อ่าน
           </p>
           <Link to="/" className="btn btn-primary btn-block mt-3">กลับหน้าแรกผู้อ่าน</Link>

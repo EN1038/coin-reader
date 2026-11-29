@@ -12,8 +12,9 @@ export async function compressAvatarFile(file: File, maxEdge = 512, quality = 0.
 
 export { blobToDataUrl };
 
-export function profileInitials(name: string): string {
+export function profileInitials(name: string, maxChars = 2): string {
   const t = name.trim();
   if (!t) return '?';
-  return t.slice(0, 2);
+  const chars = Array.from(t);
+  return chars.slice(0, Math.max(1, maxChars)).join('');
 }

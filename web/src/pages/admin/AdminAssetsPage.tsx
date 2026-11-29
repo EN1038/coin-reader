@@ -4,18 +4,15 @@ import { errMessage } from '../../context/AppContext';
 import { useSiteAssets } from '../../context/SiteAssetsContext';
 import { optimizeImageFile } from '../../lib/optimizeImage';
 import { SITE_ASSET_DEFAULTS, SITE_ASSET_META, type SiteAssetKey } from '../../lib/siteAssets';
+import { toast } from '../../components/Toast';
 
 export function AdminAssetsPage() {
   const { assets, setAsset, resetAsset, refresh } = useSiteAssets();
   const [busyKey, setBusyKey] = useState<SiteAssetKey | null>(null);
-  const [error, setError] = useState('');
-  const [msg, setMsg] = useState('');
   const inputRefs = useRef<Partial<Record<SiteAssetKey, HTMLInputElement | null>>>({});
 
   async function onUpload(key: SiteAssetKey, file: File | undefined) {
     if (!file) return;
-    setError('');
-    setMsg('');
     setBusyKey(key);
     try {
       const meta = SITE_ASSET_META.find((m) => m.key === key);
@@ -25,9 +22,9 @@ export function AdminAssetsPage() {
         quality: 0.84,
       });
       await setAsset(key, out.dataUrl);
-      setMsg(`บันทึก «${meta?.label ?? key}» แล้ว`);
+      toast.ok(`บันทึก «${meta?.label ?? key}» แล้ว`);
     } catch (e) {
-      setError(errMessage(e));
+      toast.error(errMessage(e));
     } finally {
       setBusyKey(null);
     }
@@ -37,13 +34,11 @@ export function AdminAssetsPage() {
     const meta = SITE_ASSET_META.find((m) => m.key === key);
     if (!window.confirm(`รีเซ็ต «${meta?.label ?? key}» กลับเป็นรูปค่าเริ่มต้นของระบบ?`)) return;
     setBusyKey(key);
-    setError('');
-    setMsg('');
     try {
       await resetAsset(key);
-      setMsg(`รีเซ็ต «${meta?.label ?? key}» แล้ว`);
+      toast.ok(`รีเซ็ต «${meta?.label ?? key}» แล้ว`);
     } catch (e) {
-      setError(errMessage(e));
+      toast.error(errMessage(e));
     } finally {
       setBusyKey(null);
     }
@@ -61,8 +56,6 @@ export function AdminAssetsPage() {
         }
       />
 
-      {msg && <p className="admin-assets-msg ok">{msg}</p>}
-      {error && <p className="admin-assets-msg err">{error}</p>}
 
       <div className="admin-assets-grid">
         {SITE_ASSET_META.map((item) => {

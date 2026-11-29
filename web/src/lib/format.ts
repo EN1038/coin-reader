@@ -26,14 +26,13 @@ export function isoDay(y: number, m: number, d: number): string {
   return `${y}-${pad2(m)}-${pad2(d)}`;
 }
 
-/** Coins and tickets for one calendar day. Last day replaces the daily coin grant. */
-export function checkInReward(isoDay: string, today: string): { coins: number; tickets: number; monthEnd: boolean } {
+/** Check-in Gold retired — always 0 (kept for ledger/history helpers). */
+export function checkInReward(isoDay: string, today: string): { coins: number; monthEnd: boolean; bonusDay: boolean } {
   const { d } = bangkokParts(isoDay);
   const dim = daysInMonth(today);
   const monthEnd = d === dim;
-  const coins = monthEnd ? 30 : 2;
-  const tickets = (d % 7 === 0 ? 1 : 0) + (monthEnd ? 3 : 0);
-  return { coins, tickets, monthEnd };
+  const bonusDay = !monthEnd && d % 7 === 0;
+  return { coins: 0, monthEnd, bonusDay };
 }
 
 export function formatCount(n: number): string {
@@ -44,6 +43,22 @@ export function formatCount(n: number): string {
   if (n >= 10_000) return `${Math.round(n / 1000)}k`;
   if (n >= 1000) return `${(n / 1000).toFixed(1).replace(/\.0$/, '')}k`;
   return n.toLocaleString('th-TH');
+}
+
+/** Round coin/currency amounts to 2 decimal places (Gold / Diamond / prices). */
+export function normalizeCoinAmount(n: number): number {
+  if (!Number.isFinite(n)) return 0;
+  return Math.round(n * 100) / 100;
+}
+
+/** Display Gold/Diamond with up to 2 fraction digits. */
+export function formatCoins(n: number | string | null | undefined): string {
+  const v = typeof n === 'string' ? Number(n) : Number(n ?? 0);
+  if (!Number.isFinite(v)) return '0';
+  return normalizeCoinAmount(v).toLocaleString('th-TH', {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  });
 }
 
 export function relativeTime(iso: string, now = Date.now()): string {
@@ -58,8 +73,15 @@ export function relativeTime(iso: string, now = Date.now()): string {
   return new Date(iso).toLocaleDateString('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short' });
 }
 
+/** Soft-launch: reader browse is manga-only. */
+export const READER_KIND = 'manga' as const;
+
+export function isMangaWork(w: { kind: string }): boolean {
+  return w.kind === 'manga';
+}
+
 export function kindLabel(kind: 'novel' | 'manga'): string {
-  return kind === 'manga' ? 'มังงะ' : 'นิยาย';
+  return kind === 'manga' ? 'คอมิก' : 'นิยาย';
 }
 
 export function statusLabel(status: 'published' | 'completed'): string {

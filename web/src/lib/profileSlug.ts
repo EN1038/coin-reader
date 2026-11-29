@@ -1,28 +1,34 @@
 import type { SessionUser } from './types';
 
-/** URL handle จากชื่อที่แสดง — เก็บอักษรไทย/อังกฤษ เว้นวรรคเป็น - */
+/** URL handle สั้นแบบ ASCII — ชื่อไทยโชว์ในหน้าโปรไฟล์ ไม่ยัดลง path */
 export function slugifyProfileName(name: string): string {
-  return name
+  const ascii = name
     .trim()
+    .toLowerCase()
     .replace(/\s+/g, '-')
-    .replace(/[^\w\u0e00-\u0e7f-]/gi, '')
+    .replace(/[^a-z0-9._-]/g, '')
     .replace(/-+/g, '-')
-    .replace(/^-|-$/g, '')
-    || 'user';
+    .replace(/^-|-$/g, '');
+  return ascii;
 }
 
-/** สร้าง slug โปรไฟล์ — ใช้ชื่อคนเป็นหลัก */
+/**
+ * สร้าง slug โปรไฟล์สั้น ๆ
+ * - ใช้อีเมลส่วนหน้าถ้าเป็นอังกฤษ/ตัวเลข
+ * - ไม่ใส่ชื่อไทยใน URL (บราวเซอร์จะกลายเป็น %xx ยาวมาก)
+ * - fallback เป็นรหัสสั้นจาก user id
+ */
 export function profileSlugFor(user: Pick<SessionUser, 'id' | 'email' | 'display_name'>): string {
+  const fromEmail = slugifyProfileName(user.email.split('@')[0] ?? '');
+  if (fromEmail.length >= 3) return fromEmail.slice(0, 24);
   const fromName = slugifyProfileName(user.display_name);
-  if (fromName && fromName !== 'user') return fromName;
-  const local = user.email.split('@')[0] ?? '';
-  const fromEmail = slugifyProfileName(local);
-  if (fromEmail && fromEmail !== 'user') return fromEmail;
-  return user.id.slice(0, 8);
+  if (fromName.length >= 3) return fromName.slice(0, 24);
+  return user.id.replace(/-/g, '').slice(0, 10);
 }
 
 export function profilePathFor(user: Pick<SessionUser, 'id' | 'email' | 'display_name'>): string {
-  return `/u/${encodeURIComponent(profileSlugFor(user))}`;
+  // ไม่ encodeURIComponent — slug เป็น ASCII อยู่แล้ว
+  return `/u/${profileSlugFor(user)}`;
 }
 
 export function decodeProfileSlug(param: string): string {

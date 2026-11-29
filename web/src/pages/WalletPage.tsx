@@ -1,26 +1,30 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { api, isMockMode } from '../lib/supabase';
-import type { LedgerEntry, LedgerKind } from '../lib/types';
-import { useApp } from '../context/AppContext';
+import { api } from '../lib/supabase';
+import type { LedgerEntry, LedgerKind, ReaderAchievementInfo, TopupCycleStatusInfo } from '../lib/types';
+import { useApp, errMessage } from '../context/AppContext';
 import { CoinAmount } from '../components/CoinAmount';
 import { Topbar } from '../components/Topbar';
+import { TopupCycleBar } from '../components/TopupCycleBar';
 import { useSiteAsset } from '../context/SiteAssetsContext';
-import { mockDb } from '../lib/mock/store';
 import { profilePathFor } from '../lib/profileSlug';
-import { IconChevronRight, IconTicket } from '../components/icons';
+import { IconChevronRight } from '../components/icons';
+import { toast } from '../components/Toast';
 
 const KIND: Record<LedgerKind, string> = {
   topup: 'เติม Gold',
   topup_bonus: 'โบนัสระดับ',
+  topup_cycle_bonus: 'โบนัสหลอดเติม',
   unlock: 'ปลดล็อก',
   unlock_work: 'ซื้อทั้งเรื่อง',
   checkin: 'เช็คอิน',
-  referral: 'แนะนำเพื่อน',
+  referral: 'แนะนำเพื่อน (เลิกใช้)',
   tip: 'สนับสนุน',
   diamond_earn: 'ได้ Diamond',
   diamond_payout: 'ถอน Diamond',
   diamond_to_gold: 'แลก Diamond↔Gold',
+  admin_grant: 'แอดมินเติม Gold',
+  promo_code: 'แลกโค้ด Gold',
 };
 
 function formatWhen(iso: string): string {
@@ -35,42 +39,76 @@ function formatWhen(iso: string): string {
 }
 
 export function WalletPage() {
-  const { user, gold, diamond, tickets, isMock, refresh } = useApp();
+  const { user, gold, isMock, refresh } = useApp();
   const goldIcon = useSiteAsset('currency_gold');
-  const diamondIcon = useSiteAsset('currency_diamond');
   const nav = useNavigate();
   const [ledger, setLedger] = useState<LedgerEntry[]>([]);
-  const [readerTier, setReaderTier] = useState(() =>
-    user && isMockMode ? mockDb.readerAchievement(user.id) : null,
-  );
-  const [convertAmt, setConvertAmt] = useState(10);
-  const [msg, setMsg] = useState('');
-  const [error, setError] = useState('');
+  const [readerTier, setReaderTier] = useState<ReaderAchievementInfo | null>(null);
+  const [cycle, setCycle] = useState<TopupCycleStatusInfo | null>(null);
+  const [promoCode, setPromoCode] = useState('');
+  const [promoBusy, setPromoBusy] = useState(false);
 
   useEffect(() => {
     if (!user) {
       nav('/auth/login?next=/wallet');
       return;
     }
-    api.listLedger().then(setLedger).catch(() => setLedger([]));
-    if (isMockMode) setReaderTier(mockDb.readerAchievement(user.id));
-  }, [user, nav, gold, diamond]);
+    let cancelled = false;
+    api.listLedger()
+      .then((rows) => {
+        if (!cancelled) setLedger(rows.filter((e) => e.currency !== 'diamond'));
+      })
+      .catch(() => {
+        if (!cancelled) setLedger([]);
+      });
+    if (api.readerAchievement) {
+      api.readerAchievement()
+        .then((t) => {
+          if (!cancelled) setReaderTier(t);
+        })
+        .catch(() => {
+          if (!cancelled) setReaderTier(null);
+        });
+    } else if (!cancelled) {
+      setReaderTier(null);
+    }
+    if (api.readerTopupCycleStatus) {
+      api.readerTopupCycleStatus()
+        .then((c) => { if (!cancelled) setCycle(c); })
+        .catch(() => { if (!cancelled) setCycle(null); });
+    } else if (!cancelled) {
+      setCycle(null);
+    }
+    return () => { cancelled = true; };
+  }, [user, nav, gold]);
 
   if (!user) return null;
 
   const backTo = profilePathFor(user);
 
-  function onConvert(e: React.FormEvent) {
+  async function onRedeemPromo(e: React.FormEvent) {
     e.preventDefault();
-    if (!user || !isMockMode) return;
-    setMsg('');
-    setError('');
+    if (!api.redeemGoldPromoCode) {
+      toast.error('ระบบแลกโค้ดยังไม่พร้อม');
+      return;
+    }
+    const code = promoCode.trim();
+    if (!code) {
+      toast.error('กรอกโค้ด');
+      return;
+    }
+    setPromoBusy(true);
     try {
-      mockDb.convertDiamondToGold(user.id, convertAmt);
-      void refresh();
-      setMsg(`แลก ${convertAmt} Diamond เป็น Gold แล้ว`);
-    } catch {
-      setError('แลกไม่สำเร็จ — Diamond ไม่พอ');
+      const r = await api.redeemGoldPromoCode(code);
+      toast.ok(`ได้ ${r.gold} Gold จากโค้ด ${r.code}`);
+      setPromoCode('');
+      await refresh();
+      const list = await api.listLedger().catch(() => []);
+      setLedger(list.filter((e) => e.currency !== 'diamond'));
+    } catch (err) {
+      toast.error(errMessage(err));
+    } finally {
+      setPromoBusy(false);
     }
   }
 
@@ -80,13 +118,13 @@ export function WalletPage() {
 
       <div className="wallet-page">
         <div className="wallet-frame">
-          <section className="wallet-balances" aria-label="ยอดคงเหลือ">
+          <section className="wallet-balances wallet-balances-solo" aria-label="ยอดคงเหลือ">
             <div className="wallet-bal-card wallet-bal-gold">
               <div className="wallet-bal-head">
                 <span className="wallet-bal-ic" aria-hidden>
                   <img src={goldIcon} alt="" width={28} height={28} decoding="async" />
                 </span>
-                <div>
+                <div className="wallet-bal-head-meta">
                   <strong>Gold</strong>
                   <span>ใช้ปลดล็อกตอน</span>
                 </div>
@@ -98,32 +136,12 @@ export function WalletPage() {
                 เติม Gold <IconChevronRight size={16} />
               </Link>
             </div>
-
-            <div className="wallet-bal-card wallet-bal-diamond">
-              <div className="wallet-bal-head">
-                <span className="wallet-bal-ic" aria-hidden>
-                  <img src={diamondIcon} alt="" width={28} height={28} decoding="async" />
-                </span>
-                <div>
-                  <strong>Diamond</strong>
-                  <span>รายได้นักแปล</span>
-                </div>
-              </div>
-              <div className="wallet-bal-value">
-                <CoinAmount value={diamond} size={28} currency="diamond" />
-              </div>
-              <Link to="/writer/payout" className="btn btn-ghost btn-block">
-                ถอน / จัดการ <IconChevronRight size={16} />
-              </Link>
-            </div>
           </section>
 
-          <div className="wallet-meta-row">
-            <div className="wallet-meta-chip">
-              <IconTicket size={16} />
-              <span>ตั๋วอ่านฟรี <strong>{tickets}</strong></span>
-            </div>
-            {readerTier && (
+          {cycle && <TopupCycleBar status={cycle} />}
+
+          {readerTier && !cycle && (
+            <div className="wallet-meta-row">
               <div className={`wallet-meta-chip tier-badge tier-${readerTier.tier_id}`}>
                 <span className="tier-badge-bob" aria-hidden />
                 <span>
@@ -134,39 +152,32 @@ export function WalletPage() {
                   </small>
                 </span>
               </div>
-            )}
-            {isMock && <span className="wallet-mock-tag">mock</span>}
-          </div>
-
-          <p className="wallet-notice">
-            Gold คืนเป็นเงินสดไม่ได้ · Diamond ถอนได้เมื่อเป็นนักแปล (ขั้นต่ำ 500) หรือแลกเป็น Gold 1:1
-            {' '}<Link to="/legal/coins">นโยบายเหรียญ</Link>
-          </p>
-
-          {isMock && diamond > 0 && (
-            <form className="wallet-convert card" onSubmit={onConvert}>
-              <div className="wallet-convert-head">
-                <strong>แลก Diamond เป็น Gold</strong>
-                <span>อัตรา 1:1 · โหมดตัวอย่าง</span>
-              </div>
-              <div className="wallet-convert-row">
-                <div className="field" style={{ flex: 1, marginBottom: 0 }}>
-                  <label htmlFor="wallet-convert-amt">จำนวน Diamond</label>
-                  <input
-                    id="wallet-convert-amt"
-                    type="number"
-                    min={1}
-                    max={diamond}
-                    value={convertAmt}
-                    onChange={(e) => setConvertAmt(Number(e.target.value))}
-                  />
-                </div>
-                <button type="submit" className="btn btn-primary">แลก</button>
-              </div>
-              {msg && <p className="wallet-convert-msg ok">{msg}</p>}
-              {error && <p className="wallet-convert-msg err">{error}</p>}
-            </form>
+              {isMock && <span className="wallet-mock-tag">mock</span>}
+            </div>
           )}
+
+          <form className="wallet-convert card" onSubmit={(e) => { void onRedeemPromo(e); }}>
+            <div className="wallet-convert-head">
+              <strong>แลกโค้ด Gold</strong>
+              <span>ใช้ได้คนละ 1 ครั้งต่อโค้ด</span>
+            </div>
+            <div className="wallet-convert-row">
+              <div className="field" style={{ flex: 1, marginBottom: 0 }}>
+                <label htmlFor="wallet-promo-code">โค้ด</label>
+                <input
+                  id="wallet-promo-code"
+                  value={promoCode}
+                  onChange={(e) => setPromoCode(e.target.value.toUpperCase())}
+                  placeholder="เช่น GOLD100"
+                  autoComplete="off"
+                  maxLength={40}
+                />
+              </div>
+              <button type="submit" className="btn btn-primary" disabled={promoBusy}>
+                {promoBusy ? 'กำลังแลก…' : 'แลก'}
+              </button>
+            </div>
+          </form>
 
           <section className="wallet-ledger-sec">
             <div className="wallet-ledger-head">

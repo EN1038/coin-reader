@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Topbar } from '../components/Topbar';
 import { MockBanner } from '../components/MockBanner';
-import { useApp } from '../context/AppContext';
+import { PasswordInput } from '../components/PasswordInput';
+import { Topbar } from '../components/Topbar';
+import { toast } from '../components/Toast';
+import { useApp, errMessage } from '../context/AppContext';
+import { api, isMockMode } from '../lib/supabase';
 import { mockDb } from '../lib/mock/store';
-import { isMockMode } from '../lib/supabase';
 
 export function DeleteAccountPage() {
   const { user, logout, isMock } = useApp();
@@ -12,7 +14,6 @@ export function DeleteAccountPage() {
   const [confirmText, setConfirmText] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
 
   if (!user) {
     return (
@@ -30,25 +31,27 @@ export function DeleteAccountPage() {
 
   async function onDelete(e: React.FormEvent) {
     e.preventDefault();
-    setError('');
     if (confirmText.trim() !== 'DELETE') {
-      setError('พิมพ์ DELETE ให้ตรงทุกตัวอักษร');
-      return;
-    }
-    if (!isMockMode) {
-      setError('ลบบัญชีได้ในโหมด mock เท่านั้นตอนนี้');
+      toast.error('พิมพ์ DELETE ให้ตรงทุกตัวอักษร');
       return;
     }
     setBusy(true);
     try {
-      mockDb.deleteAccount(password);
+      if (isMockMode) {
+        mockDb.deleteAccount(password);
+      } else if (api.closeAccount) {
+        await api.closeAccount(password);
+      } else {
+        throw new Error('ไม่รองรับ');
+      }
       await logout();
+      toast.ok('ปิดบัญชีแล้ว');
       nav('/auth/login');
     } catch (err) {
       if (err instanceof Error && err.message === 'INVALID_PASSWORD') {
-        setError('รหัสผ่านไม่ถูกต้อง');
+        toast.error('รหัสผ่านไม่ถูกต้อง');
       } else {
-        setError('ลบไม่สำเร็จ');
+        toast.error(errMessage(err) || 'ลบไม่สำเร็จ');
       }
     } finally {
       setBusy(false);
@@ -66,7 +69,7 @@ export function DeleteAccountPage() {
       <div className="pad">
         <h2 style={{ fontSize: 20, marginBottom: 8 }}>ยืนยันการลบบัญชี</h2>
         <p style={{ fontSize: 14, color: 'var(--text-muted)', lineHeight: 1.6 }}>
-          การดำเนินการนี้ปิดบัญชี Stock Manga ของคุณ (ตัวอย่าง flow · ยังไม่ลบข้อมูลจริงในม็อก)
+          การดำเนินการนี้ปิดบัญชี Stock Comic ของคุณ — เข้าสู่ระบบด้วยอีเมลนี้ไม่ได้หลังยืนยัน
         </p>
         <div
           style={{
@@ -87,7 +90,7 @@ export function DeleteAccountPage() {
             <li>เหรียญคงเหลือ <u>ไม่คืนเป็นเงินสด</u> โอนไม่ได้ และจะหายไปเมื่อปิดบัญชี</li>
           </ul>
         </div>
-        <form onSubmit={onDelete}>
+        <form onSubmit={(e) => { void onDelete(e); }}>
           <div className="field">
             <label htmlFor="del-confirm">พิมพ์ DELETE เพื่อยืนยัน</label>
             <input
@@ -101,9 +104,8 @@ export function DeleteAccountPage() {
           </div>
           <div className="field">
             <label htmlFor="del-pass">รหัสผ่าน</label>
-            <input
+            <PasswordInput
               id="del-pass"
-              type="password"
               required
               placeholder="••••••••"
               value={password}
@@ -111,7 +113,6 @@ export function DeleteAccountPage() {
               autoComplete="current-password"
             />
           </div>
-          {error && <p style={{ color: 'var(--danger)', fontSize: 13, marginBottom: 12 }}>{error}</p>}
           <button
             type="submit"
             className="btn btn-danger btn-block"

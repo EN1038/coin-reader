@@ -1,14 +1,51 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useOutletContext, useParams } from 'react-router-dom';
-import { mockDb, type AuthorRecord } from '../../lib/mock/store';
+import type {
+  AuthorRecord,
+  ChapterEditLogEntry,
+  PublishMode,
+  WriterChapter,
+  WriterWork,
+} from '../../lib/types';
 import { useSiteAsset } from '../../context/SiteAssetsContext';
+import { api } from '../../lib/supabase';
+import { errMessage } from '../../context/AppContext';
+import {
+  CHAPTER_ARCHIVE_ACCEPT,
+  chaptersFromArchive,
+  collectChapterImages,
+  isChapterArchive,
+  prepareChapterPages,
+  type PreparedPage,
+} from '../../lib/chapterUpload';
+import {
+  IconBook,
+  IconChevronDown,
+  IconChevronUp,
+  IconFolder,
+  IconPlus,
+  IconTrash,
+} from '../../components/icons';
+import { Select } from '../../components/Select';
+import { Switch } from '../../components/Switch';
+import { toast } from '../../components/Toast';
+import { PageLoading } from '../../components/PageLoading';
 import { requireApprovedAuthor } from './WriterLayout';
 
-const UPLOAD_SPEED_KEY = 'sm-writer-upload-speed';
-const ZIP_MAX = 100 * 1024 * 1024;
+const ARCHIVE_MAX = 100 * 1024 * 1024;
+
+type PageItem =
+  | { kind: 'existing'; key: string; storage_path: string; preview_url: string | null; name: string }
+  | { kind: 'new'; key: string; page: PreparedPage };
 
 type UploadMode = 'single' | 'multi';
-type ChapterStatus = 'draft' | 'published';
+
+type MultiDraft = {
+  key: string;
+  title: string;
+  number: number;
+  pages: PreparedPage[];
+};
 
 export function WriterChapterForm() {
   const { workId, chapterId } = useParams();
@@ -17,272 +54,939 @@ export function WriterChapterForm() {
   const gate = requireApprovedAuthor(author);
   const nav = useNavigate();
   const goldIcon = useSiteAsset('currency_gold');
-  const work = workId ? mockDb.getWriterWork(workId) : undefined;
   const fileRef = useRef<HTMLInputElement>(null);
   const zipRef = useRef<HTMLInputElement>(null);
+  const multiZipRef = useRef<HTMLInputElement>(null);
 
-  const siblings = workId ? mockDb.listWriterChapters(workId) : [];
-  const nextNum = siblings.reduce((m, c) => Math.max(m, c.number), 0) + 1;
-
-  const [mode, setMode] = useState<UploadMode>('single');
+  const [work, setWork] = useState<WriterWork | null>(null);
+  const [existing, setExisting] = useState<WriterChapter | null>(null);
   const [title, setTitle] = useState('');
-  const [number, setNumber] = useState(nextNum);
+  const [description, setDescription] = useState('');
+  const [number, setNumber] = useState(1);
   const [price, setPrice] = useState(0);
-  const [status, setStatus] = useState<ChapterStatus>('published');
-  const [uploadSpeed, setUploadSpeed] = useState(() => localStorage.getItem(UPLOAD_SPEED_KEY) || 'fast');
-  const [body, setBody] = useState('');
-  const [imageNames, setImageNames] = useState<string[]>([]);
-  const [zipName, setZipName] = useState<string | null>(null);
   const [followFree, setFollowFree] = useState(false);
-  const [error, setError] = useState('');
+  const [publishMode, setPublishMode] = useState<PublishMode>('draft');
+  const [scheduleAt, setScheduleAt] = useState('');
+  const [body, setBody] = useState('');
+  const [pages, setPages] = useState<PageItem[]>([]);
+  const [pagesDirty, setPagesDirty] = useState(false);
+  const [editLog, setEditLog] = useState<ChapterEditLogEntry[]>([]);
+  const [progress, setProgress] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [dragOver, setDragOver] = useState(false);
+  const [uploadMode, setUploadMode] = useState<UploadMode>('single');
+  const [multiDrafts, setMultiDrafts] = useState<MultiDraft[]>([]);
+  const [multiZipName, setMultiZipName] = useState('');
+  const [multiOpenKeys, setMultiOpenKeys] = useState<string[]>([]);
+  const [nextNumberBase, setNextNumberBase] = useState(1);
 
   useEffect(() => {
-    if (!isNew && chapterId) {
-      const c = mockDb.getWriterChapter(chapterId);
-      if (c) {
-        setTitle(c.title);
-        setNumber(c.number);
-        setPrice(c.pricing === 'coin' ? c.coin_price : 0);
-        setStatus(c.status);
-        setBody(c.body);
-        setImageNames(c.image_names ?? []);
-        setZipName(c.zip_name ?? null);
-        setFollowFree(!!c.follow_free);
-        setMode(c.zip_name ? 'multi' : 'single');
+    if (!workId || !author || author.status !== 'approved') return;
+    let cancelled = false;
+    setLoading(true);
+    (async () => {
+      try {
+        const w = await api.getWriterWork(workId);
+        if (cancelled) return;
+        setWork(w);
+        const siblings = await api.listWriterChapters(workId);
+        if (cancelled) return;
+        const nextNum = siblings.reduce((m, c) => Math.max(m, c.number), 0) + 1;
+        setNextNumberBase(nextNum);
+        if (isNew) {
+          setNumber(nextNum);
+        } else if (chapterId) {
+          const c = await api.getWriterChapter(chapterId);
+          if (cancelled) return;
+          setExisting(c);
+          setTitle(c.title);
+          setDescription(c.description || '');
+          setNumber(c.number);
+          setPrice(c.pricing === 'coin' ? c.coin_price : 0);
+          setFollowFree(!!c.follow_free);
+          // Save-only by default when already live / in review (avoids accidental re-publish)
+          setPublishMode('draft');
+          setScheduleAt(c.publish_at && new Date(c.publish_at) > new Date()
+            ? c.publish_at.slice(0, 16)
+            : '');
+          setPages(
+            c.pages.map((p, i) => ({
+              kind: 'existing' as const,
+              key: `ex-${p.storage_path}-${i}`,
+              storage_path: p.storage_path,
+              preview_url: p.preview_url ?? null,
+              name: p.storage_path.split('/').pop() || `page-${p.page_number}`,
+            })),
+          );
+          setPagesDirty(false);
+          if (w.kind === 'novel') {
+            try {
+              const content = await api.getChapterContent(c.id);
+              if (!cancelled) setBody(content.body || '');
+            } catch {
+              if (!cancelled) setBody('');
+            }
+          }
+          const log = await api.listChapterEditLog(c.id).catch(() => []);
+          if (!cancelled) setEditLog(log);
+        }
+      } catch (e) {
+        if (!cancelled) toast.error(errMessage(e));
+      } finally {
+        if (!cancelled) setLoading(false);
       }
-    }
-  }, [isNew, chapterId]);
-
-  useEffect(() => {
-    localStorage.setItem(UPLOAD_SPEED_KEY, uploadSpeed);
-  }, [uploadSpeed]);
+    })();
+    return () => { cancelled = true; };
+  }, [workId, chapterId, isNew, author]);
 
   if (gate) return gate;
+  if (loading) return <PageLoading label="กำลังโหลดตอน…" />;
   if (!work || work.author_id !== author!.id) {
     return <div className="card">ไม่พบเรื่อง</div>;
   }
 
-  function onImages(files: FileList | null) {
-    if (!files?.length) return;
-    const names = Array.from(files)
-      .filter((f) => f.type.startsWith('image/'))
-      .map((f) => f.name);
-    setImageNames(names);
-    setZipName(null);
-  }
-
-  function onZip(file: File | undefined) {
-    if (!file) return;
-    if (!file.name.toLowerCase().endsWith('.zip')) {
-      setError('กรุณาเลือกไฟล์ .zip');
-      return;
-    }
-    if (file.size > ZIP_MAX) {
-      setError('ไฟล์ใหญ่เกิน 100MB');
-      return;
-    }
-    setError('');
-    setZipName(file.name);
-    setImageNames([]);
-  }
-
-  function onSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    setError('');
-    if (work!.kind === 'manga' && mode === 'single' && !imageNames.length && isNew) {
-      setError('เพิ่มอย่างน้อย 1 รูป หรือใช้โหมดหลายตอน (ZIP)');
-      return;
-    }
-    if (mode === 'multi' && !zipName && isNew) {
-      setError('เลือกไฟล์ ZIP');
-      return;
-    }
+  async function ingestFiles(fileList: FileList | File[] | null) {
+    if (!fileList) return;
+    setProgress('กำลังเตรียมรูป…');
     try {
-      if (mode === 'multi' && zipName && isNew) {
-        // mock: สร้างตอนเดียวแทนการแตก ZIP — เก็บชื่อไฟล์ไว้
-        mockDb.saveWriterChapter({
-          work_id: work!.id,
-          title: title.trim() || zipName.replace(/\.zip$/i, ''),
-          number,
-          pricing: price > 0 ? 'coin' : 'free',
-          coin_price: price,
-          follow_free: price > 0 && followFree,
-          status,
-          body: '',
-          page_count: 0,
-          image_names: [],
-          zip_name: zipName,
+      const collected = await collectChapterImages(fileList);
+      if (!collected.length) {
+        toast.error('ไม่พบไฟล์ภาพ');
+        setProgress('');
+        return;
+      }
+      const prepared = await prepareChapterPages(collected, (done, total, name) => {
+        setProgress(total ? `แปลงรูป ${done}/${total}${name ? ` · ${name}` : ''}` : '');
+      });
+      setPages((prev) => [
+        ...prev,
+        ...prepared.map((page, i) => ({
+          kind: 'new' as const,
+          key: `new-${Date.now()}-${i}-${page.name}`,
+          page,
+        })),
+      ]);
+      setPagesDirty(true);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'อัปโหลดไม่สำเร็จ');
+    } finally {
+      setProgress('');
+    }
+  }
+
+  async function onZip(file: File | undefined) {
+    if (!file) return;
+    if (!isChapterArchive(file)) {
+      toast.error('กรุณาเลือกไฟล์ .zip หรือ .rar');
+      return;
+    }
+    if (file.size > ARCHIVE_MAX) {
+      toast.error('ไฟล์ใหญ่เกิน 100MB');
+      return;
+    }
+    await ingestFiles([file]);
+  }
+
+  async function onMultiZip(file: File | undefined) {
+    if (!file) return;
+    if (!isChapterArchive(file)) {
+      toast.error('กรุณาเลือกไฟล์ .zip หรือ .rar');
+      return;
+    }
+    if (file.size > ARCHIVE_MAX) {
+      toast.error('ไฟล์ใหญ่เกิน 100MB');
+      return;
+    }
+    const kind = file.name.toLowerCase().endsWith('.rar') ? 'RAR' : 'ZIP';
+    setProgress(`กำลังอ่าน ${kind}…`);
+    try {
+      const groups = await chaptersFromArchive(file);
+      if (groups.length < 2) {
+        toast.info('พบโฟลเดอร์ตอนเดียว — จะสร้างเป็น 1 ตอน (หรือสลับไปโหมดตอนเดียว)');
+      }
+      const drafts: MultiDraft[] = [];
+      let doneGroups = 0;
+      for (const g of groups) {
+        doneGroups += 1;
+        setProgress(`แปลงรูปตอน ${doneGroups}/${groups.length} · ${g.title}`);
+        const prepared = await prepareChapterPages(g.files, (done, total, name) => {
+          setProgress(
+            `แปลงรูปตอน ${doneGroups}/${groups.length} · ${g.title} · ${done}/${total}${name ? ` · ${name}` : ''}`,
+          );
         });
-      } else {
-        mockDb.saveWriterChapter({
-          id: isNew ? undefined : chapterId,
-          work_id: work!.id,
-          title: title.trim(),
-          number,
-          pricing: price > 0 ? 'coin' : 'free',
-          coin_price: price,
-          follow_free: price > 0 && followFree,
-          status,
-          body: work!.kind === 'novel' ? body : '',
-          page_count: work!.kind === 'manga' ? imageNames.length || 1 : 0,
-          image_names: work!.kind === 'manga' ? imageNames : [],
-          zip_name: null,
+        if (!prepared.length) continue;
+        drafts.push({
+          key: `${g.key || 'root'}-${doneGroups}`,
+          title: g.title,
+          number: nextNumberBase + drafts.length,
+          pages: prepared,
         });
       }
-      nav('/writer/works');
-    } catch {
-      setError('บันทึกไม่สำเร็จ');
+      if (!drafts.length) {
+        toast.error(`ไม่พบภาพที่ใช้งานได้ใน ${kind}`);
+        setMultiDrafts([]);
+        setMultiZipName('');
+        return;
+      }
+      setMultiDrafts(drafts);
+      setMultiOpenKeys(drafts.map((d) => d.key));
+      setMultiZipName(file.name);
+      toast.ok(`เตรียม ${drafts.length} ตอนแล้ว · ตรวจพรีวิวก่อนสร้าง`);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : `อ่าน ${kind} ไม่สำเร็จ`);
+      setMultiDrafts([]);
+      setMultiOpenKeys([]);
+      setMultiZipName('');
+    } finally {
+      setProgress('');
     }
   }
 
-  return (
-    <div className="wf-form">
-      <div className="wf-form-head">
-        <h1 className="wf-form-title">{isNew ? 'เพิ่มตอนใหม่' : 'แก้ไขตอน'}</h1>
-        <Link to="/writer/works" className="btn btn-ghost">ยกเลิก</Link>
-      </div>
-      <p className="muted mb-3" style={{ fontSize: 13 }}>{work.title}</p>
+  function clearMultiDrafts() {
+    setMultiDrafts([]);
+    setMultiOpenKeys([]);
+    setMultiZipName('');
+  }
 
-      {work.kind === 'manga' && (
-        <div className="wf-mode-toggle" role="tablist">
+  function renumberMultiDrafts(drafts: MultiDraft[]): MultiDraft[] {
+    return drafts.map((d, i) => ({ ...d, number: nextNumberBase + i }));
+  }
+
+  function toggleMultiOpen(key: string) {
+    setMultiOpenKeys((prev) => (
+      prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]
+    ));
+  }
+
+  function moveMultiChapter(index: number, dir: -1 | 1) {
+    setMultiDrafts((prev) => {
+      const j = index + dir;
+      if (j < 0 || j >= prev.length) return prev;
+      const next = [...prev];
+      [next[index], next[j]] = [next[j], next[index]];
+      return renumberMultiDrafts(next);
+    });
+  }
+
+  function removeMultiChapter(index: number) {
+    setMultiDrafts((prev) => {
+      const removed = prev[index];
+      if (removed) {
+        queueMicrotask(() => {
+          setMultiOpenKeys((keys) => keys.filter((k) => k !== removed.key));
+        });
+      }
+      return renumberMultiDrafts(prev.filter((_, i) => i !== index));
+    });
+  }
+
+  function setMultiChapterTitle(index: number, title: string) {
+    setMultiDrafts((prev) => prev.map((d, i) => (i === index ? { ...d, title } : d)));
+  }
+
+  function moveMultiPage(chIndex: number, pageIndex: number, dir: -1 | 1) {
+    setMultiDrafts((prev) => prev.map((d, i) => {
+      if (i !== chIndex) return d;
+      const j = pageIndex + dir;
+      if (j < 0 || j >= d.pages.length) return d;
+      const pages = [...d.pages];
+      [pages[pageIndex], pages[j]] = [pages[j], pages[pageIndex]];
+      return { ...d, pages };
+    }));
+  }
+
+  function removeMultiPage(chIndex: number, pageIndex: number) {
+    setMultiDrafts((prev) => {
+      const next = prev.map((d, i) => {
+        if (i !== chIndex) return d;
+        return { ...d, pages: d.pages.filter((_, pi) => pi !== pageIndex) };
+      });
+      const cleaned = renumberMultiDrafts(next.filter((d) => d.pages.length > 0));
+      const keep = new Set(cleaned.map((d) => d.key));
+      queueMicrotask(() => {
+        setMultiOpenKeys((keys) => keys.filter((k) => keep.has(k)));
+      });
+      return cleaned;
+    });
+  }
+
+  function movePage(index: number, dir: -1 | 1) {
+    setPages((prev) => {
+      const next = [...prev];
+      const j = index + dir;
+      if (j < 0 || j >= next.length) return prev;
+      [next[index], next[j]] = [next[j], next[index]];
+      return next;
+    });
+    setPagesDirty(true);
+  }
+
+  function removePage(index: number) {
+    setPages((prev) => prev.filter((_, i) => i !== index));
+    setPagesDirty(true);
+  }
+
+  async function onSubmitMulti(e: React.FormEvent) {
+    e.preventDefault();
+    if (!multiDrafts.length) {
+      toast.error('อัปโหลด ZIP/RAR ที่มีโฟลเดอร์แยกต่อตอนก่อน');
+      return;
+    }
+    if (multiDrafts.some((d) => d.pages.length === 0)) {
+      toast.error('มีตอนที่ไม่มีหน้าภาพ — ลบตอนนั้นหรือเพิ่มรูปก่อน');
+      return;
+    }
+    if (publishMode === 'schedule' && !scheduleAt) {
+      toast.error('เลือกวันเวลาเผยแพร่');
+      return;
+    }
+    const ordered = renumberMultiDrafts(multiDrafts);
+    const total = ordered.length;
+    setSaving(true);
+    let ok = 0;
+    try {
+      for (let i = 0; i < total; i += 1) {
+        const draft = ordered[i];
+        setProgress(`กำลังบันทึกตอน ${i + 1}/${total} · ${draft.title}`);
+        await api.saveWriterChapter({
+          work_id: work!.id,
+          title: draft.title.trim() || `ตอนที่ ${draft.number}`,
+          description: '',
+          number: draft.number,
+          pricing: price > 0 ? 'coin' : 'free',
+          coin_price: price,
+          follow_free: price > 0 && followFree,
+          reading_format: 'webtoon',
+          page_slots: draft.pages.map((p) => ({ blob: p.blob })),
+          keep_pages: false,
+          publish_mode: publishMode,
+          schedule_at: publishMode === 'schedule' ? new Date(scheduleAt).toISOString() : null,
+        });
+        ok += 1;
+      }
+      toast.ok(`สร้าง ${ok} ตอนแล้ว`);
+      nav(`/writer/works/${work!.id}`);
+    } catch (err) {
+      toast.error(
+        ok > 0
+          ? `${errMessage(err)} · สำเร็จไปแล้ว ${ok}/${total} ตอน`
+          : errMessage(err),
+      );
+    } finally {
+      setProgress('');
+      setSaving(false);
+    }
+  }
+
+  async function onSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (isNew && work!.kind === 'manga' && uploadMode === 'multi') {
+      await onSubmitMulti(e);
+      return;
+    }
+    if (work!.kind === 'manga' && pages.length === 0 && (isNew || publishMode !== 'draft')) {
+      toast.error('เพิ่มอย่างน้อย 1 รูป');
+      return;
+    }
+    if (work!.kind === 'novel' && !body.trim() && publishMode !== 'draft') {
+      toast.error('ใส่เนื้อหานิยายก่อนเผยแพร่');
+      return;
+    }
+    if (publishMode === 'schedule' && !scheduleAt) {
+      toast.error('เลือกวันเวลาเผยแพร่');
+      return;
+    }
+
+    setSaving(true);
+    setProgress('กำลังบันทึก…');
+    try {
+      const shouldWritePages = work!.kind === 'manga'
+        && pages.length > 0
+        && (pagesDirty || pages.some((p) => p.kind === 'new') || isNew);
+      const page_slots = shouldWritePages
+        ? pages.map((p) => (
+          p.kind === 'new'
+            ? { blob: p.page.blob }
+            : { storage_path: p.storage_path }
+        ))
+        : undefined;
+
+      const saved = await api.saveWriterChapter({
+        id: isNew ? undefined : chapterId,
+        work_id: work!.id,
+        title: title.trim() || `ตอนที่ ${number}`,
+        description: description.trim(),
+        number,
+        pricing: price > 0 ? 'coin' : 'free',
+        coin_price: price,
+        follow_free: price > 0 && followFree,
+        reading_format: existing?.reading_format || 'webtoon',
+        body: work!.kind === 'novel' ? body : undefined,
+        page_slots,
+        keep_pages: work!.kind === 'manga' && !page_slots,
+        publish_mode: publishMode,
+        schedule_at: publishMode === 'schedule' ? new Date(scheduleAt).toISOString() : null,
+      });
+      nav(`/writer/works/${work!.id}/chapters/${saved.id}/edit`);
+      setExisting(saved);
+      setPages(
+        saved.pages.map((p, i) => ({
+          kind: 'existing' as const,
+          key: `ex-${p.storage_path}-${i}`,
+          storage_path: p.storage_path,
+          preview_url: p.preview_url ?? null,
+          name: p.storage_path.split('/').pop() || `page-${p.page_number}`,
+        })),
+      );
+      setPagesDirty(false);
+      setEditLog(await api.listChapterEditLog(saved.id).catch(() => []));
+      setProgress('');
+      toast.ok(
+        publishMode === 'now'
+          ? (work!.status === 'published' ? 'เผยแพร่ตอนแล้ว' : 'ส่งตรวจเรื่องแล้ว')
+          : publishMode === 'schedule'
+            ? 'ตั้งเวลาเผยแพร่แล้ว'
+            : 'บันทึกตอนแล้ว',
+      );
+    } catch (err) {
+      toast.error(errMessage(err));
+      setProgress('');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function onHide() {
+    if (!chapterId || isNew) return;
+    if (!confirm('ซ่อนตอนนี้จากผู้อ่าน?')) return;
+    setSaving(true);
+    try {
+      const c = await api.hideChapter(chapterId);
+      setExisting(c);
+    } catch (e) {
+      toast.error(errMessage(e));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const previewHref = !isNew && chapterId
+    ? `/read/${work.kind === 'novel' ? 'novel' : 'manga'}/${work.id}/${chapterId}`
+    : null;
+
+  const chapterLive = existing?.status === 'published';
+  const chapterPending = existing?.status === 'pending_review';
+  const showModeToggle = isNew && work.kind === 'manga';
+  const multiMode = showModeToggle && uploadMode === 'multi';
+  const publishOptions =
+    work.status === 'published'
+      ? [
+          {
+            value: 'draft' as const,
+            label: chapterLive
+              ? 'บันทึกอย่างเดียว (คงสถานะเผยแพร่)'
+              : chapterPending
+                ? 'บันทึกอย่างเดียว (รออนุมัติ)'
+                : 'ยังไม่เผยแพร่',
+          },
+          { value: 'now' as const, label: chapterLive ? 'เผยแพร่ใหม่ / รีเฟรช' : 'เผยแพร่เลย' },
+          { value: 'schedule' as const, label: 'ตั้งเวลาเผยแพร่' },
+        ]
+      : [
+          {
+            value: 'draft' as const,
+            label: chapterPending ? 'บันทึกอย่างเดียว (รออนุมัติ)' : 'ยังไม่เผยแพร่',
+          },
+          { value: 'now' as const, label: 'ส่งตรวจเรื่อง' },
+          { value: 'schedule' as const, label: 'ตั้งเวลาแล้วส่งตรวจเรื่อง' },
+        ];
+
+  return (
+    <div className="wf-form wf-chapter-form">
+      <header className="wf-form-head">
+        <div className="wf-form-head-copy">
+          <h1 className="wf-form-title">{isNew ? 'เพิ่มตอนใหม่' : 'แก้ไขตอน'}</h1>
+          <p className="wf-form-sub muted">
+            {work.title}
+            {existing && (
+              <>
+                {' · '}
+                <BadgeStatus status={existing.status} />
+                {' · '}ดู {existing.views.toLocaleString()}
+                {' · '}ความเห็น {existing.comment_count ?? 0}
+              </>
+            )}
+          </p>
+        </div>
+        <Link to={workId ? `/writer/works/${workId}` : '/writer/works'} className="btn btn-ghost">กลับจัดการตอน</Link>
+      </header>
+
+      {showModeToggle && (
+        <div className="wf-mode-toggle" role="tablist" aria-label="โหมดอัปโหลด">
           <button
             type="button"
-            className={mode === 'single' ? 'active' : ''}
-            onClick={() => setMode('single')}
+            role="tab"
+            aria-selected={uploadMode === 'single'}
+            className={uploadMode === 'single' ? 'active' : ''}
+            onClick={() => setUploadMode('single')}
           >
-            ตอนเดียว (Single)
+            <IconBook size={16} />
+            <span>ตอนเดียว</span>
           </button>
           <button
             type="button"
-            className={mode === 'multi' ? 'active' : ''}
-            onClick={() => setMode('multi')}
+            role="tab"
+            aria-selected={uploadMode === 'multi'}
+            className={uploadMode === 'multi' ? 'active' : ''}
+            onClick={() => setUploadMode('multi')}
           >
-            หลายตอน (Multi)
+            <IconFolder size={16} />
+            <span>หลายตอน</span>
           </button>
         </div>
       )}
 
-      <form onSubmit={onSubmit} className="wf-stack">
-        {mode === 'single' || work.kind === 'novel' ? (
+      <form onSubmit={(e) => { void onSubmit(e); }} className="wf-stack">
+        <div className="wf-split">
           <section className="wf-card">
-            <div className="field">
-              <label>ชื่อตอน</label>
-              <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="ใส่ชื่อตอน (ว่างได้)" />
-            </div>
-            <div className="field">
-              <label>ตอนที่</label>
-              <input type="number" min={1} value={number} onChange={(e) => setNumber(Number(e.target.value) || 1)} />
-            </div>
-            <div className="field">
-              <label className="wf-label-row">
-                <span>ราคา (0 = ฟรี)</span>
-                <img src={goldIcon} alt="" width={18} height={18} className="coin-amount-img" />
-              </label>
-              <input type="number" min={0} step={1} value={price} onChange={(e) => setPrice(Math.max(0, Number(e.target.value) || 0))} />
-              <div className="hint">หน่วย Gold · ตั้งได้ไม่เท่ากันทุกตอน</div>
-            </div>
-            {price > 0 && (
-              <label className="row" style={{ gap: 8, marginBottom: 12, fontSize: 14 }}>
-                <input type="checkbox" checked={followFree} onChange={(e) => setFollowFree(e.target.checked)} />
-                ติดตามแล้วอ่านตอนนี้ฟรี
-              </label>
+            <h2 className="wf-card-h">{multiMode ? 'ตั้งค่าร่วมทั้งชุด' : 'ข้อมูลตอน'}</h2>
+            {!multiMode && (
+              <>
+                <div className="wf-grid-chapter">
+                  <div className="field wf-field-num">
+                    <label>ลำดับตอน</label>
+                    <input
+                      type="number"
+                      min={1}
+                      value={number}
+                      onChange={(e) => setNumber(Number(e.target.value) || 1)}
+                      required
+                    />
+                  </div>
+                  <div className="field wf-field-title">
+                    <label>ชื่อตอน</label>
+                    <input
+                      value={title}
+                      onChange={(e) => setTitle(e.target.value)}
+                      placeholder="ใส่ชื่อตอน (ว่างได้)"
+                    />
+                  </div>
+                </div>
+                <div className="field">
+                  <label>คำอธิบาย</label>
+                  <textarea
+                    rows={3}
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                    placeholder="สรุปสั้น ๆ (ไม่บังคับ)"
+                  />
+                </div>
+              </>
             )}
+            {multiMode && (
+              <p className="hint" style={{ marginTop: 0 }}>
+                ชื่อตอนดึงจากชื่อโฟลเดอร์ใน ZIP/RAR · ลำดับเริ่มที่ {nextNumberBase}
+              </p>
+            )}
+            <div className="wf-grid-2">
+              <div className="field">
+                <label className="wf-label-row">
+                  <span>ราคา (0 = ฟรี){multiMode ? ' · ทั้งชุด' : ''}</span>
+                  <img src={goldIcon} alt="" width={18} height={18} className="coin-amount-img" />
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  step={0.01}
+                  inputMode="decimal"
+                  value={price}
+                  onChange={(e) => {
+                    const n = Number(e.target.value);
+                    setPrice(Math.max(0, Number.isFinite(n) ? Math.round(n * 100) / 100 : 0));
+                  }}
+                />
+              </div>
+              <div className="field wf-follow-field">
+                {price > 0 ? (
+                  <>
+                    <label>สิทธิ์ติดตาม</label>
+                    <div className="wf-switch-row">
+                      <Switch
+                        checked={followFree}
+                        onChange={setFollowFree}
+                        aria-label="ติดตามแล้วอ่านตอนนี้ฟรี"
+                        className="ui-switch-sm"
+                      />
+                      <span>ติดตามแล้วอ่านฟรี</span>
+                    </div>
+                  </>
+                ) : (
+                  <p className="hint wf-follow-hint">ตั้งราคา &gt; 0 เพื่อเปิดตัวเลือกติดตามแล้วอ่านฟรี</p>
+                )}
+              </div>
+            </div>
+          </section>
+
+          <section className="wf-card">
+            <h2 className="wf-card-h">การเผยแพร่</h2>
             <div className="field">
               <label>สถานะ</label>
-              <select value={status} onChange={(e) => setStatus(e.target.value as ChapterStatus)}>
-                <option value="published">เผยแพร่</option>
-                <option value="draft">แบบร่าง</option>
-              </select>
-            </div>
-            <div className="field">
-              <label>ความเร็วในการอัปโหลด</label>
-              <select value={uploadSpeed} onChange={(e) => setUploadSpeed(e.target.value)}>
-                <option value="fast">เร็วสุด — เหมาะสำหรับอินเทอร์เน็ตความเร็วสูง</option>
-                <option value="normal">ปกติ</option>
-                <option value="safe">ช้า / ประหยัดแบนด์วิดท์</option>
-              </select>
-              <div className="hint">ค่านี้จะถูกจดจำสำหรับการใช้งานครั้งถัดไป</div>
-            </div>
-
-            {work.kind === 'novel' ? (
-              <div className="field">
-                <label>เนื้อหา (นิยาย)</label>
-                <textarea rows={10} value={body} onChange={(e) => setBody(e.target.value)} style={{ minHeight: 180, padding: 12 }} />
+              <Select
+                value={publishMode}
+                onChange={(v) => setPublishMode(v)}
+                aria-label="สถานะตอน"
+                options={publishOptions}
+              />
+              <div className="hint">
+                {work.status === 'published'
+                  ? 'เรื่องอนุมัติแล้ว — เผยแพร่ตอนเองได้ทันที โดยไม่ต้องรอตรวจทีละตอน'
+                  : 'แอดมินอนุมัติเป็นรายเรื่องครั้งเดียว · ตอนที่รอตรวจจะขึ้นพร้อมเรื่อง'}
               </div>
-            ) : (
+            </div>
+            {publishMode === 'schedule' && (
               <div className="field">
-                <label>รูปภาพ ({imageNames.length} รูป)</label>
-                <button type="button" className="wf-dropzone" onClick={() => fileRef.current?.click()}>
-                  <span className="wf-drop-ic" aria-hidden>+</span>
-                  <span>คลิกเพื่อเพิ่มรูปภาพ หรือลากไฟล์มาวางที่นี่</span>
-                </button>
+                <label>วันเวลาเผยแพร่</label>
                 <input
-                  ref={fileRef}
-                  type="file"
-                  accept="image/*"
-                  multiple
-                  hidden
-                  onChange={(e) => onImages(e.target.files)}
+                  type="datetime-local"
+                  value={scheduleAt}
+                  onChange={(e) => setScheduleAt(e.target.value)}
+                  required
                 />
-                {!!imageNames.length && (
-                  <ul className="wf-file-list">
-                    {imageNames.map((n) => (
-                      <li key={n}>{n}</li>
-                    ))}
-                  </ul>
-                )}
               </div>
             )}
           </section>
-        ) : (
+        </div>
+
+        {work.kind === 'novel' ? (
           <section className="wf-card">
-            <p className="wf-zip-lead">อัพโหลดไฟล์ ZIP ที่มีโครงสร้างดังนี้:</p>
+            <h2 className="wf-card-h">เนื้อหา</h2>
+            <textarea
+              className="wf-chapter-body"
+              rows={16}
+              value={body}
+              onChange={(e) => setBody(e.target.value)}
+              placeholder="เขียนเนื้อหาตอน…"
+            />
+          </section>
+        ) : multiMode ? (
+          <section className="wf-card">
+            <h2 className="wf-card-h">อัปโหลดหลายตอน (ZIP/RAR)</h2>
+            <p className="wf-zip-lead">อัปโหลดไฟล์ ZIP หรือ RAR โดยมีโครงสร้างดังนี้:</p>
             <div className="wf-zip-guide">
               <div>
                 <strong className="wf-zip-h">ตอนเดียว</strong>
-                <pre>{`1.jpg\n2.jpg`}</pre>
-                <p className="wf-zip-note">โปรดตั้งชื่อไฟล์ตามชื่อตอน เช่น ตอนที่ 23.zip</p>
+                <pre>{`1.jpg\n2.jpg\n…\n(หรือตั้งชื่อไฟล์ตามชื่อตอน)`}</pre>
               </div>
               <div>
                 <strong className="wf-zip-h">หลายตอน</strong>
                 <pre>{`ตอนที่ 1/\n  1.jpg\n  2.jpg\nตอนที่ 2/\n  1.jpg\n  2.jpg`}</pre>
               </div>
             </div>
-            <p className="wf-zip-note">รองรับไฟล์ขนาดสูงสุด: 100MB · เดโม mock ยังไม่แตก ZIP จริง</p>
-
-            <div className="field">
-              <label>ตอนที่เริ่มต้น</label>
-              <input type="number" min={1} value={number} onChange={(e) => setNumber(Number(e.target.value) || 1)} />
+            <p className="wf-zip-note">รองรับ .zip / .rar สูงสุด 100MB · รูปถูกย่ออัตโนมัติ · RAR ที่มีรหัสผ่านยังไม่รองรับ</p>
+            <div
+              className={`wf-dropzone${dragOver ? ' drag' : ''}`}
+              role="button"
+              tabIndex={0}
+              onClick={() => multiZipRef.current?.click()}
+              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') multiZipRef.current?.click(); }}
+              onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
+              onDragLeave={() => setDragOver(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setDragOver(false);
+                const f = e.dataTransfer.files?.[0];
+                void onMultiZip(f);
+              }}
+            >
+              <span className="wf-drop-ic" aria-hidden>
+                <IconFolder size={22} />
+              </span>
+              <span>คลิกเลือก ZIP/RAR หรือลากไฟล์มาวางที่นี่</span>
             </div>
-            <div className="field">
-              <label>ราคาต่อตอน (0 = ฟรี)</label>
-              <input type="number" min={0} value={price} onChange={(e) => setPrice(Math.max(0, Number(e.target.value) || 0))} />
-            </div>
-            <div className="field">
-              <label>สถานะ</label>
-              <select value={status} onChange={(e) => setStatus(e.target.value as ChapterStatus)}>
-                <option value="published">เผยแพร่</option>
-                <option value="draft">แบบร่าง</option>
-              </select>
-            </div>
-
-            <div className="field">
-              <label>ไฟล์ ZIP</label>
-              <div className="wf-zip-pick">
-                <button type="button" className="btn btn-ghost" onClick={() => zipRef.current?.click()}>
-                  เลือกไฟล์
+            <input
+              ref={multiZipRef}
+              type="file"
+              accept={CHAPTER_ARCHIVE_ACCEPT}
+              hidden
+              onChange={(e) => { void onMultiZip(e.target.files?.[0]); e.target.value = ''; }}
+            />
+            {multiZipName && (
+              <div className="wf-zip-pick" style={{ marginTop: 10 }}>
+                <span className="muted" style={{ fontSize: 13 }}>ไฟล์: {multiZipName}</span>
+                <button type="button" className="btn btn-ghost btn-sm" onClick={clearMultiDrafts} disabled={saving}>
+                  ล้าง
                 </button>
-                <span className="muted">{zipName || 'ไม่ได้เลือกไฟล์ใด'}</span>
               </div>
-              <input ref={zipRef} type="file" accept=".zip,application/zip" hidden onChange={(e) => onZip(e.target.files?.[0])} />
+            )}
+            {multiDrafts.length > 0 && (
+              <ul className="wf-multi-list">
+                {multiDrafts.map((d, chIndex) => {
+                  const open = multiOpenKeys.includes(d.key);
+                  return (
+                    <li key={d.key} className={`wf-multi-item${open ? ' is-open' : ''}`}>
+                      <div className="wf-multi-head">
+                        <div className="wf-multi-thumb">
+                          {d.pages[0] ? <img src={d.pages[0].previewUrl} alt="" /> : null}
+                        </div>
+                        <div className="wf-multi-meta">
+                          <strong>ตอนที่ {d.number}</strong>
+                          <input
+                            className="wf-multi-title"
+                            value={d.title}
+                            onChange={(e) => setMultiChapterTitle(chIndex, e.target.value)}
+                            placeholder={`ตอนที่ ${d.number}`}
+                            aria-label={`ชื่อตอนที่ ${d.number}`}
+                            disabled={saving}
+                          />
+                          <span className="muted">{d.pages.length} หน้า · ย่อแล้ว</span>
+                        </div>
+                        <div className="wf-multi-actions">
+                          <button
+                            type="button"
+                            className="btn btn-ghost wf-icon-action"
+                            disabled={saving || chIndex === 0}
+                            onClick={() => moveMultiChapter(chIndex, -1)}
+                            aria-label="เลื่อนตอนขึ้น"
+                          >
+                            <IconChevronUp size={16} />
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-ghost wf-icon-action"
+                            disabled={saving || chIndex === multiDrafts.length - 1}
+                            onClick={() => moveMultiChapter(chIndex, 1)}
+                            aria-label="เลื่อนตอนลง"
+                          >
+                            <IconChevronDown size={16} />
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm"
+                            disabled={saving}
+                            onClick={() => toggleMultiOpen(d.key)}
+                            aria-expanded={open}
+                          >
+                            {open ? 'ซ่อนหน้า' : 'พรีวิวหน้า'}
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-ghost wf-icon-action wf-icon-danger"
+                            disabled={saving}
+                            onClick={() => removeMultiChapter(chIndex)}
+                            aria-label="ลบตอน"
+                          >
+                            <IconTrash size={16} />
+                          </button>
+                        </div>
+                      </div>
+                      {open && (
+                        <ul className="wf-page-sort wf-multi-pages">
+                          {d.pages.map((p, pageIndex) => (
+                            <li key={`${d.key}-p-${pageIndex}-${p.name}`} className="wf-page-item">
+                              <div className="wf-page-thumb">
+                                <img src={p.previewUrl} alt="" />
+                              </div>
+                              <div className="wf-page-meta">
+                                <strong>{pageIndex + 1}.</strong>{' '}
+                                {p.name}
+                                {p.width > 0 && (
+                                  <span className="muted"> · {p.width}×{p.height}</span>
+                                )}
+                              </div>
+                              <div className="wf-page-actions">
+                                <button
+                                  type="button"
+                                  className="btn btn-ghost wf-icon-action"
+                                  disabled={saving || pageIndex === 0}
+                                  onClick={() => moveMultiPage(chIndex, pageIndex, -1)}
+                                  aria-label="เลื่อนหน้าขึ้น"
+                                >
+                                  <IconChevronUp size={16} />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn btn-ghost wf-icon-action"
+                                  disabled={saving || pageIndex === d.pages.length - 1}
+                                  onClick={() => moveMultiPage(chIndex, pageIndex, 1)}
+                                  aria-label="เลื่อนหน้าลง"
+                                >
+                                  <IconChevronDown size={16} />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn btn-ghost wf-icon-action wf-icon-danger"
+                                  disabled={saving}
+                                  onClick={() => removeMultiPage(chIndex, pageIndex)}
+                                  aria-label="ลบหน้า"
+                                >
+                                  <IconTrash size={16} />
+                                </button>
+                              </div>
+                            </li>
+                          ))}
+                          {!d.pages.length && (
+                            <li className="muted" style={{ padding: '8px 4px', fontSize: 13 }}>
+                              ไม่มีหน้าในตอนนี้
+                            </li>
+                          )}
+                        </ul>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
+        ) : (
+          <section className="wf-card">
+            <h2 className="wf-card-h">หน้าภาพ ({pages.length})</h2>
+            <div
+              className={`wf-dropzone${dragOver ? ' drag' : ''}`}
+              role="button"
+              tabIndex={0}
+              onClick={() => fileRef.current?.click()}
+              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') fileRef.current?.click(); }}
+              onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
+              onDragLeave={() => setDragOver(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setDragOver(false);
+                void ingestFiles(e.dataTransfer.files);
+              }}
+            >
+              <span className="wf-drop-ic" aria-hidden>
+                <IconPlus size={22} />
+              </span>
+              <span>ลากรูปหรือ ZIP/RAR มาวาง · หรือคลิกเลือกไฟล์</span>
             </div>
+            <input
+              ref={fileRef}
+              type="file"
+              accept={`image/*,${CHAPTER_ARCHIVE_ACCEPT}`}
+              multiple
+              hidden
+              onChange={(e) => { void ingestFiles(e.target.files); e.target.value = ''; }}
+            />
+            <div className="wf-zip-pick">
+              <button type="button" className="btn btn-ghost" onClick={() => zipRef.current?.click()}>
+                เลือก ZIP/RAR
+              </button>
+              <span className="muted" style={{ fontSize: 12 }}>สูงสุด 100MB · รูปถูกย่ออัตโนมัติ · เรียงชื่อแบบธรรมชาติ</span>
+              <input
+                ref={zipRef}
+                type="file"
+                accept={CHAPTER_ARCHIVE_ACCEPT}
+                hidden
+                onChange={(e) => { void onZip(e.target.files?.[0]); e.target.value = ''; }}
+              />
+            </div>
+
+            {pages.length > 0 && (
+              <ul className="wf-page-sort">
+                {pages.map((p, i) => (
+                  <li key={p.key} className="wf-page-item">
+                    <div className="wf-page-thumb">
+                      {p.kind === 'new' ? (
+                        <img src={p.page.previewUrl} alt="" />
+                      ) : p.preview_url ? (
+                        <img src={p.preview_url} alt="" />
+                      ) : (
+                        <span className="muted">#{i + 1}</span>
+                      )}
+                    </div>
+                    <div className="wf-page-meta">
+                      <strong>{i + 1}.</strong>{' '}
+                      {p.kind === 'new' ? p.page.name : p.name}
+                      {p.kind === 'new' && p.page.width > 0 && (
+                        <span className="muted"> · {p.page.width}×{p.page.height}</span>
+                      )}
+                    </div>
+                    <div className="wf-page-actions">
+                      <button
+                        type="button"
+                        className="btn btn-ghost wf-icon-action"
+                        disabled={i === 0}
+                        onClick={() => movePage(i, -1)}
+                        aria-label="เลื่อนขึ้น"
+                      >
+                        <IconChevronUp size={16} />
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-ghost wf-icon-action"
+                        disabled={i === pages.length - 1}
+                        onClick={() => movePage(i, 1)}
+                        aria-label="เลื่อนลง"
+                      >
+                        <IconChevronDown size={16} />
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-ghost wf-icon-action wf-icon-danger"
+                        onClick={() => removePage(i)}
+                        aria-label="ลบหน้า"
+                      >
+                        <IconTrash size={16} />
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
           </section>
         )}
 
-        {error && <p className="wf-error">{error}</p>}
-        <button type="submit" className="btn btn-primary btn-block">บันทึกตอน (mock)</button>
-        <Link to="/writer/works" className="btn btn-ghost btn-block">ยกเลิก</Link>
+        {progress ? <p className="muted wf-progress">{progress}</p> : null}
+
+        {editLog.length > 0 && (
+          <section className="wf-card">
+            <h2 className="wf-card-h">ประวัติแก้ไข</h2>
+            <ul className="wf-edit-log">
+              {editLog.map((row) => (
+                <li key={row.id}>
+                  <span>{row.summary}</span>
+                  <span className="muted">{new Date(row.created_at).toLocaleString('th-TH')}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        <div className="wf-actions">
+          <button
+            type="submit"
+            className="btn btn-primary"
+            disabled={saving || (multiMode && multiDrafts.length === 0)}
+          >
+            {saving
+              ? 'กำลังบันทึก…'
+              : multiMode
+                ? `สร้าง ${multiDrafts.length || ''} ตอน`.trim()
+                : 'บันทึก'}
+          </button>
+          {previewHref && (
+            <Link className="btn btn-ghost" to={previewHref} target="_blank" rel="noreferrer">
+              ดูตัวอย่าง
+            </Link>
+          )}
+          {existing && existing.status === 'published' && (
+            <button type="button" className="btn btn-ghost" disabled={saving} onClick={() => void onHide()}>
+              ซ่อนตอน
+            </button>
+          )}
+        </div>
       </form>
     </div>
   );
+}
+
+function BadgeStatus({ status }: { status: string }) {
+  const label =
+    status === 'published' ? 'เผยแพร่'
+      : status === 'pending_review' ? 'รอการตรวจสอบ'
+        : status === 'suspended' ? 'ระงับ'
+          : status === 'takedown' ? 'ถอด'
+            : 'ยังไม่เผยแพร่';
+  return <span style={{ fontWeight: 600 }}>{label}</span>;
 }

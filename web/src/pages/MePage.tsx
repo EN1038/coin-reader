@@ -1,6 +1,7 @@
 import { Link, Navigate } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import { BrandMascot } from '../components/BrandAssets';
+import { PageLoading } from '../components/PageLoading';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { IconChevronRight } from '../components/icons';
 import { profilePathFor } from '../lib/profileSlug';
@@ -10,7 +11,7 @@ export function MePage() {
   const { user, loading } = useApp();
 
   if (loading) {
-    return <div className="pad muted center" style={{ paddingTop: 48 }}>กำลังโหลด…</div>;
+    return <PageLoading variant="full" label="กำลังเตรียมโปรไฟล์…" />;
   }
 
   if (user) {
@@ -35,7 +36,6 @@ export function MePage() {
           <h2 className="profile-section-title">สำรวจ</h2>
           <nav className="profile-links">
             <Link to="/library" className="profile-link profile-link-plain">ชั้นหนังสือ <IconChevronRight size={18} className="profile-link-chev" /></Link>
-            <Link to="/check-in" className="profile-link profile-link-plain">เช็คอินรายวัน <IconChevronRight size={18} className="profile-link-chev" /></Link>
             <Link to="/ranking" className="profile-link profile-link-plain">อันดับ <IconChevronRight size={18} className="profile-link-chev" /></Link>
             <Link to="/help" className="profile-link profile-link-plain">ศูนย์ช่วยเหลือ <IconChevronRight size={18} className="profile-link-chev" /></Link>
           </nav>

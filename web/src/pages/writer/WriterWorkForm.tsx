@@ -1,26 +1,79 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useOutletContext, useParams } from 'react-router-dom';
+import { AGE_RATING_OPTIONS, normalizeAgeRating } from '../../lib/mock/store';
+import type {
+  AgeRating,
+  AuthorRecord,
+  Category,
+  ContentLanguage,
+  CountryAccessMode,
+  SeriesStatus,
+  WorkAdminStatus,
+  WorkOrigin,
+} from '../../lib/types';
+import { Badge } from '../../components/Badge';
+import { Checkbox } from '../../components/Checkbox';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
+import { RichTextEditor } from '../../components/RichTextEditor';
+import { Select } from '../../components/Select';
+import { Switch } from '../../components/Switch';
+import { SearchInput } from '../../components/TextInput';
 import {
-  ageRatingLabel,
-  mockDb,
-  type AgeRating,
-  type AuthorRecord,
-  type ContentLanguage,
-  type SeriesStatus,
-  type WorkAdminStatus,
-} from '../../lib/mock/store';
-import { IconChevronLeft, IconChevronRight } from '../../components/icons';
+  IconArchive,
+  IconBook,
+  IconCalendar,
+  IconClock,
+  IconExternalLink,
+  IconFolder,
+  IconImage,
+  IconInfo,
+  IconPencil,
+  IconSave,
+  IconSettings,
+  IconTrash,
+} from '../../components/icons';
 import { useSiteAsset } from '../../context/SiteAssetsContext';
+import { errMessage } from '../../context/AppContext';
+import { api } from '../../lib/supabase';
+import { kindLabel, relativeTime } from '../../lib/format';
+import { sanitizeRichHtml } from '../../lib/richText';
 import { requireApprovedAuthor } from './WriterLayout';
+import { toast } from '../../components/Toast';
 
-const CAT_PAGE = 6;
+function formatSideDate(iso: string) {
+  return new Date(iso).toLocaleString('th-TH', {
+    timeZone: 'Asia/Bangkok',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
 
 function slugify(raw: string) {
   return raw.trim().toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '');
 }
 
-export function WriterWorkForm() {
-  const { workId } = useParams();
+const WORK_STATUS_OPTIONS: { value: WorkAdminStatus; label: string }[] = [
+  { value: 'draft', label: 'แบบร่าง' },
+  { value: 'pending_review', label: 'รออนุมัติ' },
+  { value: 'published', label: 'เผยแพร่แล้ว' },
+  { value: 'suspended', label: 'ระงับชั่วคราว' },
+  { value: 'takedown', label: 'ถอดออก' },
+];
+
+export function WriterWorkForm({
+  embedded = false,
+  embeddedWorkId,
+  onSaved,
+}: {
+  embedded?: boolean;
+  embeddedWorkId?: string;
+  onSaved?: () => void;
+} = {}) {
+  const params = useParams();
+  const workId = embeddedWorkId || params.workId;
   const isNew = !workId || workId === 'new';
   const { author } = useOutletContext<{ author?: AuthorRecord }>();
   const gate = requireApprovedAuthor(author);
@@ -28,33 +81,47 @@ export function WriterWorkForm() {
   const coverInput = useRef<HTMLInputElement>(null);
   const coverDefault = useSiteAsset('cover_default');
 
-  const categories = mockDb.listCategories(false);
+  const [categories, setCategories] = useState<Category[]>([]);
   const [title, setTitle] = useState('');
   const [originalTitle, setOriginalTitle] = useState('');
   const [slug, setSlug] = useState('');
   const [slugTouched, setSlugTouched] = useState(false);
   const [shortSynopsis, setShortSynopsis] = useState('');
   const [synopsis, setSynopsis] = useState('');
+  /** Legacy novels kept for edit; new works are always manga (phase 2 may reopen). */
   const [kind, setKind] = useState<'novel' | 'manga'>('manga');
+  const [origin, setOrigin] = useState<WorkOrigin>('original');
+  const [rightsAttested, setRightsAttested] = useState(false);
   const [ageRating, setAgeRating] = useState<AgeRating>('all');
   const [language, setLanguage] = useState<ContentLanguage>('th');
   const [seriesStatus, setSeriesStatus] = useState<SeriesStatus>('ongoing');
-  const [status, setStatus] = useState<WorkAdminStatus>('draft');
   const [categoryIds, setCategoryIds] = useState<string[]>([]);
   const [catQuery, setCatQuery] = useState('');
-  const [catPage, setCatPage] = useState(0);
-  const [freeCount, setFreeCount] = useState(2);
   const [coverUrl, setCoverUrl] = useState<string>('');
-  const [error, setError] = useState('');
+  const [coverBlob, setCoverBlob] = useState<Blob | null>(null);
+  const [coverDirty, setCoverDirty] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [createdAt, setCreatedAt] = useState<string | null>(null);
+  const [updatedAt, setUpdatedAt] = useState<string | null>(null);
+  const [workStatus, setWorkStatus] = useState<WorkAdminStatus>(
+    isNew ? 'pending_review' : 'draft',
+  );
+  /** Preserved on save — access UI removed from form (soft-launch). */
+  const [requirePhone, setRequirePhone] = useState(false);
+  const [countryMode, setCountryMode] = useState<CountryAccessMode>('none');
+  const [countryCodes, setCountryCodes] = useState<string[]>([]);
+  const [confirmAction, setConfirmAction] = useState<'delete' | 'archive' | null>(null);
 
   useEffect(() => {
-    if (isNew && !coverUrl) setCoverUrl(coverDefault);
-  }, [isNew, coverDefault, coverUrl]);
+    api.listCategories(false).then(setCategories).catch(() => setCategories([]));
+  }, []);
 
   useEffect(() => {
-    if (!isNew && workId) {
-      const w = mockDb.getWriterWork(workId);
-      if (w) {
+    if (isNew || !workId) return;
+    let cancelled = false;
+    api.getWriterWork(workId)
+      .then((w) => {
+        if (cancelled) return;
         setTitle(w.title);
         setOriginalTitle(w.original_title || w.title);
         setSlug(w.slug);
@@ -62,15 +129,31 @@ export function WriterWorkForm() {
         setShortSynopsis(w.short_synopsis || '');
         setSynopsis(w.synopsis);
         setKind(w.kind);
-        setAgeRating(w.age_rating || 'all');
+        setOrigin(w.origin === 'translation' ? 'translation' : 'original');
+        setRightsAttested(Boolean(w.rights_attested_at));
+        setWorkStatus((w.status as WorkAdminStatus) || 'draft');
+        setAgeRating(normalizeAgeRating(w.age_rating));
         setLanguage(w.language || 'th');
         setSeriesStatus(w.series_status || 'ongoing');
-        setStatus(w.status === 'takedown' ? 'suspended' : w.status);
         setCategoryIds(w.category_ids?.length ? w.category_ids : []);
-        setFreeCount(w.free_episode_count ?? 0);
-        setCoverUrl(w.cover_url || coverDefault);
-      }
-    }
+        setCreatedAt(w.created_at);
+        setUpdatedAt(w.updated_at);
+        // Edit: show existing cover only — never inject site default as if it were uploaded
+        setCoverUrl(w.cover_url && w.cover_url !== coverDefault ? w.cover_url : (w.cover_url || ''));
+        setCoverDirty(false);
+        setCoverBlob(null);
+        setRequirePhone(Boolean(w.require_phone_verify));
+        setCountryMode(
+          w.country_access_mode === 'block' || w.country_access_mode === 'allow'
+            ? w.country_access_mode
+            : 'none',
+        );
+        setCountryCodes(w.country_codes ?? []);
+      })
+      .catch((e) => {
+        if (!cancelled) toast.error(errMessage(e));
+      });
+    return () => { cancelled = true; };
   }, [isNew, workId, coverDefault]);
 
   useEffect(() => {
@@ -81,9 +164,6 @@ export function WriterWorkForm() {
     const q = catQuery.trim().toLowerCase();
     return categories.filter((c) => !q || c.name.toLowerCase().includes(q) || c.slug.includes(q));
   }, [categories, catQuery]);
-
-  const catPages = Math.max(1, Math.ceil(filteredCats.length / CAT_PAGE));
-  const pageCats = filteredCats.slice(catPage * CAT_PAGE, catPage * CAT_PAGE + CAT_PAGE);
 
   if (gate) return gate;
 
@@ -101,226 +181,307 @@ export function WriterWorkForm() {
         quality: 0.82,
       });
       setCoverUrl(out.dataUrl);
-      setError('');
+      setCoverBlob(out.blob);
+      setCoverDirty(true);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'อัปโหลดรูปไม่สำเร็จ');
+      toast.error(e instanceof Error ? e.message : 'อัปโหลดรูปไม่สำเร็จ');
     }
   }
 
-  function onSubmit(e: React.FormEvent) {
+  async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setError('');
     if (!originalTitle.trim()) {
-      setError('กรุณากรอกชื่อต้นฉบับ');
+      toast.error('กรุณากรอกชื่อต้นฉบับ');
       return;
     }
     if (!categoryIds.length) {
-      setError('เลือกอย่างน้อย 1 หมวดหมู่');
+      toast.error('เลือกอย่างน้อย 1 หมวดหมู่');
       return;
     }
     const cleanSlug = slugify(slug || title);
     if (!cleanSlug) {
-      setError('ลิงก์ URL ไม่ถูกต้อง (ตัวพิมพ์เล็กและขีดกลางเท่านั้น)');
+      toast.error('ลิงก์ URL ไม่ถูกต้อง (ตัวพิมพ์เล็กและขีดกลางเท่านั้น)');
       return;
     }
+    if (origin === 'original' && !rightsAttested) {
+      toast.error('กรุณายืนยันว่าคุณมีสิทธิ์เผยแพร่งานนี้');
+      return;
+    }
+    if (isNew && (!coverDirty || !coverBlob)) {
+      toast.error('กรุณาอัปโหลดรูปปกก่อนบันทึก — ไม่ใช้รูปปกเริ่มต้นของเว็บ');
+      return;
+    }
+    setBusy(true);
     try {
-      mockDb.saveWriterWork({
+      const saved = await api.saveWriterWork({
         id: isNew ? undefined : workId,
-        author_id: author!.id,
         title: title.trim(),
         original_title: originalTitle.trim(),
         slug: cleanSlug,
         short_synopsis: shortSynopsis.trim().slice(0, 140),
-        synopsis: synopsis.trim(),
-        kind,
+        synopsis: sanitizeRichHtml(synopsis),
+        kind: isNew ? 'manga' : kind,
+        origin,
+        rights_attested: rightsAttested,
         category_ids: categoryIds,
         age_rating: ageRating,
         language,
         series_status: seriesStatus,
-        status,
-        free_episode_count: Math.max(0, freeCount),
-        cover_url: coverUrl,
+        free_episode_count: 0,
+        cover_blob: coverDirty ? coverBlob : null,
+        cover_data_url: coverDirty && !coverBlob ? coverUrl : null,
+        keep_cover: !isNew && !coverDirty,
+        require_phone_verify: requirePhone,
+        country_access_mode: countryMode,
+        country_codes: countryMode === 'none' ? [] : countryCodes,
       });
-      nav('/writer/works');
-    } catch {
-      setError('บันทึกไม่สำเร็จ');
+      toast.ok(isNew ? 'ส่งการ์ตูนเข้าคิวรอตรวจสอบแล้ว' : 'บันทึกเรื่องแล้ว');
+      if (embedded) {
+        onSaved?.();
+      } else {
+        nav(saved?.id ? `/writer/works/${saved.id}` : '/writer/works');
+      }
+    } catch (err) {
+      toast.error(errMessage(err));
+    } finally {
+      setBusy(false);
     }
   }
 
+  const cancelTo = isNew || !workId ? '/writer/works' : `/writer/works/${workId}`;
+
   return (
-    <div className="wf-form">
-      <h1 className="wf-form-title">{isNew ? 'สร้างเรื่อง' : 'แก้ไขเรื่อง'}</h1>
-      <form onSubmit={onSubmit} className="wf-stack">
-        <section className="wf-card">
-          <h2 className="wf-card-h">ข้อมูลเนื้อหา</h2>
+    <div className={`wf-form${embedded ? ' wf-form-embedded' : ''}`}>
+      {!embedded && (
+        <header className="wf-form-head">
+          <h1 className="wf-form-title">{isNew ? 'สร้างเรื่อง' : 'แก้ไขเรื่อง'}</h1>
+          <Link to={cancelTo} className="btn btn-ghost">กลับ</Link>
+        </header>
+      )}
+      <form onSubmit={(e) => { void onSubmit(e); }} className="wf-desk">
+        <div className="wf-desk-main">
+          <section className="wf-card wf-info-card">
+            <h2 className="wf-card-h"><IconBook size={18} className="wf-card-ic" />ข้อมูลเนื้อหา</h2>
 
-          <div className="field">
-            <label>ชื่อเรื่อง <span className="hint">(แสดงภาษาไทย / อังกฤษ)</span></label>
-            <input required value={title} onChange={(e) => setTitle(e.target.value)} placeholder="ชื่อเรื่อง" />
-          </div>
-
-          <div className="field">
-            <label>ชื่ออื่นๆ (ต้นฉบับ) <span className="req">*</span></label>
-            <input
-              required
-              value={originalTitle}
-              onChange={(e) => setOriginalTitle(e.target.value)}
-              placeholder="ชื่อต้นฉบับ เช่น 俺だけレベルアップ"
-            />
-            <div className="hint">ชื่อเรื่องต้นฉบับ หรือชื่ออื่นๆ ที่ใช้ค้นหาได้</div>
-          </div>
-
-          <div className="field">
-            <label>เรทอายุ <span className="req">*</span></label>
-            <select value={ageRating} onChange={(e) => setAgeRating(e.target.value as AgeRating)} required>
-              <option value="all">เหมาะสำหรับผู้ชมทุกวัย ({ageRatingLabel('all')})</option>
-              <option value="13">13+</option>
-              <option value="15">15+</option>
-              <option value="18">18+</option>
-            </select>
-            <p className="wf-warn">หากตั้งไม่ตรงกับเนื้อหามีโอกาสโดนระงับบัญชี</p>
-          </div>
-
-          <div className="field">
-            <label>ลิงก์ URL</label>
-            <div className="wf-slug">
-              <span className="wf-slug-prefix">/content/</span>
+            <div className="field">
+              <label>ชื่อเรื่อง <span className="hint">(แสดงภาษาไทย / อังกฤษ)</span></label>
+              <input required value={title} onChange={(e) => setTitle(e.target.value)} placeholder="ชื่อเรื่อง" />
+            </div>
+            <div className="field">
+              <label>ชื่ออื่นๆ (ต้นฉบับ) <span className="req">*</span></label>
               <input
-                value={slug}
-                onChange={(e) => {
-                  setSlugTouched(true);
-                  setSlug(slugify(e.target.value));
-                }}
-                placeholder="my-series"
+                required
+                value={originalTitle}
+                onChange={(e) => setOriginalTitle(e.target.value)}
+                placeholder="ชื่อต้นฉบับ เช่น 俺だけレベルアップ"
+              />
+              <div className="hint">ชื่อเรื่องต้นฉบับ หรือชื่ออื่นๆ ที่ใช้ค้นหาได้</div>
+            </div>
+
+            <div className="field">
+              <label>เรทอายุ <span className="req">*</span></label>
+              <Select
+                value={ageRating}
+                onChange={(v) => setAgeRating(v)}
+                options={AGE_RATING_OPTIONS}
+                aria-label="เรทอายุ"
+              />
+              <p className="wf-warn">หากตั้งไม่ตรงกับเนื้อหามีโอกาสโดนระงับบัญชี</p>
+            </div>
+
+            <div className="field">
+              <label>ลิงก์ URL</label>
+              <div className="wf-slug">
+                <span className="wf-slug-prefix">/works/</span>
+                <input
+                  value={slug}
+                  onChange={(e) => {
+                    setSlugTouched(true);
+                    setSlug(slugify(e.target.value));
+                  }}
+                  placeholder="my-series"
+                />
+                <a
+                  className="wf-slug-open"
+                  href={slug ? `/works/${slug}` : undefined}
+                  target="_blank"
+                  rel="noreferrer"
+                  aria-label="เปิดหน้าเนื้อหา"
+                  aria-disabled={!slug}
+                  onClick={(e) => {
+                    if (!slug) e.preventDefault();
+                  }}
+                  title={slug ? `เปิด /works/${slug}` : 'กรอกลิงก์ URL ก่อน'}
+                >
+                  <IconExternalLink size={16} />
+                </a>
+              </div>
+              <div className="hint">URL ที่ใช้เข้าถึงเนื้อหา (ตัวพิมพ์เล็กและขีดกลางเท่านั้น)</div>
+            </div>
+
+            <div className="field">
+              <label>รายละเอียดแบบย่อ ({shortSynopsis.length}/140)</label>
+              <textarea
+                rows={3}
+                maxLength={140}
+                value={shortSynopsis}
+                onChange={(e) => setShortSynopsis(e.target.value.slice(0, 140))}
+                placeholder="คำอธิบายแบบย่อ"
               />
             </div>
-            <div className="hint">URL ที่ใช้เข้าถึงเนื้อหา (ตัวพิมพ์เล็กและขีดกลางเท่านั้น)</div>
-          </div>
 
-          <div className="field">
-            <label>รายละเอียดแบบย่อ ({shortSynopsis.length}/140)</label>
-            <textarea
-              rows={2}
-              maxLength={140}
-              value={shortSynopsis}
-              onChange={(e) => setShortSynopsis(e.target.value.slice(0, 140))}
-              placeholder="คำอธิบายแบบย่อ"
-            />
-            <div className="hint">จะแสดงในผลการค้นหาและหน้าแสดงตัวอย่าง</div>
-          </div>
-
-          <div className="field">
-            <label>รายละเอียด</label>
-            <textarea
-              rows={5}
-              value={synopsis}
-              onChange={(e) => setSynopsis(e.target.value)}
-              placeholder="เรื่องย่อแบบเต็ม"
-              style={{ minHeight: 120 }}
-            />
-          </div>
-
-          <div className="field">
-            <label>ประเภทเนื้อหา</label>
-            <select value={kind} onChange={(e) => setKind(e.target.value as 'novel' | 'manga')}>
-              <option value="manga">มังงะ</option>
-              <option value="novel">นิยาย</option>
-            </select>
-          </div>
-
-          <div className="field">
-            <label>จำนวนตอนฟรีช่วงต้น</label>
-            <input type="number" min={0} value={freeCount} onChange={(e) => setFreeCount(Number(e.target.value))} />
-            <div className="hint">ตอนที่ 1 ถึงเลขนี้เปิดให้อ่านฟรี แม้ตอนนั้นจะตั้งราคา Gold ไว้</div>
-          </div>
-        </section>
-
-        <section className="wf-card">
-          <h2 className="wf-card-h">หมวดหมู่</h2>
-          <div className="wf-cat-tools">
-            <input
-              className="wf-cat-search"
-              value={catQuery}
-              onChange={(e) => {
-                setCatQuery(e.target.value);
-                setCatPage(0);
-              }}
-              placeholder="ค้นหาหมวดหมู่..."
-            />
-          </div>
-          <ul className="wf-cat-list">
-            {pageCats.map((c) => (
-              <li key={c.id}>
-                <label className="wf-cat-row">
-                  <input type="checkbox" checked={categoryIds.includes(c.id)} onChange={() => toggleCat(c.id)} />
-                  <span>{c.name}</span>
-                </label>
-              </li>
-            ))}
-            {!pageCats.length && <li className="muted" style={{ padding: 12 }}>ไม่พบหมวดหมู่</li>}
-          </ul>
-          <div className="wf-cat-foot">
-            <span>เลือกแล้ว {categoryIds.length} หมวดหมู่</span>
-            <div className="wf-pager">
-              <button type="button" className="btn btn-ghost" disabled={catPage <= 0} onClick={() => setCatPage((p) => p - 1)} aria-label="หมวดก่อนหน้า">
-                <IconChevronLeft size={18} />
-              </button>
-              <span>{catPage + 1}/{catPages}</span>
-              <button
-                type="button"
-                className="btn btn-ghost"
-                disabled={catPage >= catPages - 1}
-                onClick={() => setCatPage((p) => p + 1)}
-                aria-label="หมวดถัดไป"
-              >
-                <IconChevronRight size={18} />
-              </button>
+            <div className="field wf-synopsis-field">
+              <label className="wf-field-h">
+                <IconPencil size={16} className="wf-card-ic" />
+                รายละเอียด
+              </label>
+              <RichTextEditor
+                value={synopsis}
+                onChange={setSynopsis}
+                placeholder="เขียนรายละเอียดฉบับเต็ม…"
+                ariaLabel="รายละเอียด"
+              />
+              <p className="hint wf-synopsis-hint">รายละเอียดฉบับเต็มที่จะแสดงในหน้าเนื้อหา</p>
             </div>
-          </div>
-        </section>
+          </section>
 
-        <section className="wf-card">
-          <h2 className="wf-card-h">ภาษา · สถานะ · รูปปก</h2>
-          <div className="field">
-            <label>ภาษา</label>
-            <select value={language} onChange={(e) => setLanguage(e.target.value as ContentLanguage)}>
-              <option value="th">ภาษาไทย</option>
-              <option value="en">English</option>
-            </select>
-          </div>
-          <div className="field">
-            <label>สถานะเรื่อง</label>
-            <select value={seriesStatus} onChange={(e) => setSeriesStatus(e.target.value as SeriesStatus)}>
-              <option value="ongoing">ยังไม่จบ</option>
-              <option value="completed">จบแล้ว</option>
-            </select>
-          </div>
-          <div className="field">
-            <label>สถานะเผยแพร่</label>
-            <select value={status} onChange={(e) => setStatus(e.target.value as WorkAdminStatus)}>
-              <option value="draft">แบบร่าง</option>
-              <option value="published">เผยแพร่</option>
-              <option value="suspended">ระงับ</option>
-            </select>
-          </div>
+          <section className="wf-card">
+            <h2 className="wf-card-h"><IconFolder size={18} className="wf-card-ic" />หมวดหมู่</h2>
+            <div className="wf-cat-tools">
+              <SearchInput
+                value={catQuery}
+                onChange={(e) => setCatQuery(e.target.value)}
+                onClear={() => setCatQuery('')}
+                placeholder="ค้นหาหมวดหมู่..."
+                aria-label="ค้นหาหมวดหมู่"
+                size="sm"
+              />
+            </div>
+            <ul className="wf-cat-list">
+              {filteredCats.map((c) => {
+                const on = categoryIds.includes(c.id);
+                return (
+                  <li key={c.id}>
+                    <button
+                      type="button"
+                      className={`wf-cat-row${on ? ' is-on' : ''}`}
+                      onClick={() => toggleCat(c.id)}
+                      aria-pressed={on}
+                    >
+                      <span className="wf-cat-row-name">{c.name}</span>
+                      <Switch
+                        checked={on}
+                        onChange={() => toggleCat(c.id)}
+                        aria-label={`เลือกหมวด ${c.name}`}
+                        className="ui-switch-sm"
+                      />
+                    </button>
+                  </li>
+                );
+              })}
+              {!filteredCats.length && <li className="muted" style={{ padding: 12 }}>ไม่พบหมวดหมู่</li>}
+            </ul>
+            <div className="wf-cat-foot">
+              <span>เลือกแล้ว {categoryIds.length} หมวดหมู่</span>
+            </div>
+          </section>
 
-          <div className="field">
-            <label>รูปปก</label>
+          <section className="wf-card">
+            <h2 className="wf-card-h"><IconSettings size={18} className="wf-card-ic" />คุณสมบัติเพิ่มเติม</h2>
+            <div className="field">
+              <label>ประเภทสิทธิ์ (Original)</label>
+              <Select
+                value={origin}
+                onChange={(v) => setOrigin(v)}
+                disabled={workStatus === 'published'}
+                options={[
+                  { value: 'original', label: 'ต้นฉบับของฉัน (Original)' },
+                  { value: 'translation', label: 'งานแปล / มีสิทธิ์จากเจ้าของต้นฉบับ' },
+                ]}
+                aria-label="ประเภทสิทธิ์"
+              />
+            </div>
+            {origin === 'original' && (
+              <Checkbox
+                checked={rightsAttested}
+                onChange={setRightsAttested}
+                className="writer-terms auth-adult-check"
+                aria-label="รับรองสิทธิ์เผยแพร่"
+              >
+                ฉันรับรองว่าเป็นเจ้าของลิขสิทธิ์หรือมีสิทธิ์เผยแพร่งานนี้บนแพลตฟอร์ม
+              </Checkbox>
+            )}
+            <div className="field">
+              <label>ภาษา</label>
+              <Select
+                value={language}
+                onChange={(v) => setLanguage(v)}
+                options={[
+                  { value: 'th', label: 'ภาษาไทย' },
+                  { value: 'en', label: 'English' },
+                ]}
+                aria-label="ภาษา"
+              />
+            </div>
+            <div className="field">
+              <label>สถานะเรื่อง</label>
+              <Select
+                value={seriesStatus}
+                onChange={(v) => setSeriesStatus(v)}
+                options={[
+                  { value: 'ongoing', label: 'ยังไม่จบ' },
+                  { value: 'completed', label: 'จบแล้ว' },
+                ]}
+                aria-label="สถานะเรื่อง"
+              />
+            </div>
+            <div className="field">
+              <label>สถานะเผยแพร่</label>
+              <Select
+                value={workStatus}
+                onChange={() => {}}
+                disabled
+                options={WORK_STATUS_OPTIONS}
+                aria-label="สถานะเผยแพร่"
+              />
+              <div className="hint">
+                {workStatus === 'published'
+                  ? 'แอดมินอนุมัติแล้ว · อัปตอนเองได้โดยไม่ต้องรอตรวจทีละตอน'
+                  : workStatus === 'pending_review' || isNew
+                    ? 'บันทึกแล้วเข้าคิวรอแอดมินตรวจสอบ · ยังไม่โชว์สาธารณะจนกว่าจะอนุมัติ'
+                    : workStatus === 'suspended' || workStatus === 'takedown'
+                      ? 'ถูกระงับ · ติดต่อแอดมินหากต้องการอุทธรณ์'
+                      : 'รอส่งเข้าคิวตรวจสอบ'}
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <aside className="wf-desk-side">
+          <section className="wf-card wf-cover-card">
+            <h2 className="wf-card-h">
+              <IconImage size={18} className="wf-card-ic" />
+              รูปปก {isNew ? <span className="req">*</span> : null}
+            </h2>
             <div className="wf-cover-warn">
-              สำคัญ!! ภาพปกที่มีเนื้อหาลามก อนาจาร หรือเปลือยกาย โปรดทำการเซ็นเซอร์
+              <IconInfo size={16} />
+              <span>ห้ามใช้ภาพปกที่มีเนื้อหาสื่อไปทางลามก อนาจาร หรือเปลือยกาย</span>
             </div>
             <button
               type="button"
-              className="wf-cover-box"
+              className={`wf-cover-box${!coverUrl ? ' is-placeholder' : ''}`}
               onClick={() => coverInput.current?.click()}
-              style={{ backgroundImage: coverUrl ? `url(${coverUrl})` : undefined }}
+              style={{ backgroundImage: `url(${coverUrl || coverDefault})` }}
             >
-              {!coverUrl || coverUrl === coverDefault ? (
-                <span className="wf-cover-empty">NO IMAGE · คลิกอัปโหลดปก</span>
+              {!coverUrl ? (
+                <span className="wf-cover-empty">คลิกอัปโหลดปก</span>
               ) : (
                 <span className="wf-cover-change">เปลี่ยนปก</span>
               )}
             </button>
+            {isNew && (
+              <div className="hint">ต้องอัปโหลดปกเองก่อนบันทึก — รูปด้านบนเป็นตัวอย่างเมื่อยังไม่มีปก</div>
+            )}
             <input
               ref={coverInput}
               type="file"
@@ -328,13 +489,100 @@ export function WriterWorkForm() {
               hidden
               onChange={(e) => { void onCover(e.target.files?.[0]); }}
             />
-          </div>
-        </section>
+          </section>
 
-        {error && <p className="wf-error">{error}</p>}
-        <button type="submit" className="btn btn-primary btn-block">บันทึก (mock)</button>
-        <Link to="/writer/works" className="btn btn-ghost btn-block">ยกเลิก</Link>
+          <section className="wf-card wf-kind-card">
+            <div className="wf-kind-row">
+              <h2 className="wf-card-h wf-kind-h">ประเภท</h2>
+              <Badge kind={kind === 'manga' ? 'lock' : 'ok'}>{kindLabel(kind)}</Badge>
+            </div>
+          </section>
+
+          <section className="wf-card wf-meta-card">
+            <h2 className="wf-card-h">
+              <IconInfo size={18} className="wf-card-ic" />
+              ข้อมูล
+            </h2>
+            {!isNew && (createdAt || updatedAt) ? (
+              <div className="wf-meta-grid">
+                <div className="wf-meta-cell">
+                  <IconCalendar size={16} className="wf-meta-ic" />
+                  <div>
+                    <span className="muted">สร้างเมื่อ</span>
+                    <strong>{createdAt ? formatSideDate(createdAt) : '—'}</strong>
+                    {createdAt ? <span className="hint">{relativeTime(createdAt)}</span> : null}
+                  </div>
+                </div>
+                <div className="wf-meta-cell">
+                  <IconClock size={16} className="wf-meta-ic" />
+                  <div>
+                    <span className="muted">แก้ไขล่าสุด</span>
+                    <strong>{updatedAt ? formatSideDate(updatedAt) : '—'}</strong>
+                    {updatedAt ? <span className="hint">{relativeTime(updatedAt)}</span> : null}
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <p className="hint" style={{ margin: '0 0 10px' }}>บันทึกครั้งแรกเพื่อดูวันที่สร้างและอัปเดต</p>
+            )}
+            <div className="wf-meta-actions">
+              {!isNew && (
+                <>
+                  <button
+                    type="button"
+                    className="btn btn-danger"
+                    onClick={() => setConfirmAction('delete')}
+                  >
+                    <IconTrash size={16} />
+                    <span>ลบ</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost"
+                    onClick={() => setConfirmAction('archive')}
+                  >
+                    <IconArchive size={16} />
+                    <span>เก็บถาวร</span>
+                  </button>
+                </>
+              )}
+              <button type="submit" className="btn btn-primary" disabled={busy}>
+                <IconSave size={16} />
+                <span>{busy ? 'กำลังบันทึก…' : 'บันทึก'}</span>
+              </button>
+            </div>
+            {!embedded && (
+              <Link to={cancelTo} className="btn btn-ghost wf-side-btn">ยกเลิก</Link>
+            )}
+          </section>
+        </aside>
       </form>
+
+      <ConfirmDialog
+        open={confirmAction === 'delete'}
+        title="ลบผลงานนี้?"
+        description="การลบจะเอาผลงานออกจากรายการของคุณ และยังกู้คืนไม่ได้จากหน้านี้"
+        confirmLabel="ลบ"
+        cancelLabel="ยกเลิก"
+        danger
+        onCancel={() => setConfirmAction(null)}
+        onConfirm={() => {
+          setConfirmAction(null);
+          toast.info('ยังไม่มี API ลบผลงานจากฝั่ง Creator');
+        }}
+      />
+      <ConfirmDialog
+        open={confirmAction === 'archive'}
+        title="เก็บถาวรผลงานนี้?"
+        description="ผลงานจะถูกซ่อนจากรายการใช้งานปกติจนกว่าจะดึงกลับมา"
+        confirmLabel="เก็บถาวร"
+        cancelLabel="ยกเลิก"
+        onCancel={() => setConfirmAction(null)}
+        onConfirm={() => {
+          setConfirmAction(null);
+          toast.info('ยังไม่มี API เก็บถาวรผลงาน');
+        }}
+      />
     </div>
   );
 }

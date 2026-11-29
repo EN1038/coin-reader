@@ -1,9 +1,10 @@
 import type {
   Work, Chapter, ChapterContent, CoinPack, SessionUser, WalletInfo,
   LedgerEntry, UnlockResult, TopupResult, MangaPageUrl, BookshelfItem,
-  ReadingProgress, SeriesUpdate, CheckInCalendar, CheckInClaim, ReferralInfo,
+  ReadingProgress, SeriesUpdate, CheckInCalendar, CheckInClaim,
   ReaderComment, RatingResult, Category, CategoryIconKey, UpdateProfileInput,
-  HeroBanner,
+  HeroBanner, AuthorRecord, AuthorStatus, WorkType, WriterWork, SaveWriterWorkInput, SaveWriterWorkAccessInput,
+  WriterChapter, SaveWriterChapterInput, ChapterEditLogEntry, UserDevice,
 } from './types';
 import type { SiteAssetKey, SiteAssetsMap } from './siteAssets';
 
@@ -22,10 +23,20 @@ export interface CoinReaderApi {
   isMock: boolean;
   getSession(): Promise<SessionUser | null>;
   login(email: string, password: string): Promise<SessionUser>;
-  signup(email: string, password: string, displayName: string, referralCode?: string): Promise<SessionUser>;
+  signup(
+    email: string,
+    password: string,
+    displayName: string,
+    /** YYYY-MM-DD — age ≥ 18 unlocks 18+ catalog */
+    birthDate?: string,
+  ): Promise<SessionUser>;
   logout(): Promise<void>;
   updateProfile(input: UpdateProfileInput): Promise<SessionUser>;
+  /** Persist age attestation (profiles.is_adult = true) after explicit confirm */
+  confirmAdult?(): Promise<SessionUser>;
   listWorks(params?: ListWorksParams): Promise<Work[]>;
+  /** Admin: all works including draft / pending_review */
+  adminListWorks?(): Promise<WriterWork[]>;
   getWorkBySlug(slug: string): Promise<Work>;
   getWork(id: string): Promise<Work>;
   listChapters(workId: string): Promise<Chapter[]>;
@@ -50,9 +61,6 @@ export interface CoinReaderApi {
   listRecentUpdates(limit?: number): Promise<SeriesUpdate[]>;
   checkInCalendar(): Promise<CheckInCalendar>;
   claimCheckIn(): Promise<CheckInClaim>;
-  ticketBalance(): Promise<number>;
-  unlockWithTicket(chapterId: string): Promise<UnlockResult>;
-  referralInfo(): Promise<ReferralInfo>;
   listComments(chapterId: string): Promise<ReaderComment[]>;
   addComment(chapterId: string, body: string): Promise<ReaderComment>;
   listWorkComments(workId: string): Promise<ReaderComment[]>;
@@ -61,6 +69,61 @@ export interface CoinReaderApi {
   rateWork(workId: string, stars: number): Promise<RatingResult>;
   myRating(workId: string): Promise<number | null>;
   tipWriter(workId: string, coins: number): Promise<{ balance: number; transaction_id: string }>;
+  getAuthorPublic?(authorId: string): Promise<import('./types').Author>;
+  followAuthor?(authorId: string): Promise<{ following: boolean; follower_count: number }>;
+  /** Approved Creator: set or clear public page hero banner */
+  updateAuthorBanner?(input: import('./types').UpdateAuthorBannerInput): Promise<import('./types').Author>;
+  /** Approved Creator: update bio / pen name */
+  updateAuthorProfile?(input: import('./types').UpdateAuthorProfileInput): Promise<import('./types').AuthorRecord>;
+  requestPasswordReset?(email: string): Promise<void>;
+  updatePassword?(newPassword: string): Promise<void>;
+  /** Send a 6-digit email OTP (Supabase Auth). Does not create a new user. */
+  requestEmailOtp?(email: string): Promise<void>;
+  /** Verify email OTP and establish session. */
+  verifyEmailOtp?(email: string, token: string): Promise<SessionUser>;
+  /** Active devices for this account (max 5). */
+  listDevices?(): Promise<UserDevice[]>;
+  /** Revoke one device by id (forces that browser to log out on next check). */
+  revokeDevice?(deviceId: string): Promise<void>;
+  /** Revoke every device except the current browser. */
+  revokeOtherDevices?(): Promise<{ revoked_count: number }>;
+  /**
+   * After DEVICE_LIMIT on login: kick one existing device, register this browser, return session.
+   * Auth session must already exist.
+   */
+  replaceDeviceSlot?(revokeDeviceId: string): Promise<SessionUser>;
+  /** Cancel pending device claim (sign out without registering this browser). */
+  abortDeviceClaim?(): Promise<void>;
+  closeAccount?(password: string): Promise<void>;
+  submitHelpReport?(input: {
+    category: string;
+    subject: string;
+    detail: string;
+    email: string;
+  }): Promise<{ id: string }>;
+  submitTakedown?(input: {
+    reporter_name: string;
+    reporter_email: string;
+    reporter_phone?: string;
+    work_url: string;
+    detail: string;
+    evidence?: string;
+  }): Promise<{ id: string; status: string }>;
+  listAdminReports?(status?: string): Promise<AdminHelpReportRow[]>;
+  reviewAdminReport?(id: string, status: string, note?: string): Promise<void>;
+  listAdminTakedowns?(status?: string): Promise<AdminTakedownRow[]>;
+  reviewAdminTakedown?(id: string, status: string, note?: string): Promise<void>;
+  adminModerationCounts?(): Promise<{ reports_open: number; takedowns_open: number }>;
+  listAdminComments?(opts?: {
+    status?: 'all' | 'visible' | 'hidden' | 'deleted';
+    q?: string;
+    limit?: number;
+  }): Promise<AdminCommentRow[]>;
+  setAdminCommentStatus?(
+    commentId: string,
+    status: 'visible' | 'hidden' | 'deleted',
+    note?: string,
+  ): Promise<{ id: string; status: string }>;
   listCategories(activeOnly?: boolean): Promise<Category[]>;
   upsertCategory(input: {
     id?: string;
@@ -69,8 +132,19 @@ export interface CoinReaderApi {
     icon_key: CategoryIconKey;
     sort_order: number;
     active: boolean;
+    requires_adult?: boolean;
   }): Promise<Category>;
   deleteCategory(id: string): Promise<void>;
+  listWorkTypes(activeOnly?: boolean): Promise<WorkType[]>;
+  upsertWorkType(input: {
+    id?: string;
+    name: string;
+    slug: string;
+    maps_to_kind?: 'novel' | 'manga' | null;
+    sort_order: number;
+    active: boolean;
+  }): Promise<WorkType>;
+  deleteWorkType(id: string): Promise<void>;
   listBanners(activeOnly?: boolean): Promise<HeroBanner[]>;
   upsertBanner(input: {
     id?: string;
@@ -85,4 +159,514 @@ export interface CoinReaderApi {
   getSiteAssets(): Promise<SiteAssetsMap>;
   updateSiteAsset(key: SiteAssetKey, imageUrl: string): Promise<SiteAssetsMap>;
   resetSiteAsset(key: SiteAssetKey): Promise<SiteAssetsMap>;
+
+  /** Writer / admin author flow (real Supabase when not mock) */
+  isAdmin(): Promise<boolean>;
+  getMyAuthor(): Promise<AuthorRecord | null>;
+  applyAuthor(input: import('./writerApply').ApplyAuthorInput): Promise<AuthorRecord>;
+  listAuthors(status?: AuthorStatus | 'all'): Promise<AuthorRecord[]>;
+  upsertPayoutProfile?(input: import('./writerApply').WriterPayoutProfileInput): Promise<import('./writerApply').WriterPayoutProfile>;
+  reviewAuthor(
+    authorId: string,
+    decision: 'approved' | 'rejected',
+    reason: string,
+  ): Promise<AuthorRecord>;
+  setAuthorStatus?(
+    authorId: string,
+    status: 'approved' | 'suspended' | 'rejected',
+    reason?: string,
+  ): Promise<AuthorRecord>;
+  listWriterWorks(): Promise<WriterWork[]>;
+  listAuthorWorksForAdmin?(authorId: string): Promise<WriterWork[]>;
+  setWorkStatus?(
+    workId: string,
+    status: 'published' | 'draft' | 'pending_review' | 'suspended' | 'takedown',
+    note?: string,
+  ): Promise<{ id: string; status: string }>;
+  listAdminActivity?(opts?: {
+    q?: string;
+    action?: string;
+    limit?: number;
+  }): Promise<AdminActivityRow[]>;
+  adminDashboardStats?(): Promise<AdminDashboardStats>;
+  getWriterWork(workId: string): Promise<WriterWork>;
+  saveWriterWork(input: SaveWriterWorkInput): Promise<WriterWork>;
+  saveWriterWorkAccess?(input: SaveWriterWorkAccessInput): Promise<WriterWork>;
+  verifyReaderPhone?(phone: string): Promise<{ phone: string; phone_verified_at: string }>;
+  listWriterChapters(workId: string): Promise<WriterChapter[]>;
+  /** Batch list chapters for many works (lite — no page signed URLs). */
+  listWriterChaptersByWorkIds?(workIds: string[]): Promise<Record<string, WriterChapter[]>>;
+  getWriterChapter(chapterId: string): Promise<WriterChapter>;
+  saveWriterChapter(input: SaveWriterChapterInput): Promise<WriterChapter>;
+  publishChapter(chapterId: string, publishAt?: string | null): Promise<WriterChapter>;
+  submitChapterForReview?(chapterId: string, publishAt?: string | null): Promise<WriterChapter>;
+  adminApproveWork?(workId: string): Promise<{ work_id: string; status: string; chapters_approved: number }>;
+  adminRejectWork?(workId: string, note?: string | null): Promise<{ work_id: string; status: string }>;
+  adminApproveChapter?(chapterId: string): Promise<WriterChapter>;
+  adminRejectChapter?(chapterId: string, note?: string | null): Promise<WriterChapter>;
+  hideChapter(chapterId: string): Promise<WriterChapter>;
+  listChapterEditLog(chapterId: string): Promise<ChapterEditLogEntry[]>;
+  recordChapterView?(chapterId: string): Promise<number>;
+
+  /** Soft-launch finance (admin credit + tiers + payout) */
+  adminGrantGold?(
+    userId: string,
+    amount: number,
+    reason: string,
+    opts?: { countCycle?: boolean },
+  ): Promise<{
+    transaction_id: string;
+    balance: number;
+    amount: number;
+    cycle_bonus?: number;
+  }>;
+  /** Soft-launch: superadmin credits an active CMS coin pack (paid → tube, pack bonus separate) */
+  softMockTopupPack?(packId: string, userId?: string): Promise<{
+    transaction_id: string;
+    balance: number;
+    coins_added: number;
+    paid_coins: number;
+    pack_bonus: number;
+    cycle_bonus: number;
+    replayed: boolean;
+  }>;
+  listUsersForAdmin?(): Promise<AdminUserRow[]>;
+  readerTopupCycleStatus?(): Promise<import('./types').TopupCycleStatusInfo>;
+  adminTopupCycleReport?(): Promise<import('./types').TopupCycleReportInfo>;
+  adminListTopupCycles?(limit?: number): Promise<import('./types').TopupCycleUserRow[]>;
+  adminSetTopupDeal?(
+    userId: string,
+    deal: import('./types').TopupDealKind,
+  ): Promise<{ user_id: string; topup_deal: import('./types').TopupDealKind }>;
+  adminResetTopupCycle?(userId: string, reason: string): Promise<{ user_id: string; progress: number }>;
+  adminUpdateTopupCycleSettings?(
+    patch: Partial<import('./types').TopupCycleSettingsInfo>,
+  ): Promise<import('./types').TopupCycleSettingsInfo>;
+  adminListReaderRankDefs?(): Promise<ReaderRankDefRow[]>;
+  adminUpsertReaderRankDef?(input: {
+    id: string;
+    label: string;
+    min_lifetime: number;
+    min_cycles: number;
+    frame?: string;
+    sort_order?: number;
+    bonus_percent?: number;
+  }): Promise<ReaderRankDefRow & { refreshed_profiles?: number }>;
+  adminListNearTopupThreshold?(
+    kind?: 'any' | 'near_mid' | 'near_full',
+  ): Promise<Array<{
+    user_id: string;
+    display_name: string;
+    email: string;
+    progress: number;
+    mid_awarded: boolean;
+    signal: string;
+  }>>;
+  adminListReaderCrmCohort?(
+    kind: import('./types').ReaderCrmCohortKind,
+    days?: number,
+    limit?: number,
+    minGold?: number,
+  ): Promise<import('./types').ReaderCrmCohortRow[]>;
+  adminSetProfileCrm?(
+    userId: string,
+    input: { notes?: string; tags?: string[] },
+  ): Promise<{ user_id: string; crm_notes: string; crm_tags: string[] }>;
+  adminNotifyReader?(
+    userId: string,
+    title: string,
+    body: string,
+  ): Promise<{ id: string; user_id: string; title: string; body: string }>;
+  adminCrmIssueWinbackCode?(
+    userId: string,
+    gold?: number,
+    label?: string,
+    notify?: boolean,
+  ): Promise<{
+    user_id: string;
+    email: string;
+    code: string;
+    gold: number;
+  }>;
+  /** Admin: active | suspended (ระงับ) | closed (แบน) */
+  adminSetProfileStatus?(
+    userId: string,
+    status: 'active' | 'suspended' | 'closed',
+    note?: string,
+  ): Promise<{ user_id: string; status: string; devices_revoked?: number }>;
+  adminListCoinPacks?(): Promise<import('./types').CoinPack[]>;
+  adminUpsertCoinPack?(input: {
+    id?: string | null;
+    name: string;
+    coins: number;
+    bonus_coins: number;
+    /** 0 = ทุกครั้ง, N = N ครั้งแรกต่อผู้ใช้ */
+    bonus_claim_limit?: number;
+    amount_thb: number;
+    active?: boolean;
+  }): Promise<import('./types').CoinPack>;
+  adminListGoldPromoCodes?(): Promise<GoldPromoCodeRow[]>;
+  adminUpsertGoldPromoCode?(input: {
+    code: string;
+    label?: string;
+    gold_per_redeem: number;
+    total_gold_limit: number;
+    active?: boolean;
+    /** null = ไม่จำกัดจำนวนคน (ใช้ลิมิต Gold อย่างเดียว) */
+    max_users?: number | null;
+    /** ว่าง = ทุกคนใช้ได้ */
+    allowed_emails?: string[];
+  }): Promise<GoldPromoCodeRow>;
+  redeemGoldPromoCode?(code: string): Promise<{
+    code: string;
+    gold: number;
+    transaction_id: string;
+    balance: number;
+  }>;
+  writerAchievement?(authorId?: string): Promise<import('./types').WriterAchievementInfo>;
+  readerAchievement?(): Promise<import('./types').ReaderAchievementInfo>;
+  notifyWriterChapterIssue?(input: {
+    author_id: string;
+    work_id: string;
+    chapter_id?: string | null;
+    message: string;
+  }): Promise<import('./types').AppNotification>;
+  listNotifications?(limit?: number): Promise<import('./types').AppNotification[]>;
+  markNotificationsRead?(): Promise<number>;
+  adminCategoryWorkCounts?(): Promise<Record<string, number>>;
+  adminSetWriterTier?(authorId: string, tierId: string, reason: string, lockMonths?: number | null): Promise<unknown>;
+  listWriterTierDefs?(): Promise<WriterTierDefRow[]>;
+  adminUpsertWriterTierDef?(input: {
+    id: string;
+    label: string;
+    promote_target: number;
+    maintain_need: number;
+    fee_bps: number;
+    payouts_per_month?: number | null;
+    payout_min?: number;
+    payout_max?: number;
+    can_promo_banner?: boolean;
+  }): Promise<WriterTierDefRow>;
+  adminCreateWriterTierDef?(input?: {
+    label?: string;
+    fee_bps?: number;
+    promote_target?: number;
+    maintain_need?: number;
+    payouts_per_month?: number | null;
+    payout_min?: number;
+    payout_max?: number;
+    can_promo_banner?: boolean;
+  }): Promise<WriterTierDefRow>;
+  adminDeleteWriterTierDef?(id: string): Promise<{ deleted: boolean; id: string }>;
+  listWriterTierHistory?(authorId?: string): Promise<WriterTierHistoryRow[]>;
+  listWriterDealCodes?(): Promise<WriterDealCodeRow[]>;
+  upsertWriterDealCode?(input: {
+    code: string;
+    label: string;
+    start_tier_id: string;
+    lock_months: number;
+    active?: boolean;
+    status?: WriterDealStatus;
+    note?: string;
+  }): Promise<WriterDealCodeRow>;
+  lookupWriterDeal?(code: string): Promise<WriterDealCodeRow | null>;
+  myWriterFinance?(): Promise<WriterFinanceInfo>;
+  /** Count paid unlocks across this writer's works */
+  writerUnlockCount?(): Promise<number>;
+  /** Convert available Diamond → Gold (rate from platform_settings) */
+  convertDiamondToGold?(amount: number): Promise<{
+    transaction_id: string;
+    amount: number;
+    gold_out?: number;
+    rate?: number;
+    gold_balance: number;
+    diamond_available: number;
+  }>;
+  requestPayout?(amount: number, bankDocumentId: string | null, requestId: string): Promise<string>;
+  upsertBankDocument?(storagePath: string): Promise<string>;
+  listPayouts?(status?: string): Promise<AdminPayoutRow[]>;
+  listMyPayouts?(): Promise<AdminPayoutRow[]>;
+  reviewPayout?(payoutId: string, status: 'approved' | 'rejected', note: string): Promise<void>;
+  markPayoutPaid?(payoutId: string, note: string): Promise<void>;
+  verifyAuthorBank?(documentId: string, note: string): Promise<void>;
+  adminGetPayoutPlatformSettings?(): Promise<PayoutPlatformSettings>;
+  adminUpdatePayoutPlatformSettings?(input: {
+    minimum_payout?: number;
+    payout_extra_fee?: number;
+    hold_days?: number;
+    diamond_to_gold_rate?: number;
+  }): Promise<PayoutPlatformSettings>;
+
+  /** Creator zone ops */
+  writerSalesHistory?(opts?: { from?: string; to?: string; limit?: number }): Promise<WriterSaleRow[]>;
+  writerSalesDaily?(opts?: { from?: string; to?: string }): Promise<WriterSalesDayRow[]>;
+  writerListReports?(limit?: number): Promise<WriterReportRow[]>;
+  writerListComments?(opts?: {
+    status?: 'visible' | 'hidden' | 'deleted' | 'all';
+    includeDeleted?: boolean;
+    limit?: number;
+  }): Promise<WriterCommentRow[]>;
+  writerSetCommentStatus?(
+    commentId: string,
+    status: 'visible' | 'hidden' | 'deleted',
+    note?: string,
+  ): Promise<{ id: string; status: string }>;
+}
+
+export interface WriterSaleRow {
+  id: string;
+  created_at: string;
+  buyer_id: string;
+  buyer_name: string;
+  work_id: string;
+  work_title: string;
+  work_slug: string;
+  chapter_id: string;
+  chapter_number: number;
+  chapter_title: string;
+  writer_amount: number;
+  sale_amount: number;
+}
+
+export interface WriterSalesDayRow {
+  day: string;
+  sales_count: number;
+  writer_amount: number;
+}
+
+export interface WriterReportRow {
+  id: string;
+  reason: string;
+  status: string;
+  created_at: string;
+  work_id: string | null;
+  work_title: string | null;
+  work_slug: string | null;
+  chapter_id: string | null;
+  chapter_number: number | null;
+  reporter_name: string;
+}
+
+export interface WriterCommentRow {
+  id: string;
+  body: string;
+  status: 'visible' | 'hidden' | 'deleted';
+  created_at: string;
+  user_id: string;
+  display_name: string;
+  avatar_url?: string | null;
+  work_id: string | null;
+  work_title: string | null;
+  work_slug: string | null;
+  chapter_id: string | null;
+  chapter_number: number | null;
+}
+
+
+export interface AdminUserRow {
+  user_id: string;
+  email: string;
+  display_name: string;
+  status: string;
+  gold: number;
+  author_id: string | null;
+  author_status: string | null;
+  author_display_name: string | null;
+  created_at: string;
+  topup_deal?: import('./types').TopupDealKind;
+  cycle_progress?: number;
+  cycle_bonus_lifetime?: number;
+  last_read_at?: string | null;
+  crm_notes?: string;
+  crm_tags?: string[];
+}
+
+export interface GoldPromoCodeRow {
+  id: string;
+  code: string;
+  label: string;
+  gold_per_redeem: number;
+  total_gold_limit: number;
+  gold_redeemed: number;
+  redeem_count: number;
+  max_redeems: number;
+  /** null = ไม่จำกัดจำนวนคนแยกจากลิมิต Gold */
+  max_users?: number | null;
+  /** อีเมลที่อนุญาต · ว่าง = ทุกคน */
+  allowed_emails?: string[];
+  active: boolean;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface WriterTierDefRow {
+  id: string;
+  label: string;
+  level: number;
+  promote_target: number;
+  maintain_need: number;
+  fee_bps: number;
+  payouts_per_month?: number | null;
+  payout_min?: number;
+  payout_max?: number;
+  can_promo_banner?: boolean;
+}
+
+/** P4 reader cosmetic rank defs (ยศ / กรอบคอมเมนต์ / โบนัสเติมสะสม %) */
+export interface ReaderRankDefRow {
+  id: string;
+  label: string;
+  sort_order: number;
+  min_lifetime: number;
+  min_cycles: number;
+  frame: string;
+  /** Bonus % on paid top-up (0–100), from reader_rank_defs */
+  bonus_percent: number;
+  updated_at?: string;
+}
+
+/** รหัสแนะนำ / quotation เซลล์ → ระดับเริ่มต้น + จำนวนเดือนล็อค */
+export type WriterDealStatus = 'active' | 'suspended' | 'cancelled';
+
+export interface WriterDealCodeRow {
+  code: string;
+  label: string;
+  start_tier_id: string;
+  lock_months: number;
+  active: boolean;
+  /** active | suspended | cancelled — falls back from `active` if missing */
+  status: WriterDealStatus;
+  note?: string;
+}
+
+export interface WriterTierHistoryRow {
+  id: string;
+  author_id: string;
+  from_tier: string;
+  to_tier: string;
+  reason: string;
+  month_key: string;
+  month_sales: number;
+  note?: string | null;
+  created_at: string;
+}
+
+export interface WriterFinanceInfo {
+  author_id: string;
+  available: number;
+  diamond_balance: number;
+  achievement: import('./types').WriterAchievementInfo | null;
+  bank_document_id: string | null;
+  bank_verified: boolean;
+  payout_profile: import('./writerApply').WriterPayoutProfile | null;
+  payout_profile_complete: boolean;
+  /** Platform floor for withdrawal (Diamond) */
+  platform_minimum_payout?: number;
+  /** Fee when over free monthly quota (Diamond) */
+  payout_extra_fee?: number;
+  /** Days before writer earnings become withdrawable */
+  hold_days?: number;
+  /** Gold received per 1 Diamond when converting */
+  diamond_to_gold_rate?: number;
+}
+
+export interface PayoutPlatformSettings {
+  minimum_payout: number;
+  payout_extra_fee: number;
+  hold_days: number;
+  diamond_to_gold_rate: number;
+}
+
+export interface AdminPayoutRow {
+  id: string;
+  author_id: string;
+  author_name: string;
+  amount: number;
+  status: string;
+  bank_document_id: string;
+  bank_verified: boolean;
+  created_at: string;
+  paid_at?: string | null;
+  admin_notes?: string | null;
+}
+
+export interface AdminHelpReportRow {
+  id: string;
+  category: string;
+  subject: string;
+  detail: string;
+  email: string;
+  reporter_name?: string;
+  status: 'open' | 'reviewing' | 'resolved' | 'rejected' | 'reviewed';
+  created_at: string;
+  reason_raw?: string;
+}
+
+export interface AdminTakedownRow {
+  id: string;
+  reporter_name: string;
+  reporter_email: string;
+  work_url: string;
+  work_title?: string | null;
+  work_id?: string | null;
+  detail: string;
+  status: 'received' | 'reviewing' | 'resolved' | 'rejected' | 'open';
+  admin_notes?: string | null;
+  created_at: string;
+}
+
+export interface AdminCommentRow {
+  id: string;
+  chapter_id: string | null;
+  work_id: string | null;
+  user_id: string;
+  display_name: string;
+  body: string;
+  status: 'visible' | 'hidden' | 'deleted';
+  created_at: string;
+  moderated_at?: string | null;
+  moderate_note?: string | null;
+  work_title?: string | null;
+  work_slug?: string | null;
+  chapter_number?: number | null;
+  chapter_title?: string | null;
+  like_count: number;
+}
+
+export interface AdminActivityRow {
+  id: string;
+  action: string;
+  summary: string;
+  actor_name: string;
+  target_table: string;
+  target_id: string | null;
+  created_at: string;
+  work_id?: string | null;
+}
+
+export interface AdminDashboardDay {
+  day: string; // YYYY-MM-DD (Asia/Bangkok)
+  topup: number;
+  gmv: number;
+  unlocks: number;
+}
+
+export interface AdminDashboardStats {
+  gold_liability: number;
+  diamond_outstanding: number;
+  topup_today: number;
+  gmv_today: number;
+  works_published: number;
+  works_total: number;
+  chapters_published: number;
+  views_total: number;
+  categories_active: number;
+  authors_pending: number;
+  payouts_pending: number;
+  reports_open: number;
+  takedowns_open: number;
+  recent: { id: string; label: string; kind: string; created_at: string; amount: number }[];
+  top_works: { id: string; title: string; category: string; rating: string; views: number }[];
+  /** Last ~30 Bangkok calendar days (ascending). Optional on older backends. */
+  series_30d?: AdminDashboardDay[];
 }

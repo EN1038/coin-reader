@@ -4,26 +4,31 @@ import { Topbar } from '../components/Topbar';
 import { Badge } from '../components/Badge';
 import { MockBanner } from '../components/MockBanner';
 import { UserAvatar } from '../components/UserAvatar';
-import { IconChevronRight } from '../components/icons';
+import { IconChevronRight, IconImage, IconX } from '../components/icons';
+import { Switch } from '../components/Switch';
+import { toast } from '../components/Toast';
 import { errMessage, useApp } from '../context/AppContext';
 import { useTheme } from '../context/ThemeContext';
 import { api } from '../lib/supabase';
 import { compressAvatarFile } from '../lib/avatar';
+import { optimizeImageFile } from '../lib/optimizeImage';
 import { profilePathFor } from '../lib/profileSlug';
+import type { AuthorRecord } from '../lib/types';
 
 export function SettingsPage() {
   const { user, refresh, isMock, logout } = useApp();
   const { theme, setTheme } = useTheme();
   const nav = useNavigate();
   const fileRef = useRef<HTMLInputElement>(null);
+  const bannerRef = useRef<HTMLInputElement>(null);
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(user?.display_name ?? '');
   const [preview, setPreview] = useState<string | null>(user?.avatar_url ?? null);
   const [avatarBlob, setAvatarBlob] = useState<Blob | null>(null);
   const [clearAvatar, setClearAvatar] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [msg, setMsg] = useState('');
-  const [error, setError] = useState('');
+  const [myAuthor, setMyAuthor] = useState<AuthorRecord | null>(null);
+  const [bannerBusy, setBannerBusy] = useState(false);
 
   useEffect(() => {
     if (!editing && user) {
@@ -33,6 +38,22 @@ export function SettingsPage() {
       setClearAvatar(false);
     }
   }, [user, editing]);
+
+  useEffect(() => {
+    if (!user) {
+      setMyAuthor(null);
+      return;
+    }
+    let cancelled = false;
+    void api.getMyAuthor()
+      .then((a) => {
+        if (!cancelled) setMyAuthor(a?.status === 'approved' ? a : null);
+      })
+      .catch(() => {
+        if (!cancelled) setMyAuthor(null);
+      });
+    return () => { cancelled = true; };
+  }, [user?.id]);
 
   if (!user) {
     return (
@@ -57,8 +78,6 @@ export function SettingsPage() {
     setPreview(user.avatar_url ?? null);
     setAvatarBlob(null);
     setClearAvatar(false);
-    setMsg('');
-    setError('');
   }
 
   function cancelEdit() {
@@ -68,12 +87,10 @@ export function SettingsPage() {
     setPreview(user.avatar_url ?? null);
     setAvatarBlob(null);
     setClearAvatar(false);
-    setError('');
   }
 
   async function onPickFile(file: File | undefined) {
     if (!file) return;
-    setError('');
     try {
       const blob = await compressAvatarFile(file);
       const url = URL.createObjectURL(blob);
@@ -81,14 +98,12 @@ export function SettingsPage() {
       setAvatarBlob(blob);
       setClearAvatar(false);
     } catch (e) {
-      setError(errMessage(e));
+      toast.error(errMessage(e));
     }
   }
 
   async function saveProfile(e: React.FormEvent) {
     e.preventDefault();
-    setError('');
-    setMsg('');
     setSaving(true);
     try {
       const next = await api.updateProfile({
@@ -97,14 +112,14 @@ export function SettingsPage() {
         clear_avatar: clearAvatar,
       });
       await refresh();
-      setMsg('บันทึกแล้ว');
+      toast.ok('บันทึกแล้ว');
       setEditing(false);
       setAvatarBlob(null);
       setClearAvatar(false);
       setPreview(next.avatar_url ?? null);
       nav(profilePathFor(next), { replace: true });
     } catch (err) {
-      setError(errMessage(err));
+      toast.error(errMessage(err));
     } finally {
       setSaving(false);
     }
@@ -114,6 +129,47 @@ export function SettingsPage() {
     await logout();
     nav('/');
   }
+
+  async function onPickBanner(file: File | undefined) {
+    if (!file || !api.updateAuthorBanner) return;
+    setBannerBusy(true);
+    try {
+      const out = await optimizeImageFile(file, { maxEdge: 1920, quality: 0.82, maxBytes: 900_000 });
+      const next = await api.updateAuthorBanner({ banner_blob: out.blob });
+      setMyAuthor((prev) => (prev ? {
+        ...prev,
+        banner_url: next.banner_url ?? null,
+        banner_path: null,
+      } : prev));
+      toast.ok('อัปเดตพื้นหลัง Creator แล้ว');
+    } catch (e) {
+      toast.error(errMessage(e));
+    } finally {
+      setBannerBusy(false);
+      if (bannerRef.current) bannerRef.current.value = '';
+    }
+  }
+
+  async function clearBanner() {
+    if (!api.updateAuthorBanner) return;
+    setBannerBusy(true);
+    try {
+      const next = await api.updateAuthorBanner({ clear_banner: true });
+      setMyAuthor((prev) => (prev ? {
+        ...prev,
+        banner_url: next.banner_url ?? null,
+        banner_path: null,
+      } : prev));
+      toast.ok('ล้างพื้นหลังแล้ว');
+    } catch (e) {
+      toast.error(errMessage(e));
+    } finally {
+      setBannerBusy(false);
+    }
+  }
+
+  const bannerUrl = myAuthor?.banner_url?.trim() || '';
+  const canEditBanner = Boolean(myAuthor && api.updateAuthorBanner);
 
   return (
     <>
@@ -197,8 +253,6 @@ export function SettingsPage() {
               {isMock && <Badge kind="ex">บัญชีตัวอย่าง</Badge>}
             </>
           )}
-          {msg && <div style={{ fontSize: 12, color: 'var(--primary)', marginTop: 6 }}>{msg}</div>}
-          {error && <div style={{ fontSize: 12, color: 'var(--danger)', marginTop: 6 }}>{error}</div>}
         </div>
         {!editing && (
           <button type="button" className="btn btn-ghost" style={{ minHeight: 36, padding: '0 10px', color: 'var(--text-muted)' }} onClick={startEdit}>
@@ -207,7 +261,76 @@ export function SettingsPage() {
         )}
       </div>
 
-      <div className="sec" style={{ paddingTop: 0 }}>
+      {canEditBanner ? (
+        <>
+          <div className="sec" style={{ paddingTop: 0 }}>
+            <h2 style={{ fontSize: 15, color: 'var(--text-muted)', fontWeight: 500 }}>โปรไฟล์ Creator</h2>
+          </div>
+          <div className="settings-group">
+            <div className="item settings-banner-item">
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div>ภาพพื้นหลังการ์ดโปรไฟล์</div>
+                <div className="sub">แสดงบนการ์ดโปรไฟล์ /u และหน้า Creator</div>
+                <div
+                  className={`settings-banner-preview${bannerUrl ? ' has-img' : ''}`}
+                  style={bannerUrl ? { backgroundImage: `url(${JSON.stringify(bannerUrl)})` } : undefined}
+                  aria-hidden
+                />
+                <div className="settings-banner-actions">
+                  <input
+                    ref={bannerRef}
+                    type="file"
+                    accept="image/*"
+                    hidden
+                    onChange={(e) => {
+                      void onPickBanner(e.target.files?.[0]);
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    disabled={bannerBusy}
+                    onClick={() => bannerRef.current?.click()}
+                  >
+                    <IconImage size={16} />
+                    <span>{bannerBusy ? 'กำลังอัปโหลด…' : bannerUrl ? 'เปลี่ยนพื้นหลัง' : 'ตั้งพื้นหลัง'}</span>
+                  </button>
+                  {bannerUrl ? (
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      disabled={bannerBusy}
+                      onClick={() => { void clearBanner(); }}
+                    >
+                      <IconX size={16} />
+                      <span>ล้าง</span>
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+            </div>
+            <Link to={`/authors/${myAuthor!.id}`} className="item">
+              ดูหน้า Creator
+              <span className="r"><IconChevronRight size={18} className="settings-row-ic" /></span>
+            </Link>
+          </div>
+        </>
+      ) : null}
+
+      <div className="sec" style={{ paddingTop: canEditBanner ? undefined : 0 }}>
+        <h2 style={{ fontSize: 15, color: 'var(--text-muted)', fontWeight: 500 }}>ความปลอดภัย</h2>
+      </div>
+      <div className="settings-group">
+        <Link to="/me/settings/devices" className="item">
+          อุปกรณ์ที่เข้าสู่ระบบ
+          <span className="r">
+            สูงสุด 5 เครื่อง
+            <IconChevronRight size={18} className="settings-row-ic" />
+          </span>
+        </Link>
+      </div>
+
+      <div className="sec">
         <h2 style={{ fontSize: 15, color: 'var(--text-muted)', fontWeight: 500 }}>การแสดงผล</h2>
       </div>
       <div className="settings-group">
@@ -216,11 +339,10 @@ export function SettingsPage() {
             ธีมสว่าง / มืด
             <div className="sub">ตอนนี้: {theme === 'dark' ? 'มืด' : 'สว่าง'} (UI)</div>
           </div>
-          <button
-            type="button"
-            className={`settings-toggle${theme === 'light' ? ' on' : ''}`}
-            aria-label="สลับธีม"
-            onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')}
+          <Switch
+            checked={theme === 'light'}
+            onChange={(on) => setTheme(on ? 'light' : 'dark')}
+            aria-label="สลับธีมสว่าง"
           />
         </div>
         <div className="item">

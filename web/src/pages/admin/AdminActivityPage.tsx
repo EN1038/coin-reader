@@ -1,145 +1,133 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Badge } from '../../components/Badge';
 import { AdminPageHeader } from '../../components/AdminModal';
 import { PillMenu } from '../../components/PillMenu';
-import { IconSearch } from '../../components/icons';
-import {
-  mockDb,
-  type ActivityAction,
-  type ActivityLogEntry,
-} from '../../lib/mock/store';
+import { SearchInput } from '../../components/TextInput';
+import { toast } from '../../components/Toast';
+import { PageLoading } from '../../components/PageLoading';
+import { errMessage, useApp } from '../../context/AppContext';
+import type { AdminActivityRow } from '../../lib/api';
+import { api, isMockMode } from '../../lib/supabase';
 
-type FilterAction = 'all' | ActivityAction;
+type FilterAction = 'all' | string;
 
 const ACTION_OPTIONS: { value: FilterAction; label: string }[] = [
   { value: 'all', label: 'ทุกประเภท' },
-  { value: 'work_create', label: 'สร้างเรื่อง' },
-  { value: 'work_update', label: 'อัปเดตเรื่อง' },
-  { value: 'chapter_create', label: 'สร้างตอน' },
-  { value: 'chapter_update', label: 'อัปเดตตอน' },
-  { value: 'work_status', label: 'เปลี่ยนสถานะ' },
-  { value: 'category_upsert', label: 'หมวดหมู่' },
-  { value: 'category_delete', label: 'ลบหมวด' },
-  { value: 'banner_upsert', label: 'แบนเนอร์' },
-  { value: 'banner_delete', label: 'ลบแบนเนอร์' },
-  { value: 'site_asset_update', label: 'ภาพเริ่มต้น' },
-  { value: 'site_asset_reset', label: 'รีเซ็ตภาพ' },
-  { value: 'author_review', label: 'คิวนักแปล' },
-  { value: 'takedown_review', label: 'Takedown' },
+  { value: 'ADMIN_WORK_STATUS', label: 'สถานะเรื่อง' },
+  { value: 'ADMIN_AUTHOR_STATUS', label: 'สถานะ Creator' },
+  { value: 'ADMIN_AUTHOR_REVIEW', label: 'รีวิว Creator' },
+  { value: 'ADMIN_GRANT_GOLD', label: 'เติม Gold' },
+  { value: 'ADMIN_REVIEW_REPORT', label: 'รายงาน' },
+  { value: 'ADMIN_REVIEW_TAKEDOWN', label: 'Takedown' },
+  { value: 'ADMIN_APPROVE_WORK', label: 'อนุมัติเรื่อง' },
+  { value: 'ADMIN_REJECT_WORK', label: 'ส่งกลับเรื่อง' },
+  // mock-friendly filters
+  { value: 'work_status', label: 'เปลี่ยนสถานะ (mock)' },
+  { value: 'author_review', label: 'จัดการ Creator (mock)' },
+  { value: 'work_create', label: 'สร้างเรื่อง (mock)' },
+  { value: 'chapter_create', label: 'สร้างตอน (mock)' },
 ];
 
-function actionBadgeKind(action: ActivityAction): 'ok' | 'note' | 'danger' | 'ex' {
-  if (action === 'work_status' || action === 'takedown_review' || action === 'category_delete') return 'danger';
-  if (action === 'author_review') return 'note';
-  if (action.startsWith('chapter')) return 'ex';
+function actionBadgeKind(action: string): 'ok' | 'note' | 'danger' | 'ex' {
+  const a = action.toUpperCase();
+  if (a.includes('TAKEDOWN') || a.includes('SUSPEND') || a.includes('REJECT') || a.includes('STATUS')) return 'danger';
+  if (a.includes('AUTHOR') || a.includes('REVIEW') || a.includes('REPORT')) return 'note';
+  if (a.includes('CHAPTER') || a.includes('GRANT')) return 'ex';
   return 'ok';
 }
 
-function actionLabel(action: ActivityAction): string {
-  return ACTION_OPTIONS.find((o) => o.value === action)?.label ?? action;
+function actionLabel(action: string): string {
+  return ACTION_OPTIONS.find((o) => o.value === action)?.label ?? action.replace(/^ADMIN_/, '').replace(/_/g, ' ');
 }
 
 export function AdminActivityPage() {
+  const { isMock } = useApp();
+  const useMock = isMock || isMockMode;
   const [q, setQ] = useState('');
   const [action, setAction] = useState<FilterAction>('all');
+  const [rows, setRows] = useState<AdminActivityRow[]>([]);
+  const [loading, setLoading] = useState(true);
   const [tick, setTick] = useState(0);
-  void tick;
 
-  const rows = useMemo(
-    () => mockDb.listActivityLog({ q, action, limit: 200 }),
-    [q, action, tick],
-  );
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    const load = api.listAdminActivity
+      ? api.listAdminActivity({
+          q: q.trim() || undefined,
+          action: action === 'all' ? undefined : action,
+          limit: 200,
+        })
+      : Promise.resolve([] as AdminActivityRow[]);
+    load
+      .then((list) => {
+        if (!cancelled) setRows(list);
+      })
+      .catch((e) => {
+        if (!cancelled) {
+          setRows([]);
+          toast.error(errMessage(e));
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => { cancelled = true; };
+  }, [q, action, tick, useMock]);
 
-  function refresh() {
-    setTick((n) => n + 1);
-  }
-
-  function linkFor(e: ActivityLogEntry) {
-    if (e.target_type === 'author') return `/admin/authors/${e.target_id}`;
-    if (e.work_id || e.target_type === 'work' || e.target_type === 'chapter') return '/admin/works';
-    if (e.target_type === 'category') return '/admin/categories';
-    if (e.target_type === 'banner') return '/admin/banners';
-    if (e.target_type === 'site_asset') return '/admin/assets';
-    if (e.target_type === 'takedown') return '/admin/takedowns';
-    return null;
+  function linkFor(e: AdminActivityRow) {
+    if (e.target_table === 'authors' || e.target_table === 'author') {
+      return e.target_id ? `/admin/authors/${e.target_id}` : '/admin/authors';
+    }
+    if (e.work_id || e.target_table === 'works' || e.target_table === 'work' || e.target_table === 'chapters') {
+      return '/admin/works';
+    }
+    return '/admin';
   }
 
   return (
     <div className="admin-page">
       <AdminPageHeader
-        title="บันทึกการอัปเดต"
-        desc="ใครสร้าง/แก้เรื่อง ตอน หมวด หรือเปลี่ยนสถานะ — จาก mock store"
+        title="บันทึกอัปเดต"
+        desc={useMock ? 'กิจกรรมจาก mock store' : 'จาก audit_log บน Supabase'}
+        action={(
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setTick((n) => n + 1)}>
+            รีเฟรช
+          </button>
+        )}
       />
-
       <div className="admin-toolbar">
-        <label className="admin-search">
-          <IconSearch size={18} className="admin-search-icon" />
-          <input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="ค้นหาผู้ทำ / เรื่อง / สรุป"
-            aria-label="ค้นหาบันทึก"
-          />
-        </label>
-        <PillMenu
-          value={action}
-          options={ACTION_OPTIONS}
-          onChange={setAction}
-          ariaLabel="กรองประเภท"
+        <SearchInput
+          variant="pill"
+          size="sm"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          onClear={() => setQ('')}
+          placeholder="ค้นหา"
+          aria-label="ค้นหา"
         />
-        <button type="button" className="btn btn-ghost btn-sm" onClick={refresh}>
-          รีเฟรช
-        </button>
+        <PillMenu value={action} options={ACTION_OPTIONS} onChange={setAction} ariaLabel="กรองประเภท" />
         <span className="muted" style={{ fontSize: 12 }}>{rows.length} รายการ</span>
       </div>
-
-      <div className="card admin-table-card">
-        <table className="admin-table">
-          <thead>
-            <tr>
-              <th>เวลา</th>
-              <th>ผู้ทำ</th>
-              <th>ประเภท</th>
-              <th>สรุป</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((e) => {
-              const href = linkFor(e);
-              return (
-                <tr key={e.id}>
-                  <td className="muted" style={{ fontSize: 12, whiteSpace: 'nowrap' }}>
-                    {new Date(e.at).toLocaleString('th-TH')}
-                  </td>
-                  <td style={{ fontWeight: 600 }}>{e.actor_name}</td>
-                  <td>
-                    <Badge kind={actionBadgeKind(e.action)}>{actionLabel(e.action)}</Badge>
-                  </td>
-                  <td>
-                    <div style={{ fontWeight: 600 }}>{e.summary}</div>
-                    {e.work_title && e.work_title !== e.summary && (
-                      <div className="muted" style={{ fontSize: 11 }}>{e.work_title}</div>
-                    )}
-                  </td>
-                  <td style={{ whiteSpace: 'nowrap' }}>
-                    {href && (
-                      <Link className="btn btn-ghost btn-sm" to={href}>
-                        เปิด
-                      </Link>
-                    )}
-                  </td>
-                </tr>
-              );
-            })}
-            {!rows.length && (
-              <tr>
-                <td colSpan={5} className="muted" style={{ padding: 20 }}>ยังไม่มีบันทึก</td>
-              </tr>
-            )}
-          </tbody>
-        </table>
+      <div className="admin-list">
+        {loading && (
+          <div className="admin-list-item">
+            <PageLoading variant="inline" label="กำลังโหลดบันทึก…" />
+          </div>
+        )}
+        {!loading && rows.map((e) => (
+          <Link key={e.id} to={linkFor(e)} className="admin-list-item" style={{ display: 'block', textDecoration: 'none', color: 'inherit' }}>
+            <div className="row-between">
+              <div style={{ fontWeight: 700 }}>{e.summary}</div>
+              <Badge kind={actionBadgeKind(e.action)}>{actionLabel(e.action)}</Badge>
+            </div>
+            <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>
+              {e.actor_name} · {new Date(e.created_at).toLocaleString('th-TH')}
+            </div>
+          </Link>
+        ))}
+        {!loading && !rows.length && <div className="admin-list-item muted">ยังไม่มีบันทึก</div>}
       </div>
     </div>
   );

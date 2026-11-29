@@ -1,14 +1,18 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { mockDb } from '../../lib/mock/store';
 import { AdminModal, AdminPageHeader } from '../../components/AdminModal';
+import { AdminChartCard, AdminViewsBars } from '../../components/AdminDashChart';
 import { PillMenu } from '../../components/PillMenu';
-import { Badge } from '../../components/Badge';
-import { api } from '../../lib/supabase';
+import { PageLoading } from '../../components/PageLoading';
+import { api, isMockMode } from '../../lib/supabase';
+import type { AdminDashboardDay, AdminDashboardStats } from '../../lib/api';
 import type { CategoryIconKey } from '../../lib/types';
-import { CategoryIcon } from '../../components/icons';
-import { errMessage } from '../../context/AppContext';
+import { CategoryIcon, IconCoin, IconTrend } from '../../components/icons';
+import { errMessage, useApp } from '../../context/AppContext';
 import { useSiteAsset } from '../../context/SiteAssetsContext';
+import { mockDb } from '../../lib/mock/store';
+import { TextInput } from '../../components/TextInput';
+import { toast } from '../../components/Toast';
 
 const ICON_KEYS: CategoryIconKey[] = ['book', 'zap', 'sparkles', 'heart', 'ghost', 'masks', 'rocket', 'search'];
 
@@ -35,38 +39,135 @@ function Stat({
   );
 }
 
+const EMPTY: AdminDashboardStats = {
+  gold_liability: 0,
+  diamond_outstanding: 0,
+  topup_today: 0,
+  gmv_today: 0,
+  works_published: 0,
+  works_total: 0,
+  chapters_published: 0,
+  views_total: 0,
+  categories_active: 0,
+  authors_pending: 0,
+  payouts_pending: 0,
+  reports_open: 0,
+  takedowns_open: 0,
+  recent: [],
+  top_works: [],
+  series_30d: [],
+};
+
+function emptySeries(days = 30): AdminDashboardDay[] {
+  const out: AdminDashboardDay[] = [];
+  const fmt = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Bangkok',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  });
+  const base = new Date();
+  for (let i = days - 1; i >= 0; i -= 1) {
+    const d = new Date(base);
+    d.setDate(d.getDate() - i);
+    out.push({ day: fmt.format(d), topup: 0, gmv: 0, unlocks: 0 });
+  }
+  return out;
+}
+
+function dayTick(isoDay: string) {
+  const parts = isoDay.split('-');
+  if (parts.length !== 3) return isoDay;
+  return `${Number(parts[2])}/${Number(parts[1])}`;
+}
+
 export function AdminDashboard() {
-  const s = mockDb.adminSummary();
+  const { isMock } = useApp();
+  const useMock = isMock || isMockMode;
   const goldIcon = useSiteAsset('currency_gold');
   const diamondIcon = useSiteAsset('currency_diamond');
+  const [dash, setDash] = useState<AdminDashboardStats>(EMPTY);
+  const [loading, setLoading] = useState(true);
   const [catOpen, setCatOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
   const [name, setName] = useState('');
   const [slug, setSlug] = useState('');
   const [iconKey, setIconKey] = useState<CategoryIconKey>('book');
+  const [topupRange, setTopupRange] = useState<7 | 14 | 30>(30);
+  const [gmvRange, setGmvRange] = useState<7 | 14 | 30>(30);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    (async () => {
+      try {
+        if (api.adminDashboardStats) {
+          const s = await api.adminDashboardStats();
+          if (cancelled) return;
+          setDash({
+            ...s,
+            series_30d: s.series_30d?.length ? s.series_30d : emptySeries(30),
+          });
+          return;
+        }
+        const summary = useMock ? mockDb.adminSummary() : null;
+        if (cancelled) return;
+        setDash({
+          ...EMPTY,
+          gold_liability: summary?.gold_liability ?? 0,
+          diamond_outstanding: summary?.diamond_outstanding ?? 0,
+          topup_today: summary?.topup_today ?? 0,
+          gmv_today: summary?.gmv_today ?? 0,
+          works_published: summary?.works_published ?? 0,
+          works_total: summary?.works_total ?? 0,
+          chapters_published: summary?.chapters_published ?? 0,
+          views_total: summary?.views_total ?? 0,
+          categories_active: summary?.categories_active ?? 0,
+          authors_pending: summary?.authors_pending ?? 0,
+          payouts_pending: summary?.payouts_pending ?? 0,
+          reports_open: summary?.reports_open ?? 0,
+          takedowns_open: summary?.takedowns_open ?? 0,
+          series_30d: emptySeries(30),
+        });
+      } catch (e) {
+        if (!cancelled) {
+          setDash({ ...EMPTY, series_30d: emptySeries(30) });
+          toast.error(errMessage(e));
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [useMock]);
+
+  const series = dash.series_30d?.length ? dash.series_30d : emptySeries(30);
+
+  const topupSlice = useMemo(() => series.slice(-topupRange), [series, topupRange]);
+  const gmvSlice = useMemo(() => series.slice(-gmvRange), [series, gmvRange]);
+
+  const topupValues = topupSlice.map((d) => d.topup);
+  const topupLabels = topupSlice.map((d) => dayTick(d.day));
+  const gmvValues = gmvSlice.map((d) => d.gmv);
+  const gmvLabels = gmvSlice.map((d) => dayTick(d.day));
+
+  const topupTotal = topupValues.reduce((a, b) => a + b, 0);
+  const gmvTotal = gmvValues.reduce((a, b) => a + b, 0);
+  const topupAvg = topupValues.length ? topupTotal / topupValues.length : 0;
+  const gmvAvg = gmvValues.length ? gmvTotal / gmvValues.length : 0;
 
   const todos = [
-    { to: '/admin/authors', label: 'คิวอนุมัตินักแปล', n: s.authors_pending },
-    { to: '/admin/payouts', label: 'ถอน Diamond รอตรวจ', n: s.payouts_pending },
-    { to: '/admin/reports', label: 'รายงานรอตรวจ', n: s.reports_open },
-    { to: '/admin/takedowns', label: 'Takedown เปิด', n: s.takedowns_open },
+    { to: '/admin/users', label: 'เติม Gold', n: 0 },
+    { to: '/admin/authors', label: 'คิวอนุมัติ Creator', n: dash.authors_pending },
+    { to: '/admin/tiers', label: 'ระดับสมาชิก Creator', n: 0 },
+    { to: '/admin/payouts', label: 'ถอน Diamond รอตรวจ', n: dash.payouts_pending },
+    { to: '/admin/reports', label: 'รายงานรอตรวจ', n: dash.reports_open },
+    { to: '/admin/takedowns', label: 'Takedown เปิด', n: dash.takedowns_open },
   ];
-
-  const recentLedger = useMemo(
-    () => [...mockDb.getState().ledger].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 6),
-    [],
-  );
-
-  const topWorks = useMemo(
-    () => [...mockDb.works].sort((a, b) => b.views - a.views).slice(0, 5),
-    [],
-  );
 
   async function createCategory(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
-    setError('');
     try {
       await api.upsertCategory({
         name: name.trim(),
@@ -79,18 +180,23 @@ export function AdminDashboard() {
       setName('');
       setSlug('');
       setIconKey('book');
+      toast.ok('สร้างหมวดแล้ว');
     } catch (err) {
-      setError(errMessage(err));
+      toast.error(errMessage(err));
     } finally {
       setBusy(false);
     }
+  }
+
+  if (loading) {
+    return <PageLoading label="กำลังโหลดแดชบอร์ด…" />;
   }
 
   return (
     <div className="admin-page">
       <AdminPageHeader
         title="Dashboard"
-        desc="ภาพรวมแพลตฟอร์ม · คิวงาน · กิจกรรมล่าสุด"
+        desc={useMock ? 'ภาพรวม mock · กราฟจาก ledger จำลอง' : 'ภาพรวมจาก Supabase · กราฟรายวันจริง'}
         action={
           <button type="button" className="btn btn-primary" onClick={() => setCatOpen(true)}>
             + สร้างหมวด
@@ -98,22 +204,51 @@ export function AdminDashboard() {
         }
       />
 
+      <div className="admin-section-h" style={{ marginTop: 0 }}>เศรษฐกิจ</div>
+      <div className="stat-grid admin-stat-4">
+        <Stat label="Gold ในระบบ" value={dash.gold_liability} icon={goldIcon} sub="liability นักอ่าน" />
+        <Stat label="Diamond ค้างจ่าย" value={dash.diamond_outstanding} icon={diamondIcon} sub="รวม Creator" />
+        <Stat label="เติมวันนี้" value={dash.topup_today} icon={goldIcon} />
+        <Stat label="GMV วันนี้" value={dash.gmv_today} icon={goldIcon} sub="ปลดล็อก + ทิป" />
+      </div>
+
+      <div className="admin-dash-charts">
+        <AdminChartCard
+          title="เติม Gold"
+          subtitle="กระแสเข้า wallet (admin / promo / เช็คอิน…)"
+          icon={<IconCoin size={18} />}
+          accent="var(--accent-coin, #F5B942)"
+          total={topupTotal}
+          avg={topupAvg}
+          range={topupRange}
+          onRange={setTopupRange}
+          values={topupValues}
+          labels={topupLabels}
+          metric="เติม Gold"
+        />
+        <AdminChartCard
+          title="GMV"
+          subtitle="ปลดล็อกตอน / เรื่อง + ทิป"
+          icon={<IconTrend size={18} />}
+          accent="var(--primary)"
+          total={gmvTotal}
+          avg={gmvAvg}
+          range={gmvRange}
+          onRange={setGmvRange}
+          values={gmvValues}
+          labels={gmvLabels}
+          metric="GMV"
+        />
+      </div>
+
       <div className="admin-dash-grid">
         <div>
-          <div className="admin-section-h" style={{ marginTop: 0 }}>เศรษฐกิจ</div>
-          <div className="stat-grid admin-stat-4">
-            <Stat label="Gold ในระบบ" value={s.gold_liability} icon={goldIcon} sub="liability นักอ่าน" />
-            <Stat label="Diamond ค้างจ่าย" value={s.diamond_outstanding} icon={diamondIcon} sub="รวมนักแปล" />
-            <Stat label="เติมวันนี้" value={s.topup_today} icon={goldIcon} />
-            <Stat label="GMV วันนี้" value={s.gmv_today} icon={goldIcon} sub="ปลดล็อก + ทิป" />
-          </div>
-
           <div className="admin-section-h">การใช้งาน</div>
           <div className="stat-grid admin-stat-4">
-            <Stat label="เรื่องเผยแพร่" value={s.works_published} sub={`ทั้งหมด ${s.works_total}`} />
-            <Stat label="ตอนเผยแพร่" value={s.chapters_published} />
-            <Stat label="วิวรวม" value={s.views_total} />
-            <Stat label="หมวดที่เปิด" value={s.categories_active} />
+            <Stat label="เรื่องเผยแพร่" value={dash.works_published} sub={`ทั้งหมด ${dash.works_total}`} />
+            <Stat label="ตอนเผยแพร่" value={dash.chapters_published} />
+            <Stat label="วิวรวม" value={dash.views_total} />
+            <Stat label="หมวดที่เปิด" value={dash.categories_active} />
           </div>
 
           <div className="admin-section-h">ต้องทำวันนี้</div>
@@ -130,11 +265,21 @@ export function AdminDashboard() {
         <div className="admin-dash-side">
           <div className="admin-panel">
             <div className="admin-panel-h">
+              <span>เรื่องยอดวิวสูง</span>
+              <Link to="/admin/works">จัดการ</Link>
+            </div>
+            <div className="admin-panel-pad">
+              <AdminViewsBars items={dash.top_works} />
+            </div>
+          </div>
+
+          <div className="admin-panel">
+            <div className="admin-panel-h">
               <span>ธุรกรรมล่าสุด</span>
               <Link to="/admin/ledger">ดูทั้งหมด</Link>
             </div>
             <ul className="admin-feed">
-              {recentLedger.map((e) => (
+              {dash.recent.map((e) => (
                 <li key={e.id}>
                   <div>
                     <strong>{e.label}</strong>
@@ -145,37 +290,17 @@ export function AdminDashboard() {
                   </em>
                 </li>
               ))}
-              {!recentLedger.length && <li className="muted">ยังไม่มีรายการ</li>}
-            </ul>
-          </div>
-
-          <div className="admin-panel">
-            <div className="admin-panel-h">
-              <span>เรื่องยอดวิวสูง</span>
-              <Link to="/admin/works">จัดการ</Link>
-            </div>
-            <ul className="admin-feed">
-              {topWorks.map((w, i) => (
-                <li key={w.id}>
-                  <div>
-                    <strong>{i + 1}. {w.title}</strong>
-                    <span className="muted">{w.category} · <Badge kind="ex">{w.rating}</Badge></span>
-                  </div>
-                  <em>{w.views.toLocaleString('th-TH')}</em>
-                </li>
-              ))}
+              {!dash.recent.length && <li className="muted">ยังไม่มีรายการ</li>}
             </ul>
           </div>
 
           <div className="admin-panel">
             <div className="admin-panel-h"><span>ทางลัด</span></div>
             <div className="admin-quick">
-              <Link className="btn btn-ghost btn-sm" to="/admin/works">ผลงาน</Link>
-              <Link className="btn btn-ghost btn-sm" to="/admin/categories">หมวดหมู่</Link>
-              <Link className="btn btn-ghost btn-sm" to="/admin/authors">คิวนักแปล</Link>
+              <Link className="btn btn-ghost btn-sm" to="/admin/users">ผู้ใช้ / เติม Gold</Link>
+              <Link className="btn btn-ghost btn-sm" to="/admin/authors">จัดการ Creator</Link>
               <Link className="btn btn-ghost btn-sm" to="/admin/payouts">ถอนเงิน</Link>
-              <Link className="btn btn-ghost btn-sm" to="/admin/reports">รายงาน</Link>
-              <Link className="btn btn-ghost btn-sm" to="/admin/takedowns">Takedown</Link>
+              <Link className="btn btn-ghost btn-sm" to="/admin/works">ผลงาน</Link>
             </div>
           </div>
         </div>
@@ -185,11 +310,21 @@ export function AdminDashboard() {
         <form className="admin-modal-form" onSubmit={createCategory}>
           <label className="field">
             <span>ชื่อที่แสดง</span>
-            <input required value={name} onChange={(e) => setName(e.target.value)} />
+            <TextInput
+              required
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              aria-label="ชื่อหมวดหมู่"
+            />
           </label>
           <label className="field">
             <span>Slug</span>
-            <input value={slug} placeholder="auto จากชื่อได้" onChange={(e) => setSlug(e.target.value)} />
+            <TextInput
+              value={slug}
+              placeholder="auto จากชื่อได้"
+              onChange={(e) => setSlug(e.target.value)}
+              aria-label="slug หมวดหมู่"
+            />
           </label>
           <div className="field">
             <span>ไอคอน</span>
@@ -207,7 +342,6 @@ export function AdminDashboard() {
               <span className="admin-cat-preview"><CategoryIcon name={iconKey} size={22} /></span>
             </div>
           </div>
-          {error && <p className="admin-form-error">{error}</p>}
           <div className="admin-modal-actions">
             <button type="button" className="btn btn-ghost" onClick={() => setCatOpen(false)}>ยกเลิก</button>
             <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? '…' : 'บันทึก'}</button>

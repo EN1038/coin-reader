@@ -1,86 +1,271 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Badge } from '../../components/Badge';
 import { AdminModal, AdminPageHeader } from '../../components/AdminModal';
+import {
+  DateRangePicker,
+  inDateRange,
+  type DateRangeValue,
+} from '../../components/DateRangePicker';
 import { PillMenu } from '../../components/PillMenu';
-import { mockDb, type AuthorRecord, type AuthorStatus } from '../../lib/mock/store';
+import { IconX } from '../../components/icons';
+import { SearchInput, TextInput } from '../../components/TextInput';
+import { api } from '../../lib/supabase';
+import type { AuthorRecord, AuthorStatus } from '../../lib/types';
+import { errMessage } from '../../context/AppContext';
+import { toast } from '../../components/Toast';
+import { PageLoading } from '../../components/PageLoading';
 
 type AuthorFilter = 'all' | AuthorStatus;
 
 const AUTHOR_STATUS_OPTIONS: { value: AuthorFilter; label: string }[] = [
   { value: 'all', label: 'ทุกสถานะ' },
-  { value: 'pending', label: 'pending' },
-  { value: 'approved', label: 'approved' },
-  { value: 'rejected', label: 'rejected' },
-  { value: 'suspended', label: 'suspended' },
+  { value: 'pending', label: 'รอตรวจ' },
+  { value: 'approved', label: 'อนุมัติแล้ว' },
+  { value: 'rejected', label: 'ไม่อนุมัติ' },
+  { value: 'suspended', label: 'ระงับ' },
 ];
 
+function statusBadgeKind(status: AuthorStatus): 'ok' | 'note' | 'danger' {
+  if (status === 'approved') return 'ok';
+  if (status === 'pending') return 'note';
+  return 'danger';
+}
+
+function statusLabel(status: AuthorStatus): string {
+  if (status === 'approved') return 'อนุมัติแล้ว';
+  if (status === 'pending') return 'รอตรวจ';
+  if (status === 'rejected') return 'ไม่อนุมัติ';
+  if (status === 'suspended') return 'ระงับ';
+  return status;
+}
+
 export function AdminAuthorsPage() {
-  const [tick, setTick] = useState(0);
+  const [list, setList] = useState<AuthorRecord[]>([]);
   const [selected, setSelected] = useState<AuthorRecord | null>(null);
-  const [rejectReason, setRejectReason] = useState('เอกสารไม่ครบ (mock)');
+  const [rejectReason, setRejectReason] = useState('เอกสารไม่ครบถ้วน กรุณาสมัครใหม่');
+  const [suspendReason, setSuspendReason] = useState('ระงับโดยแอดมิน · ตรวจพฤติกรรม/เอกสาร');
   const [status, setStatus] = useState<AuthorFilter>('all');
-  const list = mockDb.listAuthorsRegistry();
-  void tick;
+  const [q, setQ] = useState('');
+  const [createdRange, setCreatedRange] = useState<DateRangeValue>({ from: null, to: null });
+  const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
 
-  const filtered = useMemo(
-    () => (status === 'all' ? list : list.filter((a) => a.status === status)),
-    [list, status, tick],
-  );
-
-  function refresh() {
-    setTick((n) => n + 1);
+  async function reload() {
+    setLoading(true);
+    try {
+      setList(await api.listAuthors('all'));
+    } catch (e) {
+      toast.error(errMessage(e));
+    } finally {
+      setLoading(false);
+    }
   }
 
-  function approve(id: string) {
-    mockDb.reviewAuthor(id, 'approved');
-    setSelected(null);
-    refresh();
+  useEffect(() => {
+    void reload();
+  }, []);
+
+  const filtered = useMemo(() => {
+    const hay = q.trim().toLowerCase();
+    const hasRange = !!(createdRange.from || createdRange.to);
+    return list.filter((a) => {
+      if (status !== 'all' && a.status !== status) return false;
+      if (hasRange && !inDateRange(a.created_at, createdRange)) return false;
+      if (!hay) return true;
+      return `${a.display_name} ${a.marketing_code ?? ''} ${a.portfolio_url ?? ''} ${a.user_id} ${a.id}`
+        .toLowerCase()
+        .includes(hay);
+    });
+  }, [list, status, q, createdRange]);
+
+  async function approve(id: string) {
+    setBusy(true);
+    try {
+      await api.reviewAuthor(id, 'approved', 'อนุมัติโดยแอดมินหลังตรวจใบสมัคร');
+      toast.ok('อนุมัติ Creator แล้ว');
+      setSelected(null);
+      await reload();
+    } catch (e) {
+      toast.error(errMessage(e));
+    } finally {
+      setBusy(false);
+    }
   }
 
-  function reject(id: string) {
-    mockDb.reviewAuthor(id, 'rejected', rejectReason.trim() || 'ไม่อนุมัติ');
-    setSelected(null);
-    setRejectReason('เอกสารไม่ครบ (mock)');
-    refresh();
+  async function reject(id: string) {
+    setBusy(true);
+    try {
+      await api.reviewAuthor(id, 'rejected', rejectReason.trim() || 'ไม่อนุมัติโดยแอดมิน');
+      toast.ok('ปฏิเสธใบสมัครแล้ว');
+      setSelected(null);
+      setRejectReason('เอกสารไม่ครบถ้วน กรุณาสมัครใหม่');
+      await reload();
+    } catch (e) {
+      toast.error(errMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function suspend(id: string) {
+    if (!api.setAuthorStatus) {
+      toast.error('API ระงับ Creator ยังไม่พร้อม');
+      return;
+    }
+    setBusy(true);
+    try {
+      await api.setAuthorStatus(id, 'suspended', suspendReason.trim());
+      toast.ok('ระงับ Creator แล้ว · ผลงานที่เผยแพร่จะถูกซ่อน');
+      setSelected(null);
+      await reload();
+    } catch (e) {
+      toast.error(errMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function reactivate(id: string) {
+    if (!api.setAuthorStatus) {
+      toast.error('API เปิดใช้งาน Creator ยังไม่พร้อม');
+      return;
+    }
+    setBusy(true);
+    try {
+      await api.setAuthorStatus(id, 'approved', 'เปิดใช้งานอีกครั้งโดยแอดมิน');
+      toast.ok('เปิดใช้งาน Creator แล้ว');
+      setSelected(null);
+      await reload();
+    } catch (e) {
+      toast.error(errMessage(e));
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
     <div className="admin-page">
-      <AdminPageHeader title="คิวนักแปล" desc="อนุมัติ / ปฏิเสธใบสมัคร — เปิด modal ตรวจรายละเอียด" />
-      <div className="admin-toolbar">
-        <PillMenu
-          value={status}
-          options={AUTHOR_STATUS_OPTIONS}
-          onChange={setStatus}
-          ariaLabel="กรองสถานะนักแปล"
-        />
-        <span className="muted" style={{ fontSize: 12 }}>{filtered.length} รายการ</span>
-      </div>
-      <div className="admin-list">
-        {filtered.map((a) => (
-          <div key={a.id} className="admin-list-item">
-            <div className="row-between" style={{ gap: 12 }}>
-              <button type="button" className="admin-linkish" onClick={() => setSelected(a)} style={{ textAlign: 'left' }}>
-                <div style={{ fontWeight: 700 }}>{a.display_name}</div>
-                <div className="muted" style={{ fontSize: 12 }}>{a.id} · user {a.user_id}</div>
-                {a.bio && <p style={{ fontSize: 13, marginTop: 6 }}>{a.bio}</p>}
-              </button>
-              <Badge kind={a.status === 'approved' ? 'ok' : a.status === 'pending' ? 'note' : 'danger'}>{a.status}</Badge>
-            </div>
-            <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
-              <Link to={`/admin/authors/${a.id}`} className="btn btn-ghost btn-sm">ดูเรื่อง / จัดการ</Link>
-              {a.status === 'pending' && (
-                <>
-                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSelected(a)}>ตรวจ</button>
-                  <button type="button" className="btn btn-primary btn-sm" onClick={() => approve(a.id)}>อนุมัติ</button>
-                  <button type="button" className="btn btn-danger btn-sm" onClick={() => setSelected(a)}>ปฏิเสธ…</button>
-                </>
+      <AdminPageHeader
+        title="จัดการ Creator"
+        desc="อนุมัติ / ปฏิเสธ / ระงับ Creator บน Supabase จริง"
+        action={(
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => { void reload(); }}>
+            รีเฟรช
+          </button>
+        )}
+      />
+
+      <div className="card admin-table-card" style={{ marginTop: 14 }}>
+        <div style={{ display: 'flex', gap: 10, marginBottom: 12, flexWrap: 'wrap', alignItems: 'center' }}>
+          <SearchInput
+            variant="pill"
+            size="sm"
+            placeholder="ค้นหาชื่อ / รหัสแนะนำ"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            onClear={() => setQ('')}
+            aria-label="ค้นหา Creator"
+            shellClassName="admin-users-search"
+          />
+          <PillMenu
+            value={status}
+            options={AUTHOR_STATUS_OPTIONS}
+            onChange={setStatus}
+            ariaLabel="กรองสถานะ Creator"
+          />
+          <DateRangePicker
+            value={createdRange}
+            onChange={setCreatedRange}
+            aria-label="กรองตามวันสมัคร"
+          />
+          {(createdRange.from || createdRange.to) && (
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => setCreatedRange({ from: null, to: null })}
+              aria-label="ล้างช่วงวันที่"
+            >
+              <IconX size={14} />
+              <span>ล้างวันที่</span>
+            </button>
+          )}
+          <span className="muted" style={{ fontSize: 12 }}>{filtered.length} รายการ</span>
+        </div>
+
+        {loading ? (
+          <PageLoading variant="inline" label="กำลังโหลด Creator…" />
+        ) : (
+          <table className="admin-table">
+            <thead>
+              <tr>
+                <th>Creator</th>
+                <th>สถานะ</th>
+                <th>วันสมัคร</th>
+                <th>รหัสแนะนำ</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.map((a) => (
+                <tr key={a.id}>
+                  <td>
+                    <button
+                      type="button"
+                      className="admin-linkish"
+                      onClick={() => setSelected(a)}
+                      style={{ textAlign: 'left' }}
+                    >
+                      <div style={{ fontWeight: 700 }}>{a.display_name}</div>
+                      <div className="muted" style={{ fontSize: 12 }}>user {a.user_id.slice(0, 8)}…</div>
+                    </button>
+                    {a.portfolio_url ? (
+                      <div className="muted" style={{ fontSize: 11, marginTop: 2, maxWidth: 220, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {a.portfolio_url}
+                      </div>
+                    ) : null}
+                  </td>
+                  <td>
+                    <Badge kind={statusBadgeKind(a.status)}>{statusLabel(a.status)}</Badge>
+                  </td>
+                  <td className="muted" style={{ fontSize: 12 }}>
+                    {a.created_at ? a.created_at.slice(0, 10) : '—'}
+                  </td>
+                  <td className="muted" style={{ fontSize: 12 }}>
+                    {a.marketing_code || '—'}
+                  </td>
+                  <td>
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                      <Link to={`/admin/authors/${a.id}`} className="btn btn-ghost btn-sm">ดูเรื่อง</Link>
+                      {a.status === 'pending' && (
+                        <>
+                          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSelected(a)}>ตรวจ</button>
+                          <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={() => { void approve(a.id); }}>อนุมัติ</button>
+                          <button type="button" className="btn btn-danger btn-sm" onClick={() => setSelected(a)}>ปฏิเสธ…</button>
+                        </>
+                      )}
+                      {a.status === 'approved' && (
+                        <button type="button" className="btn btn-danger btn-sm" onClick={() => setSelected(a)}>ระงับ…</button>
+                      )}
+                      {(a.status === 'suspended' || a.status === 'rejected') && (
+                        <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={() => { void reactivate(a.id); }}>
+                          เปิดใช้งาน
+                        </button>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+              {!filtered.length && (
+                <tr>
+                  <td colSpan={5} className="muted" style={{ textAlign: 'center', padding: 24 }}>
+                    ยังไม่มีใบสมัคร
+                  </td>
+                </tr>
               )}
-            </div>
-          </div>
-        ))}
-        {!filtered.length && <div className="admin-list-item muted">ยังไม่มีใบสมัคร</div>}
+            </tbody>
+          </table>
+        )}
       </div>
 
       <AdminModal
@@ -97,9 +282,17 @@ export function AdminAuthorsPage() {
               </div>
               <div>
                 <div className="muted" style={{ fontSize: 12 }}>สถานะ</div>
-                <Badge kind={selected.status === 'approved' ? 'ok' : selected.status === 'pending' ? 'note' : 'danger'}>
-                  {selected.status}
+                <Badge kind={statusBadgeKind(selected.status)}>
+                  {statusLabel(selected.status)}
                 </Badge>
+              </div>
+              <div>
+                <div className="muted" style={{ fontSize: 12 }}>วันสมัคร</div>
+                <div style={{ fontSize: 13 }}>{selected.created_at?.slice(0, 10) || '—'}</div>
+              </div>
+              <div>
+                <div className="muted" style={{ fontSize: 12 }}>รหัสแนะนำ (ดีลเริ่มต้น)</div>
+                <div>{selected.marketing_code || '—'}</div>
               </div>
               <div>
                 <div className="muted" style={{ fontSize: 12 }}>Author ID</div>
@@ -110,28 +303,64 @@ export function AdminAuthorsPage() {
                 <div style={{ fontSize: 12 }}>{selected.user_id}</div>
               </div>
             </div>
-            {selected.bio && (
-              <p style={{ fontSize: 14, marginTop: 12, lineHeight: 1.5 }}>{selected.bio}</p>
+            {selected.portfolio_url && (
+              <div style={{ marginTop: 10 }}>
+                <div className="muted" style={{ fontSize: 12 }}>ลิงก์เพจ</div>
+                <a
+                  href={selected.portfolio_url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="writer-text-link"
+                  style={{ wordBreak: 'break-all' }}
+                >
+                  {selected.portfolio_url}
+                </a>
+              </div>
             )}
             {selected.reject_reason && (
               <p className="muted" style={{ fontSize: 13, marginTop: 8 }}>เหตุผลก่อนหน้า: {selected.reject_reason}</p>
             )}
             {selected.status === 'pending' && (
               <>
-                <label className="field" style={{ marginTop: 12 }}>
-                  <span>เหตุผลถ้าปฏิเสธ</span>
-                  <input value={rejectReason} onChange={(e) => setRejectReason(e.target.value)} />
-                </label>
+                <div style={{ marginTop: 12 }}>
+                  <div className="muted" style={{ fontSize: 12, marginBottom: 4 }}>เหตุผลถ้าปฏิเสธ</div>
+                  <TextInput
+                    value={rejectReason}
+                    onChange={(e) => setRejectReason(e.target.value)}
+                    aria-label="เหตุผลถ้าปฏิเสธ"
+                  />
+                </div>
                 <div className="admin-modal-actions">
                   <button type="button" className="btn btn-ghost" onClick={() => setSelected(null)}>ปิด</button>
-                  <button type="button" className="btn btn-danger" onClick={() => reject(selected.id)}>ปฏิเสธ</button>
-                  <button type="button" className="btn btn-primary" onClick={() => approve(selected.id)}>อนุมัติ</button>
+                  <button type="button" className="btn btn-danger" disabled={busy} onClick={() => { void reject(selected.id); }}>ปฏิเสธ</button>
+                  <button type="button" className="btn btn-primary" disabled={busy} onClick={() => { void approve(selected.id); }}>อนุมัติ</button>
                 </div>
               </>
             )}
-            {selected.status !== 'pending' && (
+            {selected.status === 'approved' && (
+              <>
+                <div style={{ marginTop: 12 }}>
+                  <div className="muted" style={{ fontSize: 12, marginBottom: 4 }}>เหตุผลที่ระงับ</div>
+                  <TextInput
+                    value={suspendReason}
+                    onChange={(e) => setSuspendReason(e.target.value)}
+                    aria-label="เหตุผลที่ระงับ"
+                  />
+                </div>
+                <div className="admin-modal-actions">
+                  <button type="button" className="btn btn-ghost" onClick={() => setSelected(null)}>ปิด</button>
+                  <button type="button" className="btn btn-danger" disabled={busy} onClick={() => { void suspend(selected.id); }}>
+                    ระงับ Creator
+                  </button>
+                </div>
+              </>
+            )}
+            {(selected.status === 'suspended' || selected.status === 'rejected') && (
               <div className="admin-modal-actions">
                 <button type="button" className="btn btn-ghost" onClick={() => setSelected(null)}>ปิด</button>
+                <button type="button" className="btn btn-primary" disabled={busy} onClick={() => { void reactivate(selected.id); }}>
+                  เปิดใช้งานอีกครั้ง
+                </button>
               </div>
             )}
           </div>

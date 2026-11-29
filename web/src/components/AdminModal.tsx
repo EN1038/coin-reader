@@ -1,4 +1,5 @@
 import { useEffect, type ReactNode } from 'react';
+import { IconX } from './icons';
 
 /** Modal กลางจอสำหรับ CMS แอดมิน */
 export function AdminModal({
@@ -42,7 +43,7 @@ export function AdminModal({
         <div className="admin-modal-head">
           <h2>{title}</h2>
           <button type="button" className="admin-modal-x" onClick={onClose} aria-label="ปิด">
-            ×
+            <IconX size={18} />
           </button>
         </div>
         <div className="admin-modal-body">{children}</div>

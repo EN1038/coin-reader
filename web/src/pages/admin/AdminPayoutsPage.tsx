@@ -1,10 +1,15 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Badge } from '../../components/Badge';
 import { AdminPageHeader } from '../../components/AdminModal';
 import { PillMenu } from '../../components/PillMenu';
-import { mockDb, type PayoutStatus } from '../../lib/mock/store';
+import { MockBanner } from '../../components/MockBanner';
+import { useApp, errMessage } from '../../context/AppContext';
+import type { AdminPayoutRow, PayoutPlatformSettings } from '../../lib/api';
+import { api, isMockMode } from '../../lib/supabase';
+import { TextInput } from '../../components/TextInput';
+import { toast } from '../../components/Toast';
 
-type PayoutFilter = 'all' | PayoutStatus;
+type PayoutFilter = 'all' | 'pending' | 'approved' | 'rejected' | 'paid';
 
 const OPTIONS: { value: PayoutFilter; label: string }[] = [
   { value: 'all', label: 'ทุกสถานะ' },
@@ -15,21 +20,222 @@ const OPTIONS: { value: PayoutFilter; label: string }[] = [
 ];
 
 export function AdminPayoutsPage() {
-  const [tick, setTick] = useState(0);
+  const { isMock } = useApp();
   const [status, setStatus] = useState<PayoutFilter>('all');
-  const list = mockDb.listPayouts();
-  void tick;
+  const [list, setList] = useState<AdminPayoutRow[]>([]);
+  const [note, setNote] = useState('แอดมินตรวจและดำเนินการถอน (soft-launch · ไม่โอนธนาคารจริง)');
+  const [busy, setBusy] = useState('');
+  const [plat, setPlat] = useState<PayoutPlatformSettings | null>(null);
+  const [minText, setMinText] = useState('200');
+  const [feeText, setFeeText] = useState('20');
+  const [holdText, setHoldText] = useState('0');
+  const [rateText, setRateText] = useState('1');
+  const [settingsBusy, setSettingsBusy] = useState(false);
 
-  const filtered = useMemo(
-    () => (status === 'all' ? list : list.filter((p) => p.status === status)),
-    [list, status, tick],
-  );
+  async function loadSettings() {
+    if (!api.adminGetPayoutPlatformSettings) return;
+    try {
+      const s = await api.adminGetPayoutPlatformSettings();
+      setPlat(s);
+      setMinText(String(s.minimum_payout));
+      setFeeText(String(s.payout_extra_fee));
+      setHoldText(String(s.hold_days ?? 0));
+      setRateText(String(s.diamond_to_gold_rate ?? 1));
+    } catch (e) {
+      toast.error(errMessage(e));
+    }
+  }
+
+  async function load() {
+    if (!api.listPayouts) {
+      toast.error('API listPayouts ยังไม่พร้อม');
+      return;
+    }
+    try {
+      setList(await api.listPayouts(status));
+    } catch (e) {
+      toast.error(errMessage(e));
+    }
+  }
+
+  useEffect(() => {
+    void load();
+  }, [status]);
+
+  useEffect(() => {
+    void loadSettings();
+  }, []);
+
+  const filtered = useMemo(() => list, [list]);
+
+  async function saveSettings() {
+    if (!api.adminUpdatePayoutPlatformSettings) {
+      toast.error('API ตั้งค่าถอนยังไม่พร้อม — รัน migration 0077');
+      return;
+    }
+    const minimum_payout = Math.round(Number(minText) * 100) / 100;
+    const payout_extra_fee = Math.round(Number(feeText) * 100) / 100;
+    const hold_days = Math.floor(Number(holdText));
+    const diamond_to_gold_rate = Math.round(Number(rateText) * 1e6) / 1e6;
+    if (!(minimum_payout >= 0.01) || !Number.isFinite(minimum_payout)) {
+      toast.error('ขั้นต่ำถอนอย่างน้อย 0.01 D');
+      return;
+    }
+    if (!(payout_extra_fee >= 0) || !Number.isFinite(payout_extra_fee)) {
+      toast.error('ค่าธรรมเนียมต้องไม่ติดลบ');
+      return;
+    }
+    if (!Number.isFinite(hold_days) || hold_days < 0 || hold_days > 365) {
+      toast.error('hold_days ต้องอยู่ระหว่าง 0–365');
+      return;
+    }
+    if (!(diamond_to_gold_rate > 0) || diamond_to_gold_rate > 1000 || !Number.isFinite(diamond_to_gold_rate)) {
+      toast.error('อัตรา Diamond→Gold ต้องมากกว่า 0');
+      return;
+    }
+    setSettingsBusy(true);
+    try {
+      const saved = await api.adminUpdatePayoutPlatformSettings({
+        minimum_payout,
+        payout_extra_fee,
+        hold_days,
+        diamond_to_gold_rate,
+      });
+      setPlat(saved);
+      setMinText(String(saved.minimum_payout));
+      setFeeText(String(saved.payout_extra_fee));
+      setHoldText(String(saved.hold_days));
+      setRateText(String(saved.diamond_to_gold_rate));
+      toast.ok(
+        `บันทึก · ขั้นต่ำ ${saved.minimum_payout} · fee ${saved.payout_extra_fee} · hold ${saved.hold_days} วัน · D→G ${saved.diamond_to_gold_rate}`,
+      );
+    } catch (e) {
+      toast.error(errMessage(e));
+    } finally {
+      setSettingsBusy(false);
+    }
+  }
+
+  async function act(id: string, kind: 'approve' | 'reject' | 'pay' | 'verify', bankDocId?: string) {
+    setBusy(id + kind);
+    try {
+      const n = note.trim() || 'แอดมินดำเนินการ';
+      if (kind === 'approve') await api.reviewPayout?.(id, 'approved', n);
+      else if (kind === 'reject') await api.reviewPayout?.(id, 'rejected', n);
+      else if (kind === 'pay') await api.markPayoutPaid?.(id, n);
+      else if (kind === 'verify' && bankDocId) await api.verifyAuthorBank?.(bankDocId, n);
+      await load();
+    } catch (e) {
+      toast.error(errMessage(e));
+    } finally {
+      setBusy('');
+    }
+  }
 
   return (
     <div className="admin-page">
-      <AdminPageHeader title="ถอน Diamond" desc="คิวถอนรายได้นักแปล · อนุมัติแล้วทำเครื่องหมายจ่าย" />
+      <AdminPageHeader
+        title="ถอน Diamond"
+        desc="คิวถอน · ขั้นต่ำ / hold / อัตรา D→G · อนุมัติ / จ่าย (ยังไม่โอนธนาคารจริง)"
+        action={(
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => { void load(); void loadSettings(); }}>
+            รีเฟรช
+          </button>
+        )}
+      />
+      {(isMock || isMockMode) && (
+        <MockBanner>mock payout · ตั้งค่าแพลตฟอร์มได้ · prod รัน migration 0077</MockBanner>
+      )}
+
+      <div className="card" style={{ marginBottom: 12, padding: 16 }}>
+        <h3 style={{ margin: '0 0 4px', fontSize: 15 }}>ตั้งค่าถอน (แพลตฟอร์ม)</h3>
+        <p className="muted" style={{ margin: '0 0 12px', fontSize: 12, lineHeight: 1.45 }}>
+          ขั้นต่ำถอนบังคับ · hold วันก่อนถอนได้ · อัตราแลก Diamond→Gold · ค่าธรรมเนียมเมื่อเกินโควต้าฟรีของระดับ
+          {' · '}สูงสุดรายระดับแก้ที่หน้า ระดับ Creator
+        </p>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'flex-end' }}>
+          <div style={{ flex: '1 1 140px', maxWidth: 200 }}>
+            <div className="muted" style={{ fontSize: 12, marginBottom: 4 }}>ขั้นต่ำถอน (D)</div>
+            <TextInput
+              type="number"
+              min={0.01}
+              step={0.01}
+              inputMode="decimal"
+              value={minText}
+              onChange={(e) => setMinText(e.target.value)}
+              aria-label="ขั้นต่ำถอนแพลตฟอร์ม"
+            />
+          </div>
+          <div style={{ flex: '1 1 140px', maxWidth: 200 }}>
+            <div className="muted" style={{ fontSize: 12, marginBottom: 4 }}>ค่าธรรมเนียมเกินโควต้า (D)</div>
+            <TextInput
+              type="number"
+              min={0}
+              step={0.01}
+              inputMode="decimal"
+              value={feeText}
+              onChange={(e) => setFeeText(e.target.value)}
+              aria-label="ค่าธรรมเนียมเกินโควต้า"
+            />
+          </div>
+          <div style={{ flex: '1 1 140px', maxWidth: 200 }}>
+            <div className="muted" style={{ fontSize: 12, marginBottom: 4 }}>hold_days (รอโอนรายได้)</div>
+            <TextInput
+              type="number"
+              min={0}
+              max={365}
+              step={1}
+              inputMode="numeric"
+              value={holdText}
+              onChange={(e) => setHoldText(e.target.value)}
+              aria-label="จำนวนวัน hold ก่อนถอนได้"
+            />
+          </div>
+          <div style={{ flex: '1 1 140px', maxWidth: 200 }}>
+            <div className="muted" style={{ fontSize: 12, marginBottom: 4 }}>อัตรา Diamond→Gold</div>
+            <TextInput
+              type="number"
+              min={0.000001}
+              max={1000}
+              step={0.01}
+              inputMode="decimal"
+              value={rateText}
+              onChange={(e) => setRateText(e.target.value)}
+              aria-label="อัตราแลก Diamond เป็น Gold"
+            />
+          </div>
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            disabled={settingsBusy}
+            onClick={() => void saveSettings()}
+          >
+            {settingsBusy ? 'กำลังบันทึก…' : 'บันทึกตั้งค่า'}
+          </button>
+          {plat && (
+            <span className="muted" style={{ fontSize: 12 }}>
+              ปัจจุบัน · ขั้นต่ำ {plat.minimum_payout.toLocaleString()}
+              {' · fee '}{plat.payout_extra_fee.toLocaleString()} D
+              {' · hold '}{plat.hold_days} วัน
+              {' · D→G '}{plat.diamond_to_gold_rate}
+            </span>
+          )}
+        </div>
+      </div>
+
+      <div className="card" style={{ marginBottom: 12 }}>
+        <div style={{ maxWidth: 560 }}>
+          <div className="muted" style={{ fontSize: 12, marginBottom: 4 }}>หมายเหตุแอดมิน (บังคับบน prod)</div>
+          <TextInput
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            aria-label="หมายเหตุแอดมิน"
+          />
+        </div>
+      </div>
       <div className="admin-toolbar">
         <PillMenu value={status} options={OPTIONS} onChange={setStatus} ariaLabel="กรองสถานะถอน" />
+        <button type="button" className="btn btn-ghost btn-sm" onClick={() => void load()}>รีเฟรช</button>
         <span className="muted" style={{ fontSize: 12 }}>{filtered.length} รายการ</span>
       </div>
       <div className="admin-list">
@@ -37,22 +243,38 @@ export function AdminPayoutsPage() {
           <div key={p.id} className="admin-list-item">
             <div className="row-between">
               <div>
-                <div style={{ fontWeight: 700 }}>฿ {p.amount.toLocaleString()}</div>
-                <div className="muted" style={{ fontSize: 12 }}>{p.author_id} · {p.bank_document_id}</div>
-                {p.note && <div className="muted" style={{ fontSize: 12 }}>{p.note}</div>}
+                <div style={{ fontWeight: 700 }}>{p.amount.toLocaleString()} Diamond</div>
+                <div className="muted" style={{ fontSize: 12 }}>
+                  {p.author_name || p.author_id} · doc {p.bank_document_id.slice(0, 8)}…
+                  {p.bank_verified ? ' · บัญชียืนยันแล้ว' : ' · บัญชียังไม่ยืนยัน'}
+                </div>
+                {p.admin_notes && <div className="muted" style={{ fontSize: 12 }}>{p.admin_notes}</div>}
+                <div className="muted" style={{ fontSize: 11 }}>{new Date(p.created_at).toLocaleString('th-TH')}</div>
               </div>
               <Badge kind={p.status === 'paid' ? 'ok' : p.status === 'rejected' ? 'danger' : 'note'}>{p.status}</Badge>
             </div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
+              {!p.bank_verified && (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  disabled={!!busy}
+                  onClick={() => void act(p.id, 'verify', p.bank_document_id)}
+                >
+                  ยืนยันเอกสารบัญชี
+                </button>
+              )}
               {p.status === 'pending' && (
                 <>
-                  <button type="button" className="btn btn-primary btn-sm" onClick={() => { mockDb.reviewPayout(p.id, 'approved'); setTick((n) => n + 1); }}>อนุมัติ</button>
-                  <button type="button" className="btn btn-danger btn-sm" onClick={() => { mockDb.reviewPayout(p.id, 'rejected'); setTick((n) => n + 1); }}>ปฏิเสธ</button>
-                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => { mockDb.payPayout(p.id); setTick((n) => n + 1); }}>จ่ายเลย (mock)</button>
+                  <button type="button" className="btn btn-primary btn-sm" disabled={!!busy} onClick={() => void act(p.id, 'approve')}>อนุมัติ</button>
+                  <button type="button" className="btn btn-danger btn-sm" disabled={!!busy} onClick={() => void act(p.id, 'reject')}>ปฏิเสธ</button>
+                  <button type="button" className="btn btn-ghost btn-sm" disabled={!!busy} onClick={() => void act(p.id, 'pay')}>บันทึกจ่ายเลย</button>
                 </>
               )}
               {p.status === 'approved' && (
-                <button type="button" className="btn btn-primary btn-sm" onClick={() => { mockDb.payPayout(p.id); setTick((n) => n + 1); }}>ทำเครื่องหมายจ่ายแล้ว</button>
+                <button type="button" className="btn btn-primary btn-sm" disabled={!!busy} onClick={() => void act(p.id, 'pay')}>
+                  ทำเครื่องหมายจ่ายแล้ว
+                </button>
               )}
             </div>
           </div>

@@ -111,8 +111,7 @@ try {
  await fails(`select public.demo_admin_review_author('${applicant}','rejected','demo rejected fake fixture only')`,/AUTHOR_REVIEW_CONFLICT/,'opposite final author decision conflicts');
  await role('postgres');ok((await q(`select * from public.audit_log where action='DEMO_AUTHOR_REVIEW' and actor_id='${writer}'`)).rows.length===1,'author review audit keeps actual moderator actor');
  await role('authenticated',user);
- await fails(`insert into public.check_ins(user_id,claim_date,coins,tickets) values('${user}',current_date,2,0)`,/permission denied|row-level security/,'client cannot insert check-ins');
- await fails(`insert into public.ticket_ledger(user_id,amount,reason) values('${user}',1,'check_in')`,/permission denied|row-level security/,'client cannot insert ticket ledger');
+ await fails(`insert into public.check_ins(user_id,claim_date,coins) values('${user}',current_date,2)`,/permission denied|row-level security/,'client cannot insert check-ins');
  await fails(`insert into public.coin_ledger(transaction_id,account,user_id,amount) values('90000000-0000-4000-8000-000000000099','wallet','${user}',5)`,/permission denied|row-level security/,'client still cannot insert coin ledger');
  await role('postgres');
  await db.exec('update public.platform_settings set mock_enabled=false');

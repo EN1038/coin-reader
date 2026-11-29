@@ -1,7 +1,8 @@
 import type { CoinCurrency } from '../lib/types';
+import { formatCoins } from '../lib/format';
 import { useSiteAsset } from '../context/SiteAssetsContext';
 
-/** แสดงจำนวน Gold / Diamond ด้วยรูปแบรนด์ */
+/** แสดงจำนวน Gold / Diamond ด้วยรูปแบรนด์ (ทศนิยมได้สูงสุด 2 ตำแหน่ง) */
 export function CoinAmount({
   value,
   size = 14,
@@ -15,7 +16,9 @@ export function CoinAmount({
 }) {
   const gold = useSiteAsset('currency_gold');
   const diamond = useSiteAsset('currency_diamond');
-  const text = typeof value === 'number' ? value.toLocaleString('th-TH') : value;
+  const text = typeof value === 'string' && Number.isNaN(Number(value))
+    ? value
+    : formatCoins(value);
   const src = currency === 'diamond' ? diamond : gold;
   const alt = currency === 'diamond' ? 'เพชร' : 'เหรียญ';
   return (

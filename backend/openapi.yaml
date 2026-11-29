@@ -1667,7 +1667,7 @@
       "security":
         -
           "ApiKey": []
-      "description": "เปิด email provider/redirect allowlist ใน Supabase local ก่อน; production ต้องตั้ง CAPTCHA/rate limit. Google/LINE ต้อง provider setup แยก ไม่ได้ตั้งค่าในงานนี้."
+      "description": "แอปเรียกผ่าน supabase-js (signInWithOtp / verifyOtp) ที่หน้า /auth/verify — ต้องเปิด Confirm email และใส่ {{ .Token }} ในเทมเพลตอีเมล Dashboard. production ควรตั้ง CAPTCHA/rate limit. Google/LINE ตั้งแยก."
       "requestBody":
         "required": true
         "content":
@@ -3038,24 +3038,12 @@
       "operationId": "claimCheckIn"
       "x-mock-contract": true
       "x-runtime":
-        "client": "client mock ลง coin_ledger kind check_in และ ticket_ledger; ไม่มี Edge ในชุดนี้"
-        "edge": "ยังไม่มี RPC"
-      "description": "รับของวันละครั้งตาม Asia/Bangkok เหรียญเข้า wallet แบบ sum=0 ผ่าน promo_clearing ตั๋วเข้า ticket_ledger วันที่ซ้ำไม่ลงซ้ำ client ห้าม insert ตารางเอง"
+        "client": "client mock / RPC claim_check_in — Gold only; ไม่มี Edge ในชุดนี้"
+        "edge": "RPC claim_check_in"
+      "description": "รับของวันละครั้งตาม Asia/Bangkok เหรียญเข้า wallet แบบ sum=0 ผ่าน promo_clearing วันที่ซ้ำไม่ลงซ้ำ client ห้าม insert ตารางเอง"
       "responses":
         "200":
           "description": "claimed or already"
-  "/functions/v1/unlock-with-ticket":
-    "post":
-      "tags": ["Wallet"]
-      "operationId": "unlockWithTicket"
-      "x-mock-contract": true
-      "x-runtime":
-        "client": "client mock หักตั๋ว 1 ใบและสร้าง unlock โดยไม่แตะ coin_ledger"
-        "edge": "ยังไม่มี RPC"
-      "description": "ตั๋วหนึ่งใบปลดหนึ่งตอนที่ยังล็อก ยอดตั๋วห้ามติดลบ ถ้าฟรีหรือปลดแล้วไม่หักซ้ำ"
-      "responses":
-        "200":
-          "description": "unlocked"
   "/functions/v1/tip-writer":
     "post":
       "tags": ["Wallet"]
@@ -3068,18 +3056,6 @@
       "responses":
         "200":
           "description": "tipped"
-  "/functions/v1/referral-info":
-    "post":
-      "tags": ["Reader"]
-      "operationId": "referralInfo"
-      "x-mock-contract": true
-      "x-runtime":
-        "client": "client mock คิด floor(paid_coins * referral_bps / 10000) โดยไม่รวม bonus_coins"
-        "edge": "ยังไม่มี RPC"
-      "description": "รหัสแนะนำและประวัติรางวัลเป็นเหรียญ ถอนเป็นเงินไม่ได้"
-      "responses":
-        "200":
-          "description": "referral summary"
 "components":
   "securitySchemes":
     "ApiKey":

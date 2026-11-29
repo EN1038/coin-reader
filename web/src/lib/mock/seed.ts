@@ -5,6 +5,7 @@ import type { CoverTone } from '../types';
 import { COVER_DEFAULT } from '../brand';
 
 export const PACK_IDS = {
+  p20: '10000000-0000-4000-8000-000000000020',
   p50: '10000000-0000-4000-8000-000000000050',
   p100: '10000000-0000-4000-8000-000000000100',
   p300: '10000000-0000-4000-8000-000000000300',
@@ -12,40 +13,43 @@ export const PACK_IDS = {
   p1000: '10000000-0000-4000-8000-000000001000',
 } as const;
 
-export const REFERRAL_PERCENT = 7;
-
+/** 6 packs from ฿20 · base 1:1 Gold + tiered bonus on larger packs */
 export const seedPacks: CoinPack[] = [
-  { id: PACK_IDS.p50, name: 'แพ็กเริ่มต้น', coins: 50, bonus_coins: 0, amount_thb: 50, active: true, is_example_data: true },
-  { id: PACK_IDS.p100, name: 'แพ็กแนะนำ', coins: 100, bonus_coins: 10, amount_thb: 100, active: true, is_example_data: true },
-  { id: PACK_IDS.p300, name: 'แพ็กกลาง', coins: 300, bonus_coins: 50, amount_thb: 300, active: true, is_example_data: true },
-  { id: PACK_IDS.p500, name: 'แพ็กใหญ่', coins: 500, bonus_coins: 100, amount_thb: 500, active: true, is_example_data: true },
-  { id: PACK_IDS.p1000, name: 'แพ็กผู้อ่านประจำ', coins: 1000, bonus_coins: 250, amount_thb: 1000, active: true, is_example_data: true },
+  { id: PACK_IDS.p20, name: 'แพ็กทดลอง', coins: 20, bonus_coins: 0, bonus_claim_limit: 0, amount_thb: 20, active: true, is_example_data: true },
+  { id: PACK_IDS.p50, name: 'แพ็กเริ่มต้น', coins: 50, bonus_coins: 0, bonus_claim_limit: 0, amount_thb: 50, active: true, is_example_data: true },
+  { id: PACK_IDS.p100, name: 'แพ็กมาตรฐาน', coins: 100, bonus_coins: 5, bonus_claim_limit: 0, amount_thb: 100, active: true, is_example_data: true },
+  { id: PACK_IDS.p300, name: 'แพ็กแนะนำ', coins: 300, bonus_coins: 30, bonus_claim_limit: 0, amount_thb: 300, active: true, is_example_data: true },
+  { id: PACK_IDS.p500, name: 'แพ็กใหญ่', coins: 500, bonus_coins: 60, bonus_claim_limit: 0, amount_thb: 500, active: true, is_example_data: true },
+  { id: PACK_IDS.p1000, name: 'แพ็กคุ้มสุด', coins: 1000, bonus_coins: 150, bonus_claim_limit: 0, amount_thb: 1000, active: true, is_example_data: true },
 ];
 
 export const seedAuthors: Author[] = [
   { id: 'a-001', display_name: 'นามปากกาตัวอย่าง' },
-  { id: 'a-002', display_name: 'นักเขียนสมมติ' },
-  { id: 'a-003', display_name: 'ตัวอย่างมังงะ' },
+  { id: 'a-002', display_name: 'Creator สมมติ' },
+  { id: 'a-003', display_name: 'ตัวอย่างคอมิก' },
   { id: 'a-004', display_name: 'ฝนโปรย' },
   { id: 'a-005', display_name: 'ทีมแปลสมมติ' },
 ];
 
 export const seedCategories: Category[] = [
-  { id: 'cat-manhwa', name: 'Manhwa มังงะเกาหลี', slug: 'manhwa', icon_key: 'book', sort_order: 1, active: true },
-  { id: 'cat-featured', name: 'มังงะแนะนำ', slug: 'featured', icon_key: 'sparkles', sort_order: 2, active: true },
-  { id: 'cat-romance', name: 'Romance โรแมนติก', slug: 'romance', icon_key: 'heart', sort_order: 3, active: true },
-  { id: 'cat-adult', name: 'Adult ผู้ใหญ่', slug: 'adult', icon_key: 'ghost', sort_order: 4, active: true },
-  { id: 'cat-fantasy', name: 'Fantasy แฟนตาซี', slug: 'fantasy', icon_key: 'sparkles', sort_order: 5, active: true },
-  { id: 'cat-drama', name: 'Drama ดราม่า', slug: 'drama', icon_key: 'masks', sort_order: 6, active: true },
-  { id: 'cat-yaoi', name: 'Yaoi มังงะวาย', slug: 'yaoi', icon_key: 'heart', sort_order: 7, active: true },
-  { id: 'cat-ecchi', name: 'Ecchi ลามก', slug: 'ecchi', icon_key: 'ghost', sort_order: 8, active: true },
-  { id: 'cat-action', name: 'Action แอ็คชั่น', slug: 'action', icon_key: 'zap', sort_order: 9, active: true },
-  { id: 'cat-comedy', name: 'Comedy ตลก', slug: 'comedy', icon_key: 'masks', sort_order: 10, active: true },
-  { id: 'cat-manga', name: 'Manga มังงะญี่ปุ่น', slug: 'manga', icon_key: 'book', sort_order: 11, active: true },
-  { id: 'cat-doujin', name: 'Doujin โดจิน', slug: 'doujin', icon_key: 'book', sort_order: 12, active: true },
-  { id: 'cat-horror', name: 'Horror สยองขวัญ', slug: 'horror', icon_key: 'ghost', sort_order: 13, active: true },
-  { id: 'cat-scifi', name: 'Sci-Fi ไซไฟ', slug: 'sci-fi', icon_key: 'rocket', sort_order: 14, active: true },
-  { id: 'cat-mystery', name: 'Mystery ลึกลับ', slug: 'mystery', icon_key: 'search', sort_order: 15, active: true },
+  { id: 'cat-manhwa', name: 'Manhwa คอมิกเกาหลี', slug: 'manhwa', icon_key: 'book', sort_order: 1, active: true, requires_adult: false },
+  { id: 'cat-featured', name: 'คอมิกแนะนำ', slug: 'featured', icon_key: 'sparkles', sort_order: 2, active: true, requires_adult: false },
+  { id: 'cat-romance', name: 'Romance โรแมนติก', slug: 'romance', icon_key: 'heart', sort_order: 3, active: true, requires_adult: false },
+  { id: 'cat-adult', name: 'Adult ผู้ใหญ่', slug: 'adult', icon_key: 'ghost', sort_order: 4, active: true, requires_adult: true },
+  { id: 'cat-fantasy', name: 'Fantasy แฟนตาซี', slug: 'fantasy', icon_key: 'sparkles', sort_order: 5, active: true, requires_adult: false },
+  { id: 'cat-drama', name: 'Drama ดราม่า', slug: 'drama', icon_key: 'masks', sort_order: 6, active: true, requires_adult: false },
+  { id: 'cat-yaoi', name: 'Yaoi คอมิกวาย', slug: 'yaoi', icon_key: 'heart', sort_order: 7, active: true, requires_adult: false },
+  { id: 'cat-ecchi', name: 'Ecchi ลามก', slug: 'ecchi', icon_key: 'ghost', sort_order: 8, active: true, requires_adult: true },
+  { id: 'cat-action', name: 'Action แอ็คชั่น', slug: 'action', icon_key: 'zap', sort_order: 9, active: true, requires_adult: false },
+  { id: 'cat-comedy', name: 'Comedy ตลก', slug: 'comedy', icon_key: 'masks', sort_order: 10, active: true, requires_adult: false },
+  { id: 'cat-manga', name: 'Manga คอมิกญี่ปุ่น', slug: 'manga', icon_key: 'book', sort_order: 11, active: true, requires_adult: false },
+  { id: 'cat-doujin', name: 'Doujin โดจิน', slug: 'doujin', icon_key: 'book', sort_order: 12, active: true, requires_adult: false },
+  { id: 'cat-horror', name: 'Horror สยองขวัญ', slug: 'horror', icon_key: 'ghost', sort_order: 13, active: true, requires_adult: false },
+  { id: 'cat-scifi', name: 'Sci-Fi ไซไฟ', slug: 'sci-fi', icon_key: 'rocket', sort_order: 14, active: true, requires_adult: false },
+  { id: 'cat-mystery', name: 'Mystery ลึกลับ', slug: 'mystery', icon_key: 'search', sort_order: 15, active: true, requires_adult: false },
+  { id: 'cat-adventure', name: 'Adventure ผจญภัย', slug: 'adventure', icon_key: 'zap', sort_order: 16, active: true, requires_adult: false },
+  { id: 'cat-mature', name: 'Mature เร่าร้อน', slug: 'mature', icon_key: 'ghost', sort_order: 91, active: true, requires_adult: true },
+  { id: 'cat-harem', name: 'Harem ฮาเร็ม', slug: 'harem', icon_key: 'heart', sort_order: 92, active: true, requires_adult: true },
 ];
 
 /** @deprecated ใช้ seedCategories / api.listCategories() — คงไว้เพื่อความเข้ากันของข้อมูล seed */
@@ -106,7 +110,7 @@ const SPECS: Spec[] = [
   {
     id: 'w-ngj', slug: 'nga-nai-krachok', title: 'เงาในกระจก', kind: 'novel', category: 'สยองขวัญ',
     synopsis: 'ทุกครั้งที่มองกระจก เงาในนั้นไม่ใช่เธอ (เรื่องย่อตัวอย่าง)',
-    cover_tone: 'default', author_id: 'a-002', author_name: 'นักเขียนสมมติ', price_full_work: 36,
+    cover_tone: 'default', author_id: 'a-002', author_name: 'Creator สมมติ', price_full_work: 36,
     chapters: 8, free: 2, prices: [2, 2, 3, 1], follow: [6], popular: true,
     views: 99000, score: 4.6, rating_count: 860, rank_daily: 510, rank_weekly: 2400, rank_monthly: 8700, latestMin: 180,
     titles: ['เงาแรก', 'ชื่อที่ไม่มีใครเรียก', 'กระจกแตก', 'ห้องน้ำชั้นสอง', 'เสียงกระซิบ', 'ใบหน้าของฉัน', 'กรอบที่หายไป', 'คนในกระจก'],
@@ -114,7 +118,7 @@ const SPECS: Spec[] = [
   {
     id: 'w-letter', slug: 'jodmai-teung-talay', title: 'จดหมายถึงทะเล', kind: 'novel', category: 'โรแมนติก',
     synopsis: 'เธอเขียนจดหมายทุกเดือน แล้วโยนลงทะเลโดยไม่หวังคำตอบ (เรื่องย่อตัวอย่าง)',
-    cover_tone: 'blue', author_id: 'a-002', author_name: 'นักเขียนสมมติ', price_full_work: 18,
+    cover_tone: 'blue', author_id: 'a-002', author_name: 'Creator สมมติ', price_full_work: 18,
     chapters: 6, free: 3, prices: [1, 2, 1], status: 'completed',
     views: 54000, score: 4.7, rating_count: 640, rank_daily: 80, rank_weekly: 900, rank_monthly: 6200, latestMin: 60 * 24 * 5,
     titles: ['ซองแรก', 'คลื่นตอบกลับ', 'ทรายเปียก', 'ที่อยู่บนซอง', 'กระดาษเค็ม', 'จดหมายฉบับสุดท้าย'],
@@ -146,7 +150,7 @@ const SPECS: Spec[] = [
   {
     id: 'w-north', slug: 'rahat-dao-nuea', title: 'รหัสดาวเหนือ', kind: 'novel', category: 'ไซไฟ',
     synopsis: 'สถานีวิจัยขั้วโลกได้รับสัญญาณเป็นรหัสดาวเหนือทุกคืนตอน 03:17 และมีแค่เด็กฝึกงานคนเดียวที่ถอดได้ (เรื่องย่อตัวอย่าง)',
-    cover_tone: 'default', author_id: 'a-002', author_name: 'นักเขียนสมมติ', price_full_work: 22,
+    cover_tone: 'default', author_id: 'a-002', author_name: 'Creator สมมติ', price_full_work: 22,
     chapters: 6, free: 2, prices: [2, 1, 3], is_new: true,
     views: 23100, score: 4.6, rating_count: 140, rank_daily: 860, rank_weekly: 980, rank_monthly: 980, latestMin: 40,
     titles: ['03:17', 'สมุดรหัส', 'พายุหิมะ', 'เสาอากาศ', 'ข้อความตอบ', 'ดาวที่ไม่ออก'],
@@ -154,7 +158,7 @@ const SPECS: Spec[] = [
   {
     id: 'w-island', slug: 'koh-rai-chue', title: 'เกาะไร้ชื่อ', kind: 'manga', category: 'แฟนตาซี',
     synopsis: 'แผนที่ไม่มีชื่อเกาะนี้ แต่มีคนยืนรออยู่บนหาดทุกเช้า (เรื่องย่อตัวอย่าง)',
-    cover_tone: 'teal', author_id: 'a-003', author_name: 'ตัวอย่างมังงะ', price_full_work: 28,
+    cover_tone: 'teal', author_id: 'a-003', author_name: 'ตัวอย่างคอมิก', price_full_work: 28,
     chapters: 8, free: 2, prices: [1, 2, 3, 2], follow: [4], featured: true, popular: true, is_new: true,
     views: 156200, score: 5.0, rating_count: 990, rank_daily: 1100, rank_weekly: 4700, rank_monthly: 12000, latestMin: 18,
     titles: ['หาดไม่มีชื่อ', 'แผนที่เปียก', 'ไฟบนยอดเขา', 'คนรอ', 'เรือลำสุดท้าย', 'คลื่นยามเช้า', 'รอยเท้าคู่ที่สอง', 'ชื่อที่ถูกน้ำลบ'],
@@ -162,7 +166,7 @@ const SPECS: Spec[] = [
   {
     id: 'w-wind', slug: 'sailom-tit-tai', title: 'สายลมทิศใต้', kind: 'manga', category: 'แฟนตาซี',
     synopsis: 'เด็กชายกับนกกระสาเดินทางตามสายลมทิศใต้เพื่อตามหาบ้าน (เรื่องย่อตัวอย่าง)',
-    cover_tone: 'teal', author_id: 'a-003', author_name: 'ตัวอย่างมังงะ', price_full_work: 20,
+    cover_tone: 'teal', author_id: 'a-003', author_name: 'ตัวอย่างคอมิก', price_full_work: 20,
     chapters: 6, free: 1, prices: [2, 2, 1, 3],
     views: 67000, score: 4.7, rating_count: 420, rank_daily: 210, rank_weekly: 1500, rank_monthly: 5400, latestMin: 480,
     titles: ['นกกระสา', 'หมู่บ้านลม', 'สะพานเชือก', 'ทิศใต้', 'ขนนกขาว', 'บ้านหลังลม'],
@@ -170,7 +174,7 @@ const SPECS: Spec[] = [
   {
     id: 'w-407', slug: 'hong-407', title: 'ห้อง 407', kind: 'manga', category: 'สยองขวัญ',
     synopsis: 'หอพักห้อง 407 ไม่มีในแผนผังอาคาร แต่มีเสียงเดินออกมาทุกคืน (เรื่องย่อตัวอย่าง)',
-    cover_tone: 'rose', author_id: 'a-003', author_name: 'ตัวอย่างมังงะ', price_full_work: 26,
+    cover_tone: 'rose', author_id: 'a-003', author_name: 'ตัวอย่างคอมิก', price_full_work: 26,
     chapters: 8, free: 1, prices: [2, 3, 2, 1], follow: [3], is_new: true,
     views: 73400, score: 4.5, rating_count: 388, rank_daily: 690, rank_weekly: 2200, rank_monthly: 6100, latestMin: 55,
     titles: ['กุญแจหล่น', 'เสียงฝีเท้า', 'ประตูที่ไม่มีในผัง', 'ผู้เช่าเดิม', 'ลิฟต์ค้าง', 'หมายเลขที่ถูกลบ', 'ทางเดินมืด', 'ห้องว่าง'],
@@ -186,7 +190,7 @@ const SPECS: Spec[] = [
   {
     id: 'w-sword', slug: 'nakdab-rai-nam', title: 'นักดาบไร้นาม', kind: 'manga', category: 'แอ็กชัน',
     synopsis: 'นักดาบที่ไม่มีชื่อรับงานคุ้มกันกองคาราวานข้ามสะพานที่ถูกตัดทุกค่ำ (เรื่องย่อตัวอย่าง)',
-    cover_tone: 'warm', author_id: 'a-003', author_name: 'ตัวอย่างมังงะ', price_full_work: 54,
+    cover_tone: 'warm', author_id: 'a-003', author_name: 'ตัวอย่างคอมิก', price_full_work: 54,
     chapters: 12, free: 3, prices: [1, 2, 2, 3], follow: [6], popular: true,
     views: 210500, score: 4.9, rating_count: 1760, rank_daily: 1300, rank_weekly: 6200, rank_monthly: 17400, latestMin: 12,
     titles: ['ดาบไม่มีชื่อ', 'สะพานขาด', 'ค่าจ้างหนึ่งเหรียญ', 'หมอกในหุบ', 'คนขับเกวียน', 'เงาคู่ที่สอง', 'ค่ายพัก', 'ฝนบนเหล็ก', 'สัญญาปากเปล่า', 'ทางแยก', 'ชื่อที่ถูกถาม', 'รุ่งสาง'],
@@ -210,7 +214,7 @@ const SPECS: Spec[] = [
   {
     id: 'w-ash', slug: 'botphleng-khong-thaothan', title: 'บทเพลงของเถ้าถ่าน', kind: 'manga', category: 'แฟนตาซี',
     synopsis: 'เมืองที่เพลงกลายเป็นเถ้าเมื่อร้องจบ เหลือนักดนตรีคนสุดท้ายที่ยังจำท่อนแรกได้ (เรื่องย่อตัวอย่าง)',
-    cover_tone: 'blue', author_id: 'a-003', author_name: 'ตัวอย่างมังงะ', price_full_work: 32,
+    cover_tone: 'blue', author_id: 'a-003', author_name: 'ตัวอย่างคอมิก', price_full_work: 32,
     chapters: 8, free: 2, prices: [2, 3, 2, 1], status: 'completed',
     views: 91200, score: 4.9, rating_count: 770, rank_daily: 60, rank_weekly: 700, rank_monthly: 8100, latestMin: 60 * 24 * 9,
     titles: ['ท่อนแรก', 'เถ้าบนเวที', 'สายที่ขาด', 'เมืองเงียบ', 'โน้ตในกระเป๋า', 'ผู้ฟังคนสุดท้าย', 'คอร์ดที่ห้ามร้อง', 'เพลงจบ'],
@@ -218,7 +222,7 @@ const SPECS: Spec[] = [
   {
     id: 'w-friday', slug: 'kot-khong-khun-wan-suk', title: 'กฎของคืนวันศุกร์', kind: 'manga', category: 'สยองขวัญ', rating: '18+',
     synopsis: 'หอพักมีกฎข้อหนึ่งที่ห้ามออกจากห้องหลังเที่ยงคืนวันศุกร์ (เรื่องย่อตัวอย่าง เรต 18+)',
-    cover_tone: 'default', author_id: 'a-003', author_name: 'ตัวอย่างมังงะ', price_full_work: 22,
+    cover_tone: 'default', author_id: 'a-003', author_name: 'ตัวอย่างคอมิก', price_full_work: 22,
     chapters: 6, free: 1, prices: [3, 3, 2, 2], follow: [2],
     views: 38900, score: 4.2, rating_count: 240, rank_daily: 250, rank_weekly: 1600, rank_monthly: 4100, latestMin: 200,
     titles: ['กฎข้อหนึ่ง', 'ทางเดิน', 'นาฬิกาเที่ยงคืน', 'ห้องข้างๆ', 'ไฟบันได', 'เช้าวันเสาร์'],
@@ -242,7 +246,7 @@ const SPECS: Spec[] = [
   {
     id: 'w-act2', slug: 'praeng-lek-klang-mueang', title: 'แปลงเหล็กกลางเมือง', kind: 'manga', category: 'แอ็กชัน',
     synopsis: 'ลานก่อสร้างร้างกลางเมืองกลายเป็นสนามประลองของคนส่งของกะดึก (เรื่องย่อตัวอย่าง)',
-    cover_tone: 'warm', author_id: 'a-003', author_name: 'ตัวอย่างมังงะ', price_full_work: 18,
+    cover_tone: 'warm', author_id: 'a-003', author_name: 'ตัวอย่างคอมิก', price_full_work: 18,
     chapters: 6, free: 2, prices: [2, 1, 3], popular: true,
     views: 60200, score: 4.5, rating_count: 330, rank_daily: 350, rank_weekly: 2100, rank_monthly: 5000, latestMin: 600,
     titles: ['กะดึก', 'หมวกนิรภัย', 'เครนหยุด', 'กล่องที่ห้ามเปิด', 'ทางลง', 'ไฟไซต์งาน'],
@@ -302,7 +306,8 @@ function build(spec: Spec): { work: Work; chapters: Chapter[] } {
   return { work, chapters };
 }
 
-const built = SPECS.map(build);
+/** Soft-launch: seed browse data is manga-only (novel specs kept above for reference). */
+const built = SPECS.filter((s) => s.kind === 'manga').map(build);
 export const seedWorks: Work[] = built.map((b) => b.work);
 export const seedChapters: Chapter[] = built.flatMap((b) => b.chapters);
 
@@ -353,7 +358,7 @@ function fillerBody(workTitle: string, chapterTitle: string, n: number): string 
 
 ไม่มีคำตอบชัดเจน มีเพียงเสียงฝนบนหลังคาสังกะสี และกลิ่นดินหลังฝน
 
-ข้อความนี้เป็นตัวอย่างเพื่อทดสอบหน้าอ่านนิยายในโหมด mock · ไม่ใช่เนื้อหาจริงของผลิตภัณฑ์
+ข้อความนี้เป็นตัวอย่างเพื่อทดสอบหน้าอ่านในโหมด mock · ไม่ใช่เนื้อหาจริงของผลิตภัณฑ์
 
 ย่อหน้าถัดไปยังคงเป็นตัวอย่างซ้ำ เพื่อให้ความยาวพอสำหรับเลื่อนอ่านบนมือถือ และตรวจสอบระยะบรรทัดตามดีไซน์`;
 }
@@ -385,26 +390,25 @@ const commentTime = (hoursAgo: number) => new Date(Date.now() - hoursAgo * 3600_
 
 export const seedComments: ReaderComment[] = [
   {
-    id: 'cmt-1', chapter_id: 'w-cafe-c1', user_id: 'user-reader-seed', display_name: 'คนอ่านตัวอย่าง',
-    body: 'บรรยากาศร้านดีมาก อ่านแล้วได้กลิ่นกาแฟเลย', created_at: commentTime(5), like_count: 12, liked_by_me: false,
-  },
-  {
-    id: 'cmt-2', chapter_id: 'w-cafe-c1', user_id: 'user-reader-seed-2', display_name: 'แก้วเปล่า',
-    body: 'กฎข้อเดียวของร้านทำให้อยากอ่านต่อทันที', created_at: commentTime(2), like_count: 4, liked_by_me: false,
-  },
-  {
-    id: 'cmt-3', chapter_id: 'w-island-c1', user_id: 'user-reader-seed', display_name: 'คนอ่านตัวอย่าง',
+    id: 'cmt-1', chapter_id: 'w-island-c1', user_id: 'user-reader-seed', display_name: 'คนอ่านตัวอย่าง',
     body: 'แผงแรกสวย อยากรู้ว่าคนบนหาดคือใคร', created_at: commentTime(8), like_count: 9, liked_by_me: false,
   },
   {
-    id: 'cmt-4', chapter_id: 'w-sword-c1', user_id: 'user-reader-seed-2', display_name: 'แก้วเปล่า',
+    id: 'cmt-2', chapter_id: 'w-island-c2', user_id: 'user-reader-seed-2', display_name: 'แก้วเปล่า',
+    body: 'แผนที่เปียกอันนี้ลุ้นดี อ่านต่อเลย', created_at: commentTime(2), like_count: 4, liked_by_me: false,
+  },
+  {
+    id: 'cmt-3', chapter_id: 'w-sword-c1', user_id: 'user-reader-seed', display_name: 'คนอ่านตัวอย่าง',
     body: 'จังหวะต่อสู้ตอนเปิดเรื่องลื่น อ่านรวดเดียว', created_at: commentTime(1), like_count: 6, liked_by_me: false,
   },
   {
-    id: 'cmt-5', chapter_id: 'w-kdt-c2', user_id: 'user-reader-seed', display_name: 'คนอ่านตัวอย่าง',
-    body: 'คำสัญญาเก่าอันนี้เจ็บดี', created_at: commentTime(20), like_count: 3, liked_by_me: false,
+    id: 'cmt-4', chapter_id: 'w-407-c1', user_id: 'user-reader-seed-2', display_name: 'แก้วเปล่า',
+    body: 'ห้อง 407 หลอนแบบพอดี ไม่โป๊ะ', created_at: commentTime(5), like_count: 12, liked_by_me: false,
+  },
+  {
+    id: 'cmt-5', chapter_id: 'w-alley-c1', user_id: 'user-reader-seed', display_name: 'คนอ่านตัวอย่าง',
+    body: 'บรรยากาศซอยหลังโรงหนังดีมาก', created_at: commentTime(20), like_count: 3, liked_by_me: false,
   },
 ];
 
 export const DEMO_PASSWORD = 'demo1234';
-export const DEMO_REFERRAL_CODE = 'SM7DEMO';

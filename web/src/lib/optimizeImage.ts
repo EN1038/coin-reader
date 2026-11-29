@@ -9,7 +9,111 @@ export type OptimizeImageOptions = {
   maxBytes?: number;
   /** Starting quality for lossy encode (0–1). Default 0.82 */
   quality?: number;
+  /**
+   * Crop near-white PDF/page margins (and sparse page numbers) before encode.
+   * Used for manga chapter pages so stacked strips don't show page seams.
+   */
+  trimBleed?: boolean;
 };
+
+export type BleedTrim = {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+};
+
+/** Detect near-white page margins (PDF gutters / page numbers). */
+export function measureBleedTrim(
+  data: Uint8ClampedArray,
+  width: number,
+  height: number,
+  opts?: { maxFrac?: number; thr?: number; frac?: number },
+): BleedTrim {
+  const maxFrac = opts?.maxFrac ?? 0.18;
+  const thr = opts?.thr ?? 230;
+  const frac = opts?.frac ?? 0.86;
+  const maxY = Math.max(0, Math.floor(height * maxFrac));
+  const maxX = Math.max(0, Math.floor(width * maxFrac));
+
+  const rowIsMargin = (y: number) => {
+    let near = 0;
+    let sum = 0;
+    for (let x = 0; x < width; x += 1) {
+      const i = (y * width + x) * 4;
+      const avg = (data[i] + data[i + 1] + data[i + 2]) / 3;
+      sum += avg;
+      if (avg >= thr) near += 1;
+    }
+    // near-white rows OR pale rows with sparse ink (page numbers / hairlines)
+    return near / width >= frac || sum / width >= thr - 10;
+  };
+
+  const colIsMargin = (x: number, y0: number, y1: number) => {
+    const n = Math.max(1, y1 - y0);
+    let near = 0;
+    let sum = 0;
+    for (let y = y0; y < y1; y += 1) {
+      const i = (y * width + x) * 4;
+      const avg = (data[i] + data[i + 1] + data[i + 2]) / 3;
+      sum += avg;
+      if (avg >= thr) near += 1;
+    }
+    return near / n >= frac || sum / n >= thr - 10;
+  };
+
+  let top = 0;
+  while (top < maxY && rowIsMargin(top)) top += 1;
+  let bottom = 0;
+  while (bottom < maxY && rowIsMargin(height - 1 - bottom)) bottom += 1;
+
+  const y0 = top;
+  const y1 = Math.max(y0 + 1, height - bottom);
+  let left = 0;
+  while (left < maxX && colIsMargin(left, y0, y1)) left += 1;
+  let right = 0;
+  while (right < maxX && colIsMargin(width - 1 - right, y0, y1)) right += 1;
+
+  // Abort if crop would leave a tiny scrap
+  if (width - left - right < width * 0.5 || height - top - bottom < height * 0.5) {
+    return { top: 0, right: 0, bottom: 0, left: 0 };
+  }
+  return { top, right, bottom, left };
+}
+
+export async function trimImageBleed(
+  source: ImageBitmap | HTMLCanvasElement,
+  opts?: { maxFrac?: number; thr?: number; frac?: number },
+): Promise<{ canvas: HTMLCanvasElement; width: number; height: number; trim: BleedTrim; trimmed: boolean }> {
+  const srcW = 'width' in source && !(source instanceof HTMLCanvasElement)
+    ? source.width
+    : (source as HTMLCanvasElement).width;
+  const srcH = source instanceof HTMLCanvasElement ? source.height : source.height;
+
+  const probe = document.createElement('canvas');
+  probe.width = srcW;
+  probe.height = srcH;
+  const probeCtx = probe.getContext('2d', { willReadFrequently: true });
+  if (!probeCtx) throw new Error('ไม่สามารถประมวลผลรูปได้');
+  probeCtx.drawImage(source, 0, 0);
+  const { data } = probeCtx.getImageData(0, 0, srcW, srcH);
+  const trim = measureBleedTrim(data, srcW, srcH, opts);
+  const trimmed = trim.top + trim.right + trim.bottom + trim.left > 0;
+
+  if (!trimmed) {
+    return { canvas: probe, width: srcW, height: srcH, trim, trimmed: false };
+  }
+
+  const width = srcW - trim.left - trim.right;
+  const height = srcH - trim.top - trim.bottom;
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('ไม่สามารถประมวลผลรูปได้');
+  ctx.drawImage(probe, trim.left, trim.top, width, height, 0, 0, width, height);
+  return { canvas, width, height, trim, trimmed: true };
+}
 
 export type OptimizedImage = {
   blob: Blob;
@@ -81,11 +185,29 @@ async function encodeStatic(
   maxEdge: number,
   quality: number,
   maxBytes: number,
+  trimBleed: boolean,
 ): Promise<{ blob: Blob; mime: OptimizedImage['mime']; width: number; height: number }> {
   const bitmap = await createImageBitmap(file);
-  const scale = Math.min(1, maxEdge / Math.max(bitmap.width, bitmap.height));
-  const width = Math.max(1, Math.round(bitmap.width * scale));
-  const height = Math.max(1, Math.round(bitmap.height * scale));
+  let source: ImageBitmap | HTMLCanvasElement = bitmap;
+  let srcW = bitmap.width;
+  let srcH = bitmap.height;
+
+  if (trimBleed) {
+    try {
+      const trimmed = await trimImageBleed(bitmap);
+      if (trimmed.trimmed) {
+        source = trimmed.canvas;
+        srcW = trimmed.width;
+        srcH = trimmed.height;
+      }
+    } catch {
+      /* keep original bitmap */
+    }
+  }
+
+  const scale = Math.min(1, maxEdge / Math.max(srcW, srcH));
+  const width = Math.max(1, Math.round(srcW * scale));
+  const height = Math.max(1, Math.round(srcH * scale));
 
   const canvas = document.createElement('canvas');
   canvas.width = width;
@@ -95,7 +217,7 @@ async function encodeStatic(
     bitmap.close();
     throw new Error('ไม่สามารถประมวลผลรูปได้');
   }
-  ctx.drawImage(bitmap, 0, 0, width, height);
+  ctx.drawImage(source, 0, 0, width, height);
   bitmap.close();
 
   const canWebp = supportsWebpEncode();
@@ -142,6 +264,7 @@ export async function optimizeImageFile(
   const maxEdge = options.maxEdge ?? 1600;
   const maxBytes = options.maxBytes ?? 900_000;
   const quality = options.quality ?? 0.82;
+  const trimBleed = Boolean(options.trimBleed);
   const animated = await detectAnimatedImage(file);
 
   if (animated) {
@@ -167,7 +290,7 @@ export async function optimizeImageFile(
     return { blob, dataUrl, mime, animated: true, width, height };
   }
 
-  const encoded = await encodeStatic(file, maxEdge, quality, maxBytes);
+  const encoded = await encodeStatic(file, maxEdge, quality, maxBytes, trimBleed);
   const dataUrl = await blobToDataUrl(encoded.blob);
   return {
     blob: encoded.blob,
@@ -177,6 +300,25 @@ export async function optimizeImageFile(
     width: encoded.width,
     height: encoded.height,
   };
+}
+
+/** Fetch a remote page image, crop PDF bleed, return object URL (caller must revoke). */
+export async function trimmedObjectUrlFromImageUrl(url: string): Promise<string | null> {
+  const res = await fetch(url);
+  if (!res.ok) return null;
+  const blob = await res.blob();
+  const bitmap = await createImageBitmap(blob);
+  try {
+    const trimmed = await trimImageBleed(bitmap);
+    if (!trimmed.trimmed) return null;
+    const out =
+      (await canvasToBlob(trimmed.canvas, 'image/webp', 0.92))
+      ?? (await canvasToBlob(trimmed.canvas, 'image/jpeg', 0.92));
+    if (!out) return null;
+    return URL.createObjectURL(out);
+  } finally {
+    bitmap.close();
+  }
 }
 
 export { blobToDataUrl };

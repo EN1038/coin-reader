@@ -7,21 +7,25 @@ import {
   IconChevronDown,
   IconFolder,
   IconHome,
+  IconPlus,
   IconSearch,
   IconShelf,
   IconTrophy,
   IconUser,
+  IconX,
   IconZap,
 } from './icons';
 import { PRODUCT_NAME } from '../lib/brand';
 import { BrandLogo } from './BrandAssets';
+import { Cover } from './CoverCard';
+import { AdultNavToggle } from './AdultNavToggle';
 import { ThemeToggle } from './ThemeToggle';
 import { UserAvatar } from './UserAvatar';
+import { useAdultCatalog } from '../context/AdultCatalogContext';
 import { useApp } from '../context/AppContext';
-import { api, isMockMode } from '../lib/supabase';
-import type { Category } from '../lib/types';
-import { mockDb } from '../lib/mock/store';
-import { relativeTime } from '../lib/format';
+import { READER_KIND, relativeTime } from '../lib/format';
+import { api } from '../lib/supabase';
+import type { AppNotification, Category, Work } from '../lib/types';
 
 type NavItem = {
   to: string;
@@ -55,15 +59,35 @@ export function ReaderHeader() {
   const nav = useNavigate();
   const location = useLocation();
   const { user } = useApp();
+  const { revision: adultRevision } = useAdultCatalog();
   const [q, setQ] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchHits, setSearchHits] = useState<Work[]>([]);
+  const [searchBusy, setSearchBusy] = useState(false);
   const [notifyOpen, setNotifyOpen] = useState(false);
   const [catsOpen, setCatsOpen] = useState(false);
   const [categories, setCategories] = useState<Category[]>([]);
-  const [notifyTick, setNotifyTick] = useState(0);
+  const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const catsRef = useRef<HTMLDivElement>(null);
-  const notifications = user && isMockMode ? mockDb.listNotifications(user.id) : [];
-  const unread = user && isMockMode ? mockDb.unreadNotificationCount(user.id) : 0;
-  void notifyTick;
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const searchReqRef = useRef(0);
+  const unread = notifications.filter((n) => !n.read).length;
+
+  useEffect(() => {
+    if (!user || !api.listNotifications) {
+      setNotifications([]);
+      return;
+    }
+    let cancelled = false;
+    api.listNotifications(20)
+      .then((list) => {
+        if (!cancelled) setNotifications(list);
+      })
+      .catch(() => {
+        if (!cancelled) setNotifications([]);
+      });
+    return () => { cancelled = true; };
+  }, [user]);
 
   const catParam = new URLSearchParams(location.search).get('category') || '';
   const catsActive =
@@ -82,11 +106,12 @@ export function ReaderHeader() {
     return () => {
       alive = false;
     };
-  }, []);
+  }, [adultRevision]);
 
   useEffect(() => {
     setCatsOpen(false);
     setNotifyOpen(false);
+    setSearchOpen(false);
   }, [location.pathname, location.search]);
 
   useEffect(() => {
@@ -105,9 +130,71 @@ export function ReaderHeader() {
     };
   }, [catsOpen]);
 
+  useEffect(() => {
+    if (!searchOpen) return;
+    const t = window.setTimeout(() => searchInputRef.current?.focus(), 40);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    function onKey(e: KeyboardEvent) {
+      if (e.key === 'Escape') setSearchOpen(false);
+    }
+    document.addEventListener('keydown', onKey);
+    return () => {
+      window.clearTimeout(t);
+      document.body.style.overflow = prev;
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [searchOpen]);
+
+  useEffect(() => {
+    if (!searchOpen) {
+      setSearchHits([]);
+      setSearchBusy(false);
+      return;
+    }
+    const query = q.trim();
+    if (query.length < 1) {
+      setSearchHits([]);
+      setSearchBusy(false);
+      return;
+    }
+    const reqId = ++searchReqRef.current;
+    setSearchBusy(true);
+    const t = window.setTimeout(() => {
+      api
+        .listWorks({ q: query, kind: READER_KIND, sort: 'views' })
+        .then((list) => {
+          if (reqId !== searchReqRef.current) return;
+          setSearchHits(list.slice(0, 8));
+          setSearchBusy(false);
+        })
+        .catch(() => {
+          if (reqId !== searchReqRef.current) return;
+          setSearchHits([]);
+          setSearchBusy(false);
+        });
+    }, 180);
+    return () => {
+      window.clearTimeout(t);
+    };
+  }, [q, searchOpen, adultRevision]);
+
+  function openSearch() {
+    setCatsOpen(false);
+    setNotifyOpen(false);
+    setSearchOpen(true);
+  }
+
+  function closeSearch() {
+    setSearchOpen(false);
+    setSearchHits([]);
+    setSearchBusy(false);
+  }
+
   function onSearch(e: FormEvent) {
     e.preventDefault();
     const query = q.trim();
+    closeSearch();
     nav(query ? `/discover?q=${encodeURIComponent(query)}` : '/discover');
   }
 
@@ -188,63 +275,70 @@ export function ReaderHeader() {
           ))}
         </nav>
 
-        <form className="header-search" onSubmit={onSearch}>
-          <IconSearch className="header-search-icon" />
-          <input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="ค้นหาชื่อเรื่อง, ผู้เขียน, แท็ก..."
-            aria-label="ค้นหา"
-          />
-        </form>
-
         <div className="header-tools">
-          <Link to="/discover" className="icon-btn header-search-btn" aria-label="ค้นหา">
+          <button
+            type="button"
+            className="icon-btn header-search-btn"
+            aria-label="ค้นหา"
+            aria-expanded={searchOpen}
+            aria-haspopup="dialog"
+            onClick={openSearch}
+          >
             <IconSearch size={20} />
-          </Link>
+          </button>
+          {user && (
+            <div className="notify-wrap">
+              <button
+                type="button"
+                className="icon-btn header-tool-btn"
+                aria-label="การแจ้งเตือน"
+                aria-expanded={notifyOpen}
+                onClick={() => {
+                  setCatsOpen(false);
+                  const next = !notifyOpen;
+                  setNotifyOpen(next);
+                  if (next && api.markNotificationsRead) {
+                    void api.markNotificationsRead()
+                      .then(() => {
+                        setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+                      })
+                      .catch(() => undefined);
+                  }
+                }}
+              >
+                <IconBell size={20} />
+                {unread > 0 && <span className="notify-dot" aria-hidden>{unread > 9 ? '9+' : unread}</span>}
+              </button>
+              {notifyOpen && (
+                <div className="notify-pop" role="dialog" aria-label="การแจ้งเตือน">
+                  {notifications.length ? (
+                    <ul className="notify-list">
+                      {notifications.slice(0, 8).map((n) => (
+                        <li key={n.id}>
+                          <strong>{n.title}</strong>
+                          <p>{n.body}</p>
+                          <span>{relativeTime(n.created_at)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p>ยังไม่มีการแจ้งเตือนใหม่</p>
+                  )}
+                  <Link to="/discover" onClick={() => setNotifyOpen(false)}>ไปค้นพบเรื่อง</Link>
+                </div>
+              )}
+            </div>
+          )}
           <ThemeToggle compact />
-          <div className="notify-wrap">
-            <button
-              type="button"
-              className="icon-btn header-tool-btn"
-              aria-label="การแจ้งเตือน"
-              aria-expanded={notifyOpen}
-              onClick={() => {
-                setCatsOpen(false);
-                const next = !notifyOpen;
-                setNotifyOpen(next);
-                if (next && user && isMockMode) {
-                  mockDb.markNotificationsRead(user.id);
-                  setNotifyTick((n) => n + 1);
-                }
-              }}
-            >
-              <IconBell size={20} />
-              {unread > 0 && <span className="notify-dot" aria-hidden>{unread > 9 ? '9+' : unread}</span>}
-            </button>
-            {notifyOpen && (
-              <div className="notify-pop" role="dialog" aria-label="การแจ้งเตือน">
-                {notifications.length ? (
-                  <ul className="notify-list">
-                    {notifications.slice(0, 8).map((n) => (
-                      <li key={n.id}>
-                        <strong>{n.title}</strong>
-                        <p>{n.body}</p>
-                        <span>{relativeTime(n.created_at)}</span>
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p>ยังไม่มีการแจ้งเตือนใหม่</p>
-                )}
-                <Link to="/check-in" onClick={() => setNotifyOpen(false)}>ไปเช็คอินรายวัน</Link>
-              </div>
-            )}
-          </div>
+          <AdultNavToggle />
           {user ? (
             <>
-              <CoinPill />
-              <Link to="/wallet/topup" className="btn btn-coin btn-sm topup-link">เติม</Link>
+              <div className="header-coin-card">
+                <CoinPill />
+                <Link to="/wallet/topup" className="header-coin-topup" aria-label="เติมเหรียญ">
+                  <IconPlus size={16} />
+                </Link>
+              </div>
               <Link to="/me" className="avatar-btn" aria-label="โปรไฟล์">
                 {user ? (
                   <UserAvatar name={user.display_name} src={user.avatar_url} className="avatar-btn-img" />
@@ -260,6 +354,74 @@ export function ReaderHeader() {
           )}
         </div>
       </div>
+
+      {searchOpen && (
+        <div
+          className="search-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-label="ค้นหา"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) closeSearch();
+          }}
+        >
+          <form className="search-overlay-panel" onSubmit={onSearch}>
+            <div className="search-overlay-field">
+              <IconSearch size={22} className="search-overlay-ic" />
+              <input
+                ref={searchInputRef}
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                placeholder="ค้นหาชื่อเรื่อง, Creator, แท็ก..."
+                aria-label="ค้นหาชื่อเรื่อง Creator หรือแท็ก"
+                aria-autocomplete="list"
+                aria-controls="search-overlay-results"
+                autoComplete="off"
+              />
+              <button
+                type="button"
+                className="search-overlay-close"
+                aria-label="ปิดการค้นหา"
+                onClick={closeSearch}
+              >
+                <IconX size={18} />
+              </button>
+            </div>
+            {q.trim() ? (
+              <div className="search-overlay-suggest" id="search-overlay-results" role="listbox" aria-label="ผลลัพธ์ที่ตรงกัน">
+                {searchBusy && searchHits.length === 0 ? (
+                  <p className="search-overlay-suggest-empty">กำลังค้นหา…</p>
+                ) : searchHits.length === 0 ? (
+                  <p className="search-overlay-suggest-empty">ไม่พบชื่อเรื่องที่ตรงกัน</p>
+                ) : (
+                  <ul className="search-overlay-hits">
+                    {searchHits.map((w) => (
+                      <li key={w.id} role="option">
+                        <Link
+                          to={`/works/${w.slug}`}
+                          className="search-overlay-hit"
+                          onClick={closeSearch}
+                        >
+                          <Cover work={w} className="search-overlay-hit-cover" />
+                          <span className="search-overlay-hit-meta">
+                            <span className="search-overlay-hit-title">{w.title}</span>
+                            <span className="search-overlay-hit-by">{w.author_name}</span>
+                          </span>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <button type="submit" className="search-overlay-all">
+                  ดูผลลัพธ์ทั้งหมด{q.trim() ? ` สำหรับ “${q.trim()}”` : ''}
+                </button>
+              </div>
+            ) : (
+              <p className="search-overlay-hint">กด Enter เพื่อค้นหา · Esc เพื่อปิด</p>
+            )}
+          </form>
+        </div>
+      )}
     </header>
   );
 }

@@ -1,14 +1,16 @@
 import { useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../lib/supabase';
 import type { Chapter, Work } from '../lib/types';
 import { Badge } from '../components/Badge';
-import { IconArrowLeft, IconArrowRight } from '../components/icons';
+import { IconArrowLeft, IconArrowRight, IconBack, IconFlag } from '../components/icons';
 import { useApp } from '../context/AppContext';
 import { useTheme } from '../context/ThemeContext';
 import { CommentThread } from '../components/CommentThread';
+import { PageLoading } from '../components/PageLoading';
 import { ReaderAccessGate, type ReaderGateKind } from '../components/ReaderAccessGate';
-import { isFreeEpisode, readPathFor } from '../lib/access';
+import { isCountryAllowed, isFreeEpisode, needsPhoneVerify, readPathFor } from '../lib/access';
+import { detectCountryCode } from '../lib/countries';
 import { useReadingProgress } from '../hooks/useReadingProgress';
 
 export function ReadNovelPage() {
@@ -40,6 +42,17 @@ export function ReadNovelPage() {
         setWork(w);
         setChapter(c);
 
+        const country = await detectCountryCode();
+        if (cancelled) return;
+        if (!isCountryAllowed(w.country_access_mode, w.country_codes, country)) {
+          setGate('country_blocked');
+          return;
+        }
+        if (needsPhoneVerify(w, user)) {
+          setGate(user ? 'need_phone' : 'need_login');
+          return;
+        }
+
         const free = isFreeEpisode(w, c);
         const unlocked = await api.isChapterUnlocked(chapterId);
         if (cancelled) return;
@@ -62,6 +75,7 @@ export function ReadNovelPage() {
         if (cancelled) return;
         setBody(content.body);
         setSiblings(chs);
+        void api.recordChapterView?.(chapterId);
       } catch {
         if (!cancelled) setGate('error');
       } finally {
@@ -85,7 +99,11 @@ export function ReadNovelPage() {
   }
 
   if (loading || !work || !chapter || !body) {
-    return <div className={`${readerClass} reader-shell`} style={{ padding: 24, color: 'var(--text-muted)' }}>กำลังโหลด…</div>;
+    return (
+      <div className={`${readerClass} reader-shell`}>
+        <PageLoading label="กำลังโหลดตอน…" />
+      </div>
+    );
   }
 
   const idx = siblings.findIndex((c) => c.id === chapter.id);
@@ -96,7 +114,9 @@ export function ReadNovelPage() {
   return (
     <div className={`${readerClass} reader-shell`}>
       <div className="reader-top">
-        <button type="button" className="icon-btn" aria-label="ย้อนกลับ" onClick={() => nav(`/works/${work.slug}`)}>←</button>
+        <button type="button" className="icon-btn" aria-label="ย้อนกลับ" onClick={() => nav(`/works/${work.slug}`)}>
+          <IconBack size={20} />
+        </button>
         <div style={{ flex: 1, textAlign: 'center', fontFamily: 'var(--font-head)', fontSize: 13, fontWeight: 600, color: 'var(--text-muted)' }}>
           ตอนที่ {chapter.number} · {chapter.title}
         </div>
@@ -119,6 +139,13 @@ export function ReadNovelPage() {
         <button type="button" className="btn reader-nav-btn" disabled={!prev} onClick={() => prev && go(prev)}>
           <IconArrowLeft size={16} /> ก่อนหน้า
         </button>
+        <Link
+          to={`/help/report?work=${encodeURIComponent(work.slug)}&chapter=${chapter.number}&title=${encodeURIComponent(work.title)}`}
+          className="btn reader-nav-btn"
+          aria-label="รายงานปัญหา"
+        >
+          <IconFlag size={16} /> รายงาน
+        </Link>
         <button type="button" className="btn reader-nav-btn" disabled={!next} onClick={() => next && go(next)}>
           ถัดไป <IconArrowRight size={16} />
         </button>

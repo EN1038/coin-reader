@@ -11,7 +11,10 @@ export function ThemeToggle({ compact = false }: { compact?: boolean }) {
         className="icon-btn header-tool-btn"
         aria-label={theme === 'dark' ? 'สลับเป็นโหมดสว่าง' : 'สลับเป็นโหมดมืด'}
         title={theme === 'dark' ? 'โหมดสว่าง' : 'โหมดมืด'}
-        onClick={toggleTheme}
+        onClick={(e) => {
+          e.stopPropagation();
+          toggleTheme();
+        }}
       >
         {theme === 'dark' ? <IconSun size={20} /> : <IconMoon size={20} />}
       </button>

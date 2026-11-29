@@ -1,6 +1,9 @@
+import { useEffect, useRef } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import { BottomNav } from './BottomNav';
 import { ReaderHeader } from './ReaderHeader';
+import { ScrollToTopButton } from './ScrollToTopButton';
+import { useScrollChrome } from '../hooks/useScrollChrome';
 
 /** Hide main chrome entirely (reader / auth / desks). */
 const HIDE_CHROME = [/^\/read\//, /^\/auth\//, /^\/writer/, /^\/admin/];
@@ -11,23 +14,98 @@ const PAGE_TOPBAR = [
   /^\/legal\//,
   /^\/help/,
   /^\/me\/settings/,
-  /^\/wallet$/,
-  /^\/wallet\/pay\//,
+  /^\/wallet/,
 ];
+
+const REVEAL_SEL = [
+  '.cm-section',
+  '.cm-panel',
+  '.cm-hero',
+  '.cm-layout > *',
+  '.page-head',
+  '.card',
+  '.rank-board',
+  '.rank-preview',
+  '.work-grid',
+  '.series-layout',
+  '.series-info',
+  '.profile-hero',
+  '.profile-body',
+  '.author-page-hero',
+  '.wallet-bal-card',
+  '.wallet-ledger',
+  '.cm-detail-hero',
+  '.cm-detail-body > *',
+].join(',');
 
 export function AppShell() {
   const { pathname } = useLocation();
   const hideChrome = HIDE_CHROME.some((re) => re.test(pathname));
   const hideMainHeader = hideChrome || PAGE_TOPBAR.some((re) => re.test(pathname));
   const showBottomNav = !hideChrome;
+  const contentRef = useRef<HTMLDivElement>(null);
+  const { chromeHidden, showScrollTop } = useScrollChrome(!hideChrome || !hideMainHeader);
+
+  useEffect(() => {
+    const root = contentRef.current;
+    if (!root) return undefined;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
+
+    const nodes = [...root.querySelectorAll(REVEAL_SEL)].filter(
+      (el) => el instanceof HTMLElement && !el.classList.contains('is-revealed'),
+    );
+    if (!nodes.length) return undefined;
+
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          entry.target.classList.add('is-revealed');
+          io.unobserve(entry.target);
+        }
+      },
+      { threshold: 0.1, rootMargin: '0px 0px -6% 0px' },
+    );
+
+    for (const node of nodes) {
+      node.classList.add('motion-reveal');
+      io.observe(node);
+    }
+
+    // If already in view on mount, reveal immediately on next frame
+    const raf = window.requestAnimationFrame(() => {
+      for (const node of nodes) {
+        const rect = node.getBoundingClientRect();
+        if (rect.top < window.innerHeight * 0.92 && rect.bottom > 0) {
+          node.classList.add('is-revealed');
+          io.unobserve(node);
+        }
+      }
+    });
+
+    return () => {
+      window.cancelAnimationFrame(raf);
+      io.disconnect();
+    };
+  }, [pathname]);
+
+  const shellClass = [
+    'app-shell',
+    showBottomNav ? 'has-nav' : '',
+    !hideMainHeader ? 'has-site-header' : '',
+    chromeHidden && (!hideMainHeader || showBottomNav) ? 'chrome-away' : '',
+  ].filter(Boolean).join(' ');
 
   return (
-    <div className={showBottomNav ? 'app-shell has-nav' : 'app-shell'}>
+    <div className={shellClass}>
       {!hideMainHeader && <ReaderHeader />}
-      <div className="content">
-        <Outlet />
+      <div className="content" ref={contentRef}>
+        <div key={pathname} className="page-motion">
+          <Outlet />
+        </div>
       </div>
       {showBottomNav && <BottomNav />}
+      <ScrollToTopButton visible={showScrollTop} />
     </div>
   );
 }

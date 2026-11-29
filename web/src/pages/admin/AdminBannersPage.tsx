@@ -1,12 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../../lib/supabase';
 import type { HeroBanner } from '../../lib/types';
-import { IconSearch } from '../../components/icons';
+import { Switch } from '../../components/Switch';
+import { SearchInput, TextInput } from '../../components/TextInput';
 import { errMessage } from '../../context/AppContext';
+import { AdminEditButton } from '../../components/AdminEditButton';
 import { AdminModal, AdminPageHeader } from '../../components/AdminModal';
 import { Badge } from '../../components/Badge';
 import { useSiteAsset } from '../../context/SiteAssetsContext';
 import { optimizeImageFile } from '../../lib/optimizeImage';
+import { toast } from '../../components/Toast';
 
 export function AdminBannersPage() {
   const heroFallback = useSiteAsset('hero_fallback');
@@ -23,7 +26,6 @@ export function AdminBannersPage() {
   const [rows, setRows] = useState<HeroBanner[]>([]);
   const [form, setForm] = useState(emptyForm);
   const [open, setOpen] = useState(false);
-  const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [q, setQ] = useState('');
 
@@ -53,7 +55,6 @@ export function AdminBannersPage() {
       sort_order: (rows.at(-1)?.sort_order ?? 0) + 1,
       image_url: heroFallback,
     });
-    setError('');
     setOpen(true);
   }
 
@@ -67,19 +68,16 @@ export function AdminBannersPage() {
       sort_order: row.sort_order,
       active: row.active,
     });
-    setError('');
     setOpen(true);
   }
 
   function closeModal() {
     setOpen(false);
     setForm(emptyForm);
-    setError('');
   }
 
   async function onPickImage(file: File | undefined) {
     if (!file) return;
-    setError('');
     try {
       const out = await optimizeImageFile(file, {
         maxEdge: 1920,
@@ -88,14 +86,13 @@ export function AdminBannersPage() {
       });
       setForm((f) => ({ ...f, image_url: out.dataUrl }));
     } catch (err) {
-      setError(errMessage(err));
+      toast.error(errMessage(err));
     }
   }
 
   async function onSave(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
-    setError('');
     try {
       await api.upsertBanner({
         id: form.id,
@@ -109,7 +106,7 @@ export function AdminBannersPage() {
       closeModal();
       await reload();
     } catch (err) {
-      setError(errMessage(err));
+      toast.error(errMessage(err));
     } finally {
       setBusy(false);
     }
@@ -123,7 +120,7 @@ export function AdminBannersPage() {
       if (form.id === id) closeModal();
       await reload();
     } catch (err) {
-      setError(errMessage(err));
+      toast.error(errMessage(err));
     } finally {
       setBusy(false);
     }
@@ -142,15 +139,15 @@ export function AdminBannersPage() {
       />
 
       <div className="admin-toolbar">
-        <label className="admin-search">
-          <IconSearch size={18} className="admin-search-icon" />
-          <input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="ค้นหาแบนเนอร์..."
-            aria-label="ค้นหาแบนเนอร์"
-          />
-        </label>
+        <SearchInput
+          variant="pill"
+          size="sm"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          onClear={() => setQ('')}
+          placeholder="ค้นหาแบนเนอร์..."
+          aria-label="ค้นหาแบนเนอร์"
+        />
         <span className="muted" style={{ fontSize: 12 }}>{filtered.length} รายการ</span>
       </div>
 
@@ -179,7 +176,7 @@ export function AdminBannersPage() {
                   <Badge kind={r.active ? 'ok' : 'note'}>{r.active ? 'เปิด' : 'ปิด'}</Badge>
                 </td>
                 <td style={{ whiteSpace: 'nowrap' }}>
-                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => openEdit(r)}>แก้ไข</button>
+                  <AdminEditButton onClick={() => openEdit(r)} aria-label="แก้ไขแบนเนอร์" />
                   <button type="button" className="btn btn-danger btn-sm" onClick={() => onDelete(r.id)}>ลบ</button>
                 </td>
               </tr>
@@ -197,41 +194,45 @@ export function AdminBannersPage() {
         <form onSubmit={onSave}>
           <div className="field">
             <label htmlFor="banner-title">ชื่อ (ภายใน)</label>
-            <input
+            <TextInput
               id="banner-title"
               value={form.title}
               onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
               required
               maxLength={80}
+              aria-label="ชื่อแบนเนอร์"
             />
           </div>
           <div className="field">
             <label htmlFor="banner-alt">คำอธิบายรูป (alt)</label>
-            <input
+            <TextInput
               id="banner-alt"
               value={form.alt}
               onChange={(e) => setForm((f) => ({ ...f, alt: e.target.value }))}
               maxLength={160}
               placeholder="ข้อความบนแบนเนอร์ / สำหรับ accessibility"
+              aria-label="คำอธิบายรูป"
             />
           </div>
           <div className="field">
             <label htmlFor="banner-href">ลิงก์เมื่อคลิก</label>
-            <input
+            <TextInput
               id="banner-href"
               value={form.href}
               onChange={(e) => setForm((f) => ({ ...f, href: e.target.value }))}
               placeholder="/discover หรือ /works/slug"
               required
+              aria-label="ลิงก์เมื่อคลิก"
             />
           </div>
           <div className="field">
             <label htmlFor="banner-order">ลำดับ</label>
-            <input
+            <TextInput
               id="banner-order"
               type="number"
-              value={form.sort_order}
+              value={String(form.sort_order)}
               onChange={(e) => setForm((f) => ({ ...f, sort_order: Number(e.target.value) }))}
+              aria-label="ลำดับแบนเนอร์"
             />
           </div>
           <div className="field">
@@ -269,15 +270,15 @@ export function AdminBannersPage() {
               }}
             />
           </div>
-          <label className="admin-check">
-            <input
-              type="checkbox"
+          <div className="row" style={{ gap: 10, alignItems: 'center' }}>
+            <Switch
               checked={form.active}
-              onChange={(e) => setForm((f) => ({ ...f, active: e.target.checked }))}
+              onChange={(on) => setForm((f) => ({ ...f, active: on }))}
+              aria-label="แสดงบนหน้าแรก"
+              className="ui-switch-sm"
             />
-            แสดงบนหน้าแรก
-          </label>
-          {error && <p className="admin-form-error">{error}</p>}
+            <span style={{ fontSize: 13 }}>แสดงบนหน้าแรก</span>
+          </div>
           <div style={{ display: 'flex', gap: 8, marginTop: 14 }}>
             <button type="submit" className="btn btn-primary" disabled={busy} style={{ flex: 1 }}>
               {busy ? 'กำลังบันทึก…' : 'บันทึก'}

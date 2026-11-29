@@ -10,7 +10,7 @@ const FAQS: { q: string; a: ReactNode; open?: boolean }[] = [
     a: (
       <>
         <strong style={{ color: 'var(--text)' }}>Gold</strong> สำหรับนักอ่าน (เติมเงิน → ซื้อตอน) คืนเงินสดไม่ได้
-        · <strong style={{ color: 'var(--text)' }}>Diamond</strong> สำหรับนักแปล (รายได้หลังหักคอม) ถอนธนาคารได้เมื่อถึงขั้นต่ำ หรือแลกเป็น Gold 1:1 ·{' '}
+        · <strong style={{ color: 'var(--text)' }}>Diamond</strong> สำหรับ Creator (รายได้หลังหักคอม) ถอนธนาคารได้ทันทีเมื่อมียอด หรือแลกเป็น Gold 1:1 ·{' '}
         <Link to="/legal/coins" style={{ color: 'var(--primary)', fontWeight: 600 }}>นโยบายเหรียญ</Link>
       </>
     ),
@@ -30,16 +30,26 @@ const FAQS: { q: string; a: ReactNode; open?: boolean }[] = [
     ),
   },
   {
-    q: 'นักแปลถอน Diamond ได้อย่างไร',
+    q: 'Creator ถอน Diamond ได้อย่างไร',
     a: (
       <>
-        ที่เมนูนักแปล → รายได้/ถอน ขอถอนธนาคารเมื่อมียอดอย่างน้อย 500 Diamond หรือแลกเป็น Gold อัตรา 1:1 · โหมดเดโมเป็นการจำลอง ไม่โอนเงินจริง
+        ที่เมนู Creator → รายได้/ถอน ขอถอนธนาคารได้ทันทีเมื่อมียอด (ไม่มี hold / ไม่มีขั้นต่ำพิเศษ) หรือแลกเป็น Gold อัตรา 1:1 · โหมดเดโมเป็นการจำลอง ไม่โอนเงินจริง
       </>
     ),
   },
   {
     q: 'ปลดล็อกแล้วอ่านไม่ได้',
     a: 'ตรวจว่าเข้าสู่ระบบด้วยบัญชีที่ปลดล็อก · เปิดตอนจากหน้าเรื่องอีกครั้ง · หากยังไม่ได้ ให้รายงานพร้อมชื่อเรื่องและตอน',
+  },
+  {
+    q: 'เข้าสู่ระบบไม่ได้ — ครบ 5 อุปกรณ์?',
+    a: (
+      <>
+        บัญชีหนึ่งเข้าได้สูงสุด 5 เครื่อง · ตอนล็อกอินเครื่องที่ 6 ระบบจะให้เลือกเครื่องเดิมที่จะออก เพื่อใช้เครื่องใหม่แทน
+        · จัดการรายการได้ที่{' '}
+        <Link to="/me/settings/devices" style={{ color: 'var(--primary)', fontWeight: 600 }}>ตั้งค่า → อุปกรณ์ที่เข้าสู่ระบบ</Link>
+      </>
+    ),
   },
   {
     q: 'เนื้อหาละเมิดลิขสิทธิ์?',
@@ -62,7 +72,7 @@ const ACTIONS: { to: string; title: string; hint: string }[] = [
 export function HelpPage() {
   return (
     <>
-      <Topbar title="ศูนย์ช่วยเหลือ" back showCoin={false} />
+      <Topbar title="ศูนย์ช่วยเหลือ" back="/" showCoin={false} />
       <div style={{ padding: '10px 16px' }}>
         <div
           className="card"
@@ -75,7 +85,7 @@ export function HelpPage() {
             padding: 12,
           }}
         >
-          <strong>Gold คืนเงินสดไม่ได้</strong> · Diamond ถอนได้ตามเงื่อนไขนักแปล · ดู{' '}
+          <strong>Gold คืนเงินสดไม่ได้</strong> · Diamond ถอนได้ตามเงื่อนไข Creator · ดู{' '}
           <Link to="/legal/coins" style={{ color: 'var(--note)', textDecoration: 'underline' }}>นโยบายเหรียญ</Link>
         </div>
       </div>

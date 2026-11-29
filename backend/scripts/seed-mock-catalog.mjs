@@ -25,7 +25,7 @@ const DEMO_PASSWORD = 'demo1234';
 const COVER_DEFAULT = '/covers/default.svg';
 
 const USERS = [
-  { key: 'demo', email: 'demo@example.com', display_name: 'ผู้อ่านตัวอย่าง', referral: 'SM7DEMO' },
+  { key: 'demo', email: 'demo@example.com', display_name: 'ผู้อ่านตัวอย่าง' },
   { key: 'writer', email: 'writer@example.com', display_name: 'นามปากกาตัวอย่าง' },
   { key: 'a002', email: 'author2@example.com', display_name: 'นักเขียนสมมติ' },
   { key: 'a003', email: 'author3@example.com', display_name: 'ตัวอย่างมังงะ' },
@@ -378,11 +378,12 @@ async function main() {
 
   // Coin packs parity with mock
   const packs = [
+    ['10000000-0000-4000-8000-000000000020', 'แพ็กทดลอง', 20, 0, 20],
     ['10000000-0000-4000-8000-000000000050', 'แพ็กเริ่มต้น', 50, 0, 50],
-    ['10000000-0000-4000-8000-000000000100', 'แพ็กแนะนำ', 100, 10, 100],
-    ['10000000-0000-4000-8000-000000000300', 'แพ็กกลาง', 300, 50, 300],
-    ['10000000-0000-4000-8000-000000000500', 'แพ็กใหญ่', 500, 100, 500],
-    ['10000000-0000-4000-8000-000000001000', 'แพ็กผู้อ่านประจำ', 1000, 250, 1000],
+    ['10000000-0000-4000-8000-000000000100', 'แพ็กมาตรฐาน', 100, 5, 100],
+    ['10000000-0000-4000-8000-000000000300', 'แพ็กแนะนำ', 300, 30, 300],
+    ['10000000-0000-4000-8000-000000000500', 'แพ็กใหญ่', 500, 60, 500],
+    ['10000000-0000-4000-8000-000000001000', 'แพ็กคุ้มสุด', 1000, 150, 1000],
   ];
   for (const [id, name, coins, bonus, thb] of packs) {
     await client.query(
@@ -400,13 +401,6 @@ async function main() {
     userIds[u.key] = await ensureUser(client, u);
     console.log('user', u.email, userIds[u.key]);
   }
-
-  // Referral code for demo reader
-  await client.query(
-    `insert into public.referral_codes (user_id, code) values ($1,'SM7DEMO')
-     on conflict (user_id) do update set code=excluded.code`,
-    [userIds.demo],
-  );
 
   const authorIds = {};
   for (const a of AUTHORS) {

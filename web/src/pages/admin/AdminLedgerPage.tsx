@@ -1,14 +1,33 @@
+import { useEffect, useState } from 'react';
 import { Badge } from '../../components/Badge';
 import { AdminPageHeader } from '../../components/AdminModal';
+import { useApp } from '../../context/AppContext';
 import { mockDb } from '../../lib/mock/store';
+import { api, isMockMode } from '../../lib/supabase';
+import type { LedgerEntry } from '../../lib/types';
 
 export function AdminLedgerPage() {
-  const ledger = mockDb.getState().ledger;
+  const { isMock } = useApp();
+  const useMock = isMock || isMockMode;
+  const [ledger, setLedger] = useState<LedgerEntry[]>([]);
+
+  useEffect(() => {
+    if (useMock) {
+      setLedger([...mockDb.getState().ledger]);
+      return;
+    }
+    // Soft-launch: no global admin ledger RPC yet — show empty (not mock seed)
+    setLedger([]);
+    void api;
+  }, [useMock]);
+
   return (
     <div className="admin-page">
       <AdminPageHeader
         title="ธุรกรรม Gold"
-        desc="อ่านอย่างเดียวจาก mock store · client ไม่เขียน ledger โดยตรงใน flow ผู้อ่าน"
+        desc={useMock
+          ? 'อ่านจาก mock store'
+          : 'โหมดจริง · ยังไม่รวม ledger ทั้งระบบ (ไม่แสดงข้อมูล mock)'}
       />
       <div className="card admin-table-card">
         <table className="admin-table">

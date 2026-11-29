@@ -2,14 +2,13 @@ import { Link } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import { Badge } from './Badge';
 import { CoinAmount } from './CoinAmount';
+import { Portal } from './Portal';
 
 export function UnlockSheet({
   title,
   price,
   onConfirm,
   onClose,
-  onUseTicket,
-  tickets = 0,
   busy,
   mode = 'chapter',
 }: {
@@ -17,8 +16,6 @@ export function UnlockSheet({
   price: number;
   onConfirm: () => void;
   onClose: () => void;
-  onUseTicket?: () => void;
-  tickets?: number;
   busy?: boolean;
   mode?: 'chapter' | 'work' | 'insufficient';
 }) {
@@ -26,8 +23,9 @@ export function UnlockSheet({
   const insufficient = balance < price || mode === 'insufficient';
 
   return (
-    <div className="sheet-bg" onClick={onClose} role="presentation">
-      <div className="sheet" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
+    <Portal>
+    <div className="sheet-bg sheet-bg--center" onClick={onClose} role="presentation">
+      <div className="sheet sheet--dialog" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
         <div className="handle" />
         {insufficient ? (
           <>
@@ -85,11 +83,6 @@ export function UnlockSheet({
             <button type="button" className="btn btn-coin btn-block" disabled={busy} onClick={onConfirm}>
               {busy ? 'กำลังปลดล็อก…' : `ยืนยันใช้ ${price} Gold`}
             </button>
-            {mode === 'chapter' && onUseTicket && tickets > 0 && (
-              <button type="button" className="btn btn-ghost btn-block" style={{ marginTop: 8 }} disabled={busy} onClick={onUseTicket}>
-                ใช้ตั๋วอ่านฟรี 1 ใบ (เหลือ {tickets})
-              </button>
-            )}
             <button type="button" className="btn btn-ghost btn-block" style={{ marginTop: 8 }} onClick={onClose} disabled={busy}>
               ยกเลิก
             </button>
@@ -97,5 +90,6 @@ export function UnlockSheet({
         )}
       </div>
     </div>
+    </Portal>
   );
 }

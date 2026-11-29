@@ -11,17 +11,22 @@ interface AppCtx {
   balance: number;
   gold: number;
   diamond: number;
-  tickets: number;
   loading: boolean;
   isMock: boolean;
   refresh: () => Promise<void>;
   login: (email: string, password: string) => Promise<void>;
-  signup: (email: string, password: string, name: string, referralCode?: string) => Promise<void>;
+  signup: (
+    email: string,
+    password: string,
+    name: string,
+    birthDate?: string,
+  ) => Promise<void>;
+  /** After email OTP verify — establish session in context */
+  applySession: (u: SessionUser) => Promise<void>;
   logout: () => Promise<void>;
   setBalance: (n: number) => void;
   setGold: (n: number) => void;
   setDiamond: (n: number) => void;
-  setTickets: (n: number) => void;
 }
 
 const Ctx = createContext<AppCtx | null>(null);
@@ -30,7 +35,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<SessionUser | null>(null);
   const [gold, setGold] = useState(0);
   const [diamond, setDiamond] = useState(0);
-  const [tickets, setTickets] = useState(0);
   const [loading, setLoading] = useState(true);
   const balance = gold;
   const setBalance = setGold;
@@ -51,15 +55,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setGold(0);
         setDiamond(0);
       }
-      try {
-        setTickets(await api.ticketBalance());
-      } catch {
-        setTickets(0);
-      }
     } else {
       setGold(0);
       setDiamond(0);
-      setTickets(0);
     }
   }, [applyWallet]);
 
@@ -71,14 +69,27 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const u = await api.login(email, password);
     setUser(u);
     applyWallet(await api.myWallet());
-    setTickets(await api.ticketBalance());
   }, [applyWallet]);
 
-  const signup = useCallback(async (email: string, password: string, name: string, referralCode?: string) => {
-    const u = await api.signup(email, password, name, referralCode);
+  const signup = useCallback(async (
+    email: string,
+    password: string,
+    name: string,
+    birthDate?: string,
+  ) => {
+    const u = await api.signup(email, password, name, birthDate);
     setUser(u);
     applyWallet(await api.myWallet());
-    setTickets(await api.ticketBalance());
+  }, [applyWallet]);
+
+  const applySession = useCallback(async (u: SessionUser) => {
+    setUser(u);
+    try {
+      applyWallet(await api.myWallet());
+    } catch {
+      setGold(0);
+      setDiamond(0);
+    }
   }, [applyWallet]);
 
   const logout = useCallback(async () => {
@@ -86,15 +97,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setUser(null);
     setGold(0);
     setDiamond(0);
-    setTickets(0);
   }, []);
 
   const value = useMemo(
     () => ({
-      user, balance, gold, diamond, tickets, loading, isMock: isMockMode,
-      refresh, login, signup, logout, setBalance, setGold, setDiamond, setTickets,
+      user, balance, gold, diamond, loading, isMock: isMockMode,
+      refresh, login, signup, applySession, logout, setBalance, setGold, setDiamond,
     }),
-    [user, balance, gold, diamond, tickets, loading, refresh, login, signup, logout],
+    [user, balance, gold, diamond, loading, refresh, login, signup, applySession, logout],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
@@ -112,10 +122,27 @@ export function errMessage(e: unknown): string {
       case 'INSUFFICIENT_COINS': return 'Gold ไม่พอ';
       case 'PRICE_CHANGED': return 'ราคาเปลี่ยนแล้ว กรุณาลองใหม่';
       case 'UNAUTHORIZED': return e.message || 'กรุณาเข้าสู่ระบบ';
+      case 'EMAIL_PENDING': return 'กรุณายืนยันอีเมลด้วยรหัส OTP';
+      case 'DEVICE_LIMIT':
+        return e.message || 'บัญชีนี้เข้าสู่ระบบครบ 5 อุปกรณ์แล้ว — เลือกเครื่องที่จะออกเพื่อใช้เครื่องนี้แทน';
+      case 'DEVICE_REVOKED':
+        return e.message || 'อุปกรณ์นี้ถูกออกจากระบบแล้ว';
+      case 'ACCOUNT_SUSPENDED':
+        return e.message || 'บัญชีถูกระงับชั่วคราว — ติดต่อฝ่ายสนับสนุน';
+      case 'ACCOUNT_BANNED':
+        return e.message || 'บัญชีถูกแบนแล้ว';
       case 'IDEMPOTENCY_CONFLICT': return 'คำขอซ้ำกับแพ็กอื่น';
       default: return e.message || e.code;
     }
   }
   if (e instanceof Error) return e.message;
   return 'เกิดข้อผิดพลาด';
+}
+
+/** Email attached to EMAIL_PENDING errors (message or extra.email). */
+export function pendingEmailFromError(e: unknown): string | null {
+  if (!(e instanceof ApiError) || e.code !== 'EMAIL_PENDING') return null;
+  const fromExtra = typeof e.extra?.email === 'string' ? e.extra.email : '';
+  const fromMsg = e.message?.includes('@') ? e.message : '';
+  return (fromExtra || fromMsg || '').trim() || null;
 }

@@ -1,9 +1,33 @@
-import type { Chapter, Work } from './types';
+import type { Chapter, CountryAccessMode, SessionUser, Work } from './types';
 
 export type EpisodeState = 'free' | 'unlocked' | 'follow' | 'locked';
 
-export function isFreeEpisode(work: Work, chapter: Chapter): boolean {
-  return chapter.pricing === 'free' || chapter.number <= work.free_episode_count;
+export function isCountryAllowed(
+  mode: CountryAccessMode | undefined,
+  codes: string[] | undefined,
+  userCountry: string | null,
+): boolean {
+  const m = mode ?? 'none';
+  if (m === 'none') return true;
+  const list = (codes ?? []).map((c) => c.toUpperCase());
+  if (!userCountry) return false;
+  const cc = userCountry.toUpperCase();
+  if (m === 'block') return !list.includes(cc);
+  if (m === 'allow') return list.includes(cc);
+  return true;
+}
+
+export function needsPhoneVerify(
+  work: Pick<Work, 'require_phone_verify'>,
+  user: SessionUser | null | undefined,
+): boolean {
+  if (!work.require_phone_verify) return false;
+  return !user?.phone_verified_at;
+}
+
+export function isFreeEpisode(_work: Work, chapter: Chapter): boolean {
+  // Soft-launch: ราคา/ฟรีตั้งรายตอนเท่านั้น — ไม่ใช้ free_episode_count ทับตอนที่ตั้ง coin แล้ว
+  return chapter.pricing === 'free' || !(Number(chapter.coin_price) > 0);
 }
 
 export function episodeState(

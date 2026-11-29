@@ -3,25 +3,166 @@ import type { CoinReaderApi } from '../api';
 import { getSupabase } from '../supabase';
 import type {
   Work, Chapter, ChapterContent, CoinPack, SessionUser,
-  UnlockResult, TopupResult, MangaPageUrl, BookshelfItem, ReadingProgress, LedgerEntry, Category,
-  HeroBanner,
+  UnlockResult, BookshelfItem, ReadingProgress, LedgerEntry, Category,
+  HeroBanner, WriterWork, WriterChapter, WorkOrigin, ReaderComment, UserDevice,
 } from '../types';
-import { seedCategories, seedWorks, seedChapters } from '../mock/seed';
-import { BRAND_HERO, COVER_DEFAULT } from '../brand';
-import type { ListWorksParams } from '../api';
+import { COVER_DEFAULT } from '../brand';
+import { getShowAdultCatalog, workIsAdult } from '../adultCatalog';
+import { isAdultFromBirthDate, validateSignupBirthDate } from '../age';
+import { deviceRegisterPayload, getDeviceKey, MAX_USER_DEVICES } from '../device';
 
-const FALLBACK_BANNERS: HeroBanner[] = [{
+function actionLabelTh(action: string): string {
+  const map: Record<string, string> = {
+    ADMIN_WORK_STATUS: 'เปลี่ยนสถานะเรื่อง',
+    ADMIN_AUTHOR_STATUS: 'สถานะ Creator',
+    ADMIN_AUTHOR_REVIEW: 'รีวิว Creator',
+    ADMIN_GRANT_GOLD: 'เติม Gold',
+    ADMIN_REVIEW_REPORT: 'ตรวจรายงาน',
+    ADMIN_REVIEW_TAKEDOWN: 'ตรวจ Takedown',
+    ADMIN_APPROVE_WORK: 'อนุมัติเรื่อง',
+    ADMIN_REJECT_WORK: 'ส่งกลับเรื่อง',
+    ADMIN_NOTIFY_WRITER: 'แจ้ง Creator',
+    ADMIN_COMMENT_STATUS: 'จัดการคอมเมนต์',
+  };
+  return map[action] || action.replace(/^ADMIN_/, '').replace(/_/g, ' ');
+}
+
+const FALLBACK_BANNERS: HeroBanner[] = [
+  {
   id: 'fallback-hero',
-  title: 'Stock Manga',
-  alt: 'อ่านมังงะออนไลน์ อัปเดตตอนใหม่ทุกวัน',
-  image_url: BRAND_HERO,
+    title: 'Stock Comic',
+    alt: 'อ่านคอมิกออนไลน์ อัปเดตตอนใหม่ทุกวัน',
+    image_url: '/brand/hero-banner.webp',
   href: '/discover',
   sort_order: 1,
   active: true,
-}];
+  },
+  {
+    id: 'fallback-hero-creator',
+    title: 'สมัครเป็น Creator',
+    alt: 'สมัครเป็น Creator — สร้างผลงานการ์ตูน มังงะ และนิยาย เผยแพร่สู่ผู้อ่านทั่วประเทศ',
+    image_url: '/brand/hero-creator.webp',
+    href: '/writer/register',
+    sort_order: 2,
+    active: true,
+  },
+];
+
+const COVER_SIGN_TTL = 60 * 60; // 1 hour — refresh on each fetch; never persist
 
 function withCover(work: Work): Work {
   return { ...work, cover_url: work.cover_url?.trim() || COVER_DEFAULT };
+}
+
+function coverPathOf(row: Record<string, unknown>): string | null {
+  const path = row.cover_path ? String(row.cover_path).trim() : '';
+  return path || null;
+}
+
+/** Sign cover_path for display. Path is source of truth — ignore stale DB signed URLs. */
+async function signCoverPaths(paths: string[]): Promise<Map<string, string>> {
+  const unique = [...new Set(paths.map((p) => p.trim()).filter(Boolean))];
+  const out = new Map<string, string>();
+  if (!unique.length) return out;
+  const { data, error } = await sb().storage.from('covers').createSignedUrls(unique, COVER_SIGN_TTL);
+  if (error || !data) return out;
+  for (const row of data) {
+    if (row.path && row.signedUrl && !row.error) out.set(row.path, row.signedUrl);
+  }
+  return out;
+}
+
+async function hydrateWorkCover(work: Work, coverPath: string | null): Promise<Work> {
+  if (!coverPath) return withCover(work);
+  const signed = await signCoverPaths([coverPath]);
+  return withCover({ ...work, cover_url: signed.get(coverPath) ?? null });
+}
+
+async function hydrateWorkCovers(
+  works: Work[],
+  paths: Array<string | null>,
+): Promise<Work[]> {
+  const signed = await signCoverPaths(paths.filter(Boolean) as string[]);
+  return works.map((w, i) => {
+    const path = paths[i];
+    if (!path) return withCover(w);
+    return withCover({ ...w, cover_url: signed.get(path) ?? null });
+  });
+}
+
+async function hydrateWriterWorkCover(work: WriterWork): Promise<WriterWork> {
+  if (!work.cover_path) return { ...work, cover_url: work.cover_url || null };
+  const signed = await signCoverPaths([work.cover_path]);
+  return { ...work, cover_url: signed.get(work.cover_path) ?? null };
+}
+
+async function hydrateWriterWorkCovers(works: WriterWork[]): Promise<WriterWork[]> {
+  const paths = works.map((w) => w.cover_path).filter(Boolean) as string[];
+  const signed = await signCoverPaths(paths);
+  return works.map((w) => (
+    w.cover_path
+      ? { ...w, cover_url: signed.get(w.cover_path) ?? null }
+      : { ...w, cover_url: w.cover_url || null }
+  ));
+}
+
+/** Attach profiles.avatar_url for each work.author_id (authors.user_id → profiles). */
+async function hydrateWorkAuthorAvatars(works: Work[]): Promise<Work[]> {
+  const authorIds = [...new Set(works.map((w) => w.author_id).filter(Boolean))];
+  if (authorIds.length === 0) return works;
+  try {
+    const { data: rows, error: rpcErr } = await sb().rpc('list_author_avatars', {
+      p_author_ids: authorIds,
+    });
+    if (!rpcErr && Array.isArray(rows) && rows.length) {
+      const avatarByAuthor = new Map(
+        (rows as Array<{ author_id: string; avatar_url?: string | null }>).map((r) => [
+          String(r.author_id),
+          r.avatar_url ? String(r.avatar_url) : null,
+        ]),
+      );
+      return works.map((w) => ({
+        ...w,
+        author_avatar_url: avatarByAuthor.get(w.author_id) ?? w.author_avatar_url ?? null,
+      }));
+    }
+
+    // Fallback if RPC not migrated yet: direct authors → profiles (needs 0053 grants)
+    const { data: authors, error: aErr } = await sb()
+      .from('authors')
+      .select('id,user_id')
+      .in('id', authorIds);
+    if (aErr || !authors?.length) return works;
+    const userIds = [...new Set(
+      (authors as Array<{ id: string; user_id: string | null }>)
+        .map((a) => a.user_id)
+        .filter((id): id is string => Boolean(id)),
+    )];
+    if (userIds.length === 0) return works;
+    const { data: profiles, error: pErr } = await sb()
+      .from('profiles')
+      .select('id,avatar_url')
+      .in('id', userIds);
+    if (pErr) return works;
+    const avatarByUser = new Map(
+      ((profiles ?? []) as Array<{ id: string; avatar_url?: string | null }>).map((p) => [
+        p.id,
+        p.avatar_url ?? null,
+      ]),
+    );
+    const avatarByAuthor = new Map(
+      (authors as Array<{ id: string; user_id: string | null }>).map((a) => [
+        a.id,
+        a.user_id ? (avatarByUser.get(a.user_id) ?? null) : null,
+      ]),
+    );
+    return works.map((w) => ({
+      ...w,
+      author_avatar_url: avatarByAuthor.get(w.author_id) ?? w.author_avatar_url ?? null,
+    }));
+  } catch {
+    return works;
+  }
 }
 
 /** Map Supabase works row → frontend Work (mock-compatible) */
@@ -30,7 +171,7 @@ function mapWork(row: Record<string, unknown>): Work {
   const dbRating = String(row.rating ?? 'general');
   const rating = dbRating === '18+' || tags.includes('18+') ? '18+' : 'ทั่วไป';
   const completed = Boolean(row.completed) || row.status === 'completed';
-  return withCover({
+  return {
     id: String(row.id),
     slug: String(row.slug ?? ''),
     title: String(row.title ?? ''),
@@ -40,12 +181,14 @@ function mapWork(row: Record<string, unknown>): Work {
     tags,
     rating,
     status: completed ? 'completed' : 'published',
+    origin: row.origin === 'translation' ? 'translation' : 'original',
     cover_tone: (['default', 'warm', 'teal', 'rose', 'blue'].includes(String(row.cover_tone))
       ? String(row.cover_tone)
       : 'default') as Work['cover_tone'],
-    cover_url: (row.cover_url as string | null | undefined) ?? (row.cover_path as string | null | undefined),
+    cover_url: null,
     author_id: String(row.author_id ?? ''),
     author_name: String(row.author_name ?? ''),
+    author_avatar_url: row.author_avatar_url != null ? String(row.author_avatar_url) : null,
     price_full_work: row.price_full_work == null ? null : Number(row.price_full_work),
     chapter_count: Number(row.chapter_count ?? 0),
     free_episode_count: Number(row.free_episode_count ?? 0),
@@ -61,10 +204,18 @@ function mapWork(row: Record<string, unknown>): Work {
     featured: Boolean(row.featured),
     popular: Boolean(row.popular),
     is_new: Boolean(row.is_new),
-  });
+    require_phone_verify: Boolean(row.require_phone_verify),
+    country_access_mode: (['none', 'block', 'allow'].includes(String(row.country_access_mode))
+      ? String(row.country_access_mode)
+      : 'none') as 'none' | 'block' | 'allow',
+    country_codes: Array.isArray(row.country_codes)
+      ? (row.country_codes as string[]).map((c) => String(c).toUpperCase())
+      : [],
+  };
 }
 
 function mapChapter(row: Record<string, unknown>): Chapter {
+  const statusRaw = String(row.status ?? 'published');
   return {
     id: String(row.id),
     work_id: String(row.work_id),
@@ -74,39 +225,15 @@ function mapChapter(row: Record<string, unknown>): Chapter {
     coin_price: Number(row.coin_price ?? 0),
     follow_free: Boolean(row.follow_to_read ?? row.follow_free),
     published_at: String(row.publish_at ?? row.published_at ?? new Date().toISOString()),
-    status: 'published',
+    status: (['published', 'draft', 'pending_review', 'suspended', 'takedown'].includes(statusRaw)
+      ? statusRaw
+      : 'published') as Chapter['status'],
     is_example_data: true,
+    description: String(row.description ?? ''),
+    reading_format: row.reading_format === 'page' ? 'page' : 'webtoon',
+    page_count: Number(row.page_count ?? 0),
+    views: Number(row.views ?? 0),
   };
-}
-
-function filterSeedWorks(params?: ListWorksParams): Work[] {
-  let list = seedWorks.map(withCover);
-  if (params?.kind) list = list.filter((w) => w.kind === params.kind);
-  if (params?.category && params.category !== 'ทั้งหมด') list = list.filter((w) => w.category === params.category);
-  if (params?.q) {
-    const q = params.q.toLowerCase();
-    list = list.filter((w) => w.title.toLowerCase().includes(q) || w.author_name.toLowerCase().includes(q));
-  }
-  if (params?.status) list = list.filter((w) => w.status === params.status);
-  if (params?.featured) list = list.filter((w) => w.featured);
-  if (params?.popular) list = list.filter((w) => w.popular);
-  if (params?.isNew) list = list.filter((w) => w.is_new);
-  switch (params?.sort) {
-    case 'views':
-    case 'daily':
-      return list.sort((a, b) => b.rank_daily - a.rank_daily);
-    case 'weekly':
-      return list.sort((a, b) => b.rank_weekly - a.rank_weekly);
-    case 'monthly':
-      return list.sort((a, b) => b.rank_monthly - a.rank_monthly);
-    case 'rating':
-      return list.sort((a, b) => b.score - a.score);
-    case 'new':
-      return list.sort((a, b) => +new Date(b.latest_at) - +new Date(a.latest_at));
-    case 'updated':
-    default:
-      return list.sort((a, b) => +new Date(b.latest_at) - +new Date(a.latest_at));
-  }
 }
 
 function sb() {
@@ -115,45 +242,281 @@ function sb() {
   return c;
 }
 
-async function edge<T>(name: string, body: unknown, headers?: Record<string, string>): Promise<T> {
-  const client = sb();
-  const { data: sessionData } = await client.auth.getSession();
-  const token = sessionData.session?.access_token;
-  const base = import.meta.env.VITE_SUPABASE_URL as string;
-  const res = await fetch(`${base}/functions/v1/${name}`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: token ? `Bearer ${token}` : '',
-      apikey: import.meta.env.VITE_SUPABASE_ANON_KEY as string,
-      ...headers,
-    },
-    body: JSON.stringify(body),
-  });
-  const json = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    const code = (json?.error as string) || 'UNKNOWN';
-    throw new ApiError(res.status, code as never, undefined, json);
+function rpcErr(message: string): ApiError {
+  const msg = message || 'UNKNOWN';
+  if (/LOGIN_REQUIRED/i.test(msg)) return new ApiError(401, 'UNAUTHORIZED');
+  if (/FORBIDDEN/i.test(msg)) return new ApiError(403, 'UNAUTHORIZED', 'ไม่มีสิทธิ์');
+  if (/INSUFFICIENT_COINS/i.test(msg)) return new ApiError(402, 'INSUFFICIENT_COINS', 'Gold ไม่พอ');
+  if (/DEVICE_LIMIT/i.test(msg)) {
+    return new ApiError(
+      403,
+      'DEVICE_LIMIT',
+      `บัญชีนี้เข้าสู่ระบบครบ ${MAX_USER_DEVICES} อุปกรณ์แล้ว — เลือกเครื่องที่จะออกเพื่อใช้เครื่องนี้แทน`,
+      { limit: MAX_USER_DEVICES },
+    );
   }
-  return json as T;
+  if (/DEVICE_REVOKED/i.test(msg)) {
+    return new ApiError(401, 'DEVICE_REVOKED', 'อุปกรณ์นี้ถูกออกจากระบบแล้ว');
+  }
+  if (/NOT_FOUND|WORK_UNAVAILABLE|REFERRAL_NOT_FOUND/i.test(msg)) return new ApiError(404, 'NOT_FOUND', msg);
+  if (/ACCOUNT_UNAVAILABLE|UNAUTHORIZED/i.test(msg)) return new ApiError(401, 'UNAUTHORIZED', msg);
+  return new ApiError(400, 'VALIDATION', msg);
 }
 
-async function mapUser(): Promise<SessionUser | null> {
+/** PostgREST schema-cache miss — migration not applied yet */
+function isMissingRpc(message: string | undefined | null): boolean {
+  const msg = message || '';
+  return msg.includes('PGRST202') || /Could not find the function/i.test(msg) || /schema cache/i.test(msg);
+}
+
+async function registerCurrentDevice(): Promise<void> {
+  const p = deviceRegisterPayload();
+  const { error } = await sb().rpc('register_user_device', {
+    p_device_key: p.device_key,
+    p_label: p.label,
+    p_platform: p.platform,
+    p_user_agent: p.user_agent,
+  });
+  if (error) throw rpcErr(error.message);
+}
+
+async function touchCurrentDevice(): Promise<void> {
+  const { error } = await sb().rpc('touch_user_device', { p_device_key: getDeviceKey() });
+  if (error) throw rpcErr(error.message);
+}
+
+async function listDevicesNow(): Promise<UserDevice[]> {
+  const { data, error } = await sb().rpc('list_my_devices');
+  if (error) throw rpcErr(error.message);
+  const key = getDeviceKey();
+  const rows = (Array.isArray(data) ? data : []) as Record<string, unknown>[];
+  return rows.map((r): UserDevice => ({
+    id: String(r.id),
+    device_key: String(r.device_key ?? ''),
+    label: String(r.label ?? 'Browser'),
+    platform: String(r.platform ?? 'Unknown'),
+    last_seen_at: String(r.last_seen_at ?? ''),
+    created_at: String(r.created_at ?? ''),
+    is_current: String(r.device_key ?? '') === key,
+  }));
+}
+
+/** After auth succeeds: register this browser. On DEVICE_LIMIT keep session for picker. */
+async function enforceDeviceOrSignOut(): Promise<void> {
+  try {
+    await registerCurrentDevice();
+  } catch (e) {
+    if (e instanceof ApiError && e.code === 'DEVICE_LIMIT') {
+      let devices: UserDevice[] = [];
+      try {
+        devices = await listDevicesNow();
+      } catch {
+        // still throw limit even if list fails
+      }
+      throw new ApiError(
+        403,
+        'DEVICE_LIMIT',
+        `บัญชีนี้เข้าสู่ระบบครบ ${MAX_USER_DEVICES} อุปกรณ์แล้ว — เลือกเครื่องที่จะออกเพื่อใช้เครื่องนี้แทน`,
+        { limit: MAX_USER_DEVICES, devices },
+      );
+    }
+    if (e instanceof ApiError && e.code === 'DEVICE_REVOKED') {
+      await sb().auth.signOut().catch(() => undefined);
+      throw e;
+    }
+    // Migration not applied yet — do not block login
+    console.warn('register_user_device skipped', e);
+  }
+}
+
+function parseAdminReport(r: Record<string, unknown>) {
+  const reason = String(r.reason ?? '');
+  const cat = reason.match(/^\[([^\]]+)\]/)?.[1]?.trim() || 'อื่น ๆ';
+  const afterCat = reason.replace(/^\[[^\]]+\]\s*/, '');
+  const [subjectLine, ...rest] = afterCat.split(/\n+/);
+  const emailMatch = reason.match(/email:\s*(\S+)/i);
+  return {
+    id: String(r.id),
+    category: cat,
+    subject: (subjectLine || 'รายงาน').trim().slice(0, 120),
+    detail: rest.join('\n').replace(/\n*email:\s*\S+/i, '').trim() || reason,
+    email: emailMatch?.[1] || String(r.reporter_email || ''),
+    reporter_name: String(r.reporter_name || ''),
+    status: (String(r.status || 'open') === 'resolved' ? 'reviewed' : String(r.status || 'open')) as
+      | 'open' | 'reviewing' | 'resolved' | 'rejected' | 'reviewed',
+    created_at: String(r.created_at || ''),
+    reason_raw: reason,
+  };
+}
+
+function commentsQuery() {
+  return sb()
+    .from('comments')
+    .select('id,chapter_id,work_id,user_id,body,created_at')
+    .order('created_at', { ascending: false });
+}
+
+async function hydrateComments(rows: Array<Record<string, unknown>>): Promise<ReaderComment[]> {
+  if (!rows.length) return [];
+  const ids = rows.map((r) => String(r.id));
+  const userIds = [...new Set(rows.map((r) => String(r.user_id)))];
+  const me = await mapUser({ allowInactive: true }).catch(() => null);
+  const [{ data: profiles }, { data: likes }] = await Promise.all([
+    sb().from('profiles').select('id,display_name,avatar_url,comment_frame').in('id', userIds),
+    sb().from('comment_likes').select('comment_id,user_id').in('comment_id', ids),
+  ]);
+  const profileById = new Map(
+    ((profiles ?? []) as Array<{
+      id: string;
+      display_name: string | null;
+      avatar_url?: string | null;
+      comment_frame?: string | null;
+    }>).map((p) => [
+      p.id,
+      {
+        display_name: p.display_name || 'ผู้อ่าน',
+        avatar_url: p.avatar_url ?? null,
+        comment_frame: p.comment_frame ?? 'none',
+      },
+    ]),
+  );
+  const likeRows = (likes ?? []) as Array<{ comment_id: string; user_id: string }>;
+  return rows.map((r) => {
+    const id = String(r.id);
+    const uid = String(r.user_id);
+    const profile = profileById.get(uid);
+    const mine = likeRows.filter((l) => l.comment_id === id);
+    return {
+      id,
+      chapter_id: r.chapter_id != null ? String(r.chapter_id) : null,
+      work_id: r.work_id != null ? String(r.work_id) : null,
+      user_id: uid,
+      display_name: profile?.display_name ?? 'ผู้อ่าน',
+      avatar_url: profile?.avatar_url ?? null,
+      comment_frame: profile?.comment_frame ?? 'none',
+      body: String(r.body ?? ''),
+      created_at: String(r.created_at ?? ''),
+      like_count: mine.length,
+      liked_by_me: Boolean(me && mine.some((l) => l.user_id === me.id)),
+    };
+  });
+}
+
+async function insertComment(input: {
+  chapter_id?: string;
+  work_id?: string;
+  body: string;
+}): Promise<ReaderComment> {
+  const u = await mapUser();
+  if (!u) throw new ApiError(401, 'UNAUTHORIZED');
+  const text = input.body.trim();
+  if (text.length < 1 || text.length > 1000) {
+    throw new ApiError(400, 'VALIDATION', 'ความเห็นว่างหรือยาวเกินไป');
+  }
+  const payload: Record<string, unknown> = {
+    user_id: u.id,
+    body: text,
+  };
+  if (input.chapter_id) payload.chapter_id = input.chapter_id;
+  if (input.work_id) payload.work_id = input.work_id;
+  const { data, error } = await sb().from('comments').insert(payload).select('id,chapter_id,work_id,user_id,body,created_at').single();
+  if (error) throw new ApiError(400, 'VALIDATION', error.message);
+  const list = await hydrateComments([data as Record<string, unknown>]);
+  return list[0]!;
+}
+
+function profileStatusError(status: string | null | undefined): ApiError | null {
+  if (!status || status === 'active') return null;
+  if (status === 'suspended') {
+    return new ApiError(403, 'ACCOUNT_SUSPENDED', 'บัญชีถูกระงับชั่วคราว — ติดต่อฝ่ายสนับสนุน');
+  }
+  if (status === 'closed') {
+    return new ApiError(403, 'ACCOUNT_BANNED', 'บัญชีถูกแบนหรือปิดใช้งานแล้ว');
+  }
+  return new ApiError(403, 'ACCOUNT_SUSPENDED', 'บัญชีไม่พร้อมใช้งาน');
+}
+
+function mapWriterDealRow(row: Record<string, unknown>) {
+  const rawStatus = String(row.status ?? '').toLowerCase();
+  const status = (rawStatus === 'suspended' || rawStatus === 'cancelled' || rawStatus === 'active')
+    ? rawStatus
+    : (row.active === false ? 'suspended' : 'active');
+  return {
+    code: String(row.code),
+    label: String(row.label ?? ''),
+    start_tier_id: String(row.start_tier_id),
+    lock_months: Number(row.lock_months ?? 0),
+    active: status === 'active',
+    status: status as 'active' | 'suspended' | 'cancelled',
+    note: row.note ? String(row.note) : '',
+  };
+}
+
+async function mapUser(opts?: { allowInactive?: boolean }): Promise<SessionUser | null> {
   const client = sb();
   const { data } = await client.auth.getUser();
   if (!data.user) return null;
-  const { data: profile } = await client
-    .from('profiles')
-    .select('display_name,watermark_id,avatar_url')
-    .eq('id', data.user.id)
-    .maybeSingle();
-  const metaName = (data.user.user_metadata as { display_name?: string } | undefined)?.display_name;
+
+  type ProfileRow = {
+    display_name?: string;
+    watermark_id?: string;
+    avatar_url?: string | null;
+    is_adult?: boolean;
+    birth_date?: string | null;
+    status?: string;
+    phone?: string | null;
+    phone_verified_at?: string | null;
+  };
+
+  // Prefer full select; if newer cols missing, retry without them
+  // so avatar_url / display_name still load.
+  let profile: ProfileRow | null = null;
+  {
+    const full = await client
+      .from('profiles')
+      .select('display_name,watermark_id,avatar_url,is_adult,birth_date,status,phone,phone_verified_at')
+      .eq('id', data.user.id)
+      .maybeSingle();
+    if (full.error) {
+      const basic = await client
+        .from('profiles')
+        .select('display_name,watermark_id,avatar_url,is_adult,status')
+        .eq('id', data.user.id)
+        .maybeSingle();
+      profile = (basic.data as ProfileRow | null) ?? null;
+    } else {
+      profile = (full.data as ProfileRow | null) ?? null;
+    }
+  }
+
+  const status = String(profile?.status ?? 'active');
+  if (!opts?.allowInactive) {
+    const blocked = profileStatusError(status);
+    if (blocked) {
+      await client.auth.signOut().catch(() => undefined);
+      throw blocked;
+    }
+  }
+  const meta = data.user.user_metadata as {
+    display_name?: string;
+    avatar_url?: string;
+    picture?: string;
+  } | undefined;
+  const avatar =
+    (profile?.avatar_url && String(profile.avatar_url).trim())
+    || (meta?.avatar_url && String(meta.avatar_url).trim())
+    || (meta?.picture && String(meta.picture).trim())
+    || null;
   return {
     id: data.user.id,
     email: data.user.email ?? '',
-    display_name: (profile?.display_name || metaName || data.user.email || 'ผู้ใช้') as string,
+    display_name: (profile?.display_name || meta?.display_name || data.user.email || 'ผู้ใช้') as string,
     watermark_id: profile?.watermark_id ?? data.user.id.slice(0, 8),
-    avatar_url: (profile?.avatar_url as string | null | undefined) ?? null,
+    avatar_url: avatar,
+    is_adult: Boolean(profile?.is_adult),
+    birth_date: profile?.birth_date ? String(profile.birth_date).slice(0, 10) : null,
+    phone: profile?.phone ?? null,
+    phone_verified_at: profile?.phone_verified_at ? String(profile.phone_verified_at) : null,
   };
 }
 
@@ -161,37 +524,174 @@ export const realApi: CoinReaderApi = {
   isMock: false,
 
   async getSession() {
-    return mapUser();
+    try {
+      const u = await mapUser();
+      if (!u) return null;
+      try {
+        await touchCurrentDevice();
+      } catch (e) {
+        if (e instanceof ApiError && e.code === 'DEVICE_REVOKED') {
+          await sb().auth.signOut().catch(() => undefined);
+          return null;
+        }
+        // DEVICE_LIMIT during touch = slot not claimed yet (picker open) — keep session
+        if (e instanceof ApiError && e.code === 'DEVICE_LIMIT') {
+          return u;
+        }
+        // Soft-fail if migration not applied yet
+        if (e instanceof ApiError && /function|schema|does not exist|PGRST/i.test(e.message)) {
+          return u;
+        }
+      }
+      return u;
+    } catch (e) {
+      if (e instanceof ApiError && (e.code === 'ACCOUNT_SUSPENDED' || e.code === 'ACCOUNT_BANNED')) {
+        return null;
+      }
+      throw e;
+    }
   },
 
   async login(email, password) {
     const { error } = await sb().auth.signInWithPassword({ email, password });
-    if (error) throw new ApiError(401, 'UNAUTHORIZED', error.message);
+    if (error) {
+      if (/not confirmed|email.*confirm/i.test(error.message)) {
+        throw new ApiError(401, 'EMAIL_PENDING', email.trim(), { email: email.trim() });
+      }
+      throw new ApiError(401, 'UNAUTHORIZED', error.message);
+    }
+    try {
+      await enforceDeviceOrSignOut();
+    const u = await mapUser();
+    if (!u) throw new ApiError(401, 'UNAUTHORIZED');
+    return u;
+    } catch (e) {
+      if (e instanceof ApiError && (e.code === 'ACCOUNT_SUSPENDED' || e.code === 'ACCOUNT_BANNED')) {
+        await sb().auth.signOut().catch(() => undefined);
+      }
+      throw e;
+    }
+  },
+
+  async signup(email, password, displayName, birthDate?: string) {
+    let isAdult = false;
+    let birth: string | null = null;
+    if (birthDate) {
+      const errMsg = validateSignupBirthDate(birthDate);
+      if (errMsg) throw new ApiError(400, 'VALIDATION', errMsg);
+      birth = birthDate.trim();
+      isAdult = isAdultFromBirthDate(birth);
+    }
+    const normalized = email.trim();
+    const { data, error } = await sb().auth.signUp({
+      email: normalized,
+      password,
+      options: { data: { display_name: displayName, is_adult: isAdult, birth_date: birth } },
+    });
+    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    if (data.user) {
+      const name = displayName.trim().slice(0, 80);
+      const patch: { display_name?: string; is_adult: boolean; birth_date?: string | null } = {
+        is_adult: isAdult,
+        birth_date: birth,
+      };
+      if (name) patch.display_name = name;
+      const { error: patchErr } = await sb().from('profiles').update(patch).eq('id', data.user.id);
+      if (patchErr && /birth_date/i.test(patchErr.message)) {
+        // migration 0069 not applied yet — still set is_adult
+        await sb().from('profiles').update({
+          is_adult: isAdult,
+          ...(name ? { display_name: name } : {}),
+        }).eq('id', data.user.id);
+      }
+    }
+    const u = await mapUser();
+    if (!u) {
+      // Confirm-email enabled: account created, wait for OTP on /auth/verify
+      throw new ApiError(401, 'EMAIL_PENDING', normalized, { email: normalized });
+    }
+    await enforceDeviceOrSignOut();
+    return u;
+  },
+
+  async requestEmailOtp(email) {
+    const normalized = email.trim();
+    if (!normalized) throw new ApiError(400, 'VALIDATION', 'กรุณากรอกอีเมล');
+    const { error } = await sb().auth.signInWithOtp({
+      email: normalized,
+      options: { shouldCreateUser: false },
+    });
+    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+  },
+
+  async verifyEmailOtp(email, token) {
+    const normalized = email.trim();
+    const code = token.trim();
+    if (!normalized) throw new ApiError(400, 'VALIDATION', 'กรุณากรอกอีเมล');
+    if (!/^\d{6}$/.test(code)) throw new ApiError(400, 'VALIDATION', 'รหัสต้องเป็นตัวเลข 6 หลัก');
+
+    let { error } = await sb().auth.verifyOtp({
+      email: normalized,
+      token: code,
+      type: 'email',
+    });
+    // Signup confirmation emails use type "signup"
+    if (error) {
+      ({ error } = await sb().auth.verifyOtp({
+        email: normalized,
+        token: code,
+        type: 'signup',
+      }));
+    }
+    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+
+    await enforceDeviceOrSignOut();
+    const u = await mapUser();
+    if (!u) throw new ApiError(401, 'UNAUTHORIZED', 'ยืนยันแล้ว แต่ยังไม่มีเซสชัน');
+    return u;
+  },
+
+  async logout() {
+    try {
+      await sb().rpc('revoke_current_user_device', { p_device_key: getDeviceKey() });
+    } catch {
+      // ignore — still sign out locally
+    }
+    await sb().auth.signOut();
+  },
+
+  async listDevices() {
+    return listDevicesNow();
+  },
+
+  async revokeDevice(deviceId) {
+    const { error } = await sb().rpc('revoke_user_device', { p_device_id: deviceId });
+    if (error) throw rpcErr(error.message);
+  },
+
+  async revokeOtherDevices() {
+    const { data, error } = await sb().rpc('revoke_other_user_devices', {
+      p_keep_device_key: getDeviceKey(),
+    });
+    if (error) throw rpcErr(error.message);
+    const count = typeof data === 'object' && data && 'revoked_count' in data
+      ? Number((data as { revoked_count: number }).revoked_count)
+      : 0;
+    return { revoked_count: Number.isFinite(count) ? count : 0 };
+  },
+
+  async replaceDeviceSlot(revokeDeviceId) {
+    if (!revokeDeviceId) throw new ApiError(400, 'VALIDATION', 'เลือกอุปกรณ์ที่จะออกจากระบบ');
+    const { error: revErr } = await sb().rpc('revoke_user_device', { p_device_id: revokeDeviceId });
+    if (revErr) throw rpcErr(revErr.message);
+    await registerCurrentDevice();
     const u = await mapUser();
     if (!u) throw new ApiError(401, 'UNAUTHORIZED');
     return u;
   },
 
-  async signup(email, password, displayName, _referralCode?: string) {
-    const { data, error } = await sb().auth.signUp({
-      email,
-      password,
-      options: { data: { display_name: displayName } },
-    });
-    if (error) throw new ApiError(400, 'VALIDATION', error.message);
-    if (data.user) {
-      const name = displayName.trim().slice(0, 80);
-      if (name) {
-        await sb().from('profiles').update({ display_name: name }).eq('id', data.user.id);
-      }
-    }
-    const u = await mapUser();
-    if (!u) throw new ApiError(401, 'UNAUTHORIZED', 'สมัครแล้ว แต่ยังไม่มีเซสชัน — ตรวจยืนยันอีเมล');
-    return u;
-  },
-
-  async logout() {
-    await sb().auth.signOut();
+  async abortDeviceClaim() {
+    await sb().auth.signOut().catch(() => undefined);
   },
 
   async updateProfile(input) {
@@ -241,6 +741,20 @@ export const realApi: CoinReaderApi = {
     return u;
   },
 
+  async confirmAdult() {
+    const client = sb();
+    const { data: auth } = await client.auth.getUser();
+    if (!auth.user) throw new ApiError(401, 'UNAUTHORIZED');
+    const { error } = await client
+      .from('profiles')
+      .update({ is_adult: true })
+      .eq('id', auth.user.id);
+    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    const u = await mapUser();
+    if (!u) throw new ApiError(401, 'UNAUTHORIZED');
+    return u;
+  },
+
   async listWorks(params) {
     try {
       let q = sb().from('works').select('*').eq('status', 'published');
@@ -251,8 +765,9 @@ export const realApi: CoinReaderApi = {
       if (params?.popular) q = q.eq('popular', true);
       if (params?.isNew) q = q.eq('is_new', true);
       const { data, error } = await q;
-      if (error || !data?.length) return filterSeedWorks(params);
-      let list = (data as Record<string, unknown>[]).map(mapWork);
+      if (error) throw new ApiError(500, 'UNKNOWN', error.message);
+      const rows = (data as Record<string, unknown>[] ?? []);
+      let list = rows.map(mapWork);
       if (params?.status) list = list.filter((w) => w.status === params.status);
       switch (params?.sort) {
         case 'views':
@@ -275,52 +790,50 @@ export const realApi: CoinReaderApi = {
         default:
           list = list.sort((a, b) => +new Date(b.latest_at) - +new Date(a.latest_at));
       }
-      return list;
-    } catch {
-      return filterSeedWorks(params);
+      const pathById = new Map(rows.map((r) => [String(r.id), coverPathOf(r)]));
+      const withCovers = await hydrateWorkCovers(list, list.map((w) => pathById.get(w.id) ?? null));
+      const withAvatars = await hydrateWorkAuthorAvatars(withCovers);
+      if (getShowAdultCatalog()) return withAvatars;
+      return withAvatars.filter((w) => !workIsAdult(w.rating));
+    } catch (e) {
+      if (e instanceof ApiError) throw e;
+      throw new ApiError(500, 'UNKNOWN', e instanceof Error ? e.message : 'listWorks failed');
     }
   },
 
   async getWorkBySlug(slug) {
-    try {
-      const { data, error } = await sb().from('works').select('*').or(`slug.eq.${slug},id.eq.${slug}`).maybeSingle();
-      if (error) throw new ApiError(500, 'UNKNOWN', error.message);
-      if (data) return mapWork(data as Record<string, unknown>);
-    } catch {
-      /* fall through to seed */
-    }
-    const seeded = seedWorks.find((w) => w.slug === slug || w.id === slug);
-    if (!seeded) throw new ApiError(404, 'NOT_FOUND');
-    return withCover(seeded);
+    const key = slug.trim();
+    const looksLikeId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(key);
+    let q = sb().from('works').select('*');
+    q = looksLikeId ? q.or(`slug.eq.${key},id.eq.${key}`) : q.eq('slug', key);
+    const { data, error } = await q.maybeSingle();
+    if (error) throw new ApiError(500, 'UNKNOWN', error.message);
+    if (!data) throw new ApiError(404, 'NOT_FOUND');
+    const row = data as Record<string, unknown>;
+    const covered = await hydrateWorkCover(mapWork(row), coverPathOf(row));
+    const [withAvatar] = await hydrateWorkAuthorAvatars([covered]);
+    return withAvatar;
   },
 
   async getWork(id) {
-    try {
-      const { data, error } = await sb().from('works').select('*').eq('id', id).maybeSingle();
-      if (error) throw new ApiError(500, 'UNKNOWN', error.message);
-      if (data) return mapWork(data as Record<string, unknown>);
-    } catch {
-      /* fall through to seed */
-    }
-    const seeded = seedWorks.find((w) => w.id === id);
-    if (!seeded) throw new ApiError(404, 'NOT_FOUND');
-    return withCover(seeded);
+    const { data, error } = await sb().from('works').select('*').eq('id', id).maybeSingle();
+    if (error) throw new ApiError(500, 'UNKNOWN', error.message);
+    if (!data) throw new ApiError(404, 'NOT_FOUND');
+    const row = data as Record<string, unknown>;
+    const covered = await hydrateWorkCover(mapWork(row), coverPathOf(row));
+    const [withAvatar] = await hydrateWorkAuthorAvatars([covered]);
+    return withAvatar;
   },
 
   async listChapters(workId) {
-    try {
-      const { data, error } = await sb()
-        .from('chapters')
-        .select('*')
-        .eq('work_id', workId)
-        .eq('status', 'published')
-        .order('number');
-      if (error) throw new ApiError(500, 'UNKNOWN', error.message);
-      if (data?.length) return (data as Record<string, unknown>[]).map(mapChapter);
-    } catch {
-      /* fall through to seed */
-    }
-    return seedChapters.filter((c) => c.work_id === workId);
+    const { data, error } = await sb()
+      .from('chapters')
+      .select('*')
+      .eq('work_id', workId)
+      .eq('status', 'published')
+      .order('number');
+    if (error) throw new ApiError(500, 'UNKNOWN', error.message);
+    return (data as Record<string, unknown>[] ?? []).map(mapChapter);
   },
 
   async getChapter(chapterId) {
@@ -340,16 +853,67 @@ export const realApi: CoinReaderApi = {
   },
 
   async listPacks() {
-    const { data, error } = await sb().from('coin_packs').select('*').eq('active', true);
-    if (error) throw new ApiError(500, 'UNKNOWN', error.message);
-    return (data ?? []) as CoinPack[];
+    const { data, error } = await sb().rpc('list_active_coin_packs');
+    if (!error && data != null) {
+      return ((data ?? []) as Array<Record<string, unknown>>).map(mapCoinPack);
+    }
+    // Fallback if RPC not applied yet
+    const { data: rows, error: e2 } = await sb()
+      .from('coin_packs')
+      .select('*')
+      .eq('active', true)
+      .order('amount_thb', { ascending: true });
+    if (e2) throw new ApiError(500, 'UNKNOWN', e2.message || error?.message || 'list packs failed');
+    return (rows ?? []).map(mapCoinPack);
+  },
+
+  async adminListCoinPacks() {
+    const { data, error } = await sb().rpc('admin_list_coin_packs');
+    if (error) {
+      const msg = error.message || '';
+      if (msg.includes('FORBIDDEN')) throw new ApiError(403, 'FORBIDDEN');
+      throw new ApiError(400, 'VALIDATION', msg);
+    }
+    return ((data ?? []) as Array<Record<string, unknown>>).map(mapCoinPack);
+  },
+
+  async adminUpsertCoinPack(input) {
+    const { data, error } = await sb().rpc('admin_upsert_coin_pack', {
+      p_id: input.id || null,
+      p_name: input.name,
+      p_coins: input.coins,
+      p_bonus_coins: input.bonus_coins,
+      p_amount_thb: input.amount_thb,
+      p_active: input.active ?? true,
+      p_bonus_claim_limit: input.bonus_claim_limit ?? 0,
+    });
+    if (error) {
+      const msg = error.message || '';
+      if (msg.includes('FORBIDDEN')) throw new ApiError(403, 'FORBIDDEN', 'ต้องเป็น superadmin');
+      if (msg.includes('INVALID_NAME')) throw new ApiError(400, 'VALIDATION', 'ชื่อแพ็กไม่ถูกต้อง');
+      if (msg.includes('INVALID_COINS')) throw new ApiError(400, 'VALIDATION', 'จำนวน Gold ฐานไม่ถูกต้อง');
+      if (msg.includes('INVALID_BONUS')) throw new ApiError(400, 'VALIDATION', 'โบนัสไม่ถูกต้อง');
+      if (msg.includes('INVALID_BONUS_LIMIT')) throw new ApiError(400, 'VALIDATION', 'จำนวนครั้งโบนัสไม่ถูกต้อง');
+      if (msg.includes('INVALID_AMOUNT')) throw new ApiError(400, 'VALIDATION', 'ราคาบาทไม่ถูกต้อง');
+      if (msg.includes('NOT_FOUND')) throw new ApiError(404, 'NOT_FOUND', 'ไม่พบแพ็ก');
+      throw new ApiError(400, 'VALIDATION', msg);
+    }
+    return mapCoinPack(data as Record<string, unknown>);
   },
 
   async myWallet() {
     const { data, error } = await sb().rpc('my_wallet');
     if (error) throw new ApiError(500, 'UNKNOWN', error.message);
     const balance = typeof data === 'number' ? data : (data as { balance?: number })?.balance ?? 0;
-    return { gold: balance, diamond: 0, balance };
+    let diamond = 0;
+    try {
+      const { data: fin } = await sb().rpc('my_writer_finance');
+      const row = fin as { diamond_balance?: number } | null;
+      diamond = Number(row?.diamond_balance ?? 0);
+    } catch {
+      diamond = 0;
+    }
+    return { gold: balance, diamond, balance };
   },
 
   async listLedger() {
@@ -367,18 +931,126 @@ export const realApi: CoinReaderApi = {
     })) as LedgerEntry[];
   },
 
-  async mockTopup(packId, idempotencyKey) {
-    return edge<TopupResult>('mock-topup', { pack_id: packId }, { 'Idempotency-Key': idempotencyKey });
+  async mockTopup(packId, _idempotencyKey) {
+    // Soft-launch: no payment gateway — superadmin can mock an active CMS pack
+    if (!this.softMockTopupPack) {
+      throw new ApiError(
+        403,
+        'FORBIDDEN',
+        'โหมดจริงปิดการเติมผ่าน gateway — ให้แอดมินใหญ่เติม Gold ที่ /admin/users',
+      );
+    }
+    const r = await this.softMockTopupPack(packId);
+    return {
+      transaction_id: r.transaction_id,
+      balance: r.balance,
+      gold: r.balance,
+      coins_added: r.coins_added,
+      bonus_added: r.pack_bonus + r.cycle_bonus,
+      replayed: r.replayed,
+    };
+  },
+
+  async softMockTopupPack(packId, userId) {
+    const { data, error } = await sb().rpc('soft_mock_topup_pack', {
+      p_pack: packId,
+      p_user: userId ?? null,
+    });
+    if (error) {
+      const msg = error.message || '';
+      if (msg.includes('FORBIDDEN')) {
+        throw new ApiError(403, 'FORBIDDEN', 'เติมจำลองจากแพ็ก CMS ได้เฉพาะแอดมินใหญ่');
+      }
+      if (msg.includes('PACK_NOT_FOUND')) {
+        throw new ApiError(404, 'NOT_FOUND', 'ไม่พบแพ็กที่เปิดอยู่ — ตั้งค่าที่ /admin/coin-packs');
+      }
+      throw new ApiError(400, 'VALIDATION', msg);
+    }
+    const row = (data ?? {}) as Record<string, unknown>;
+    return {
+      transaction_id: String(row.transaction_id ?? ''),
+      balance: Number(row.balance ?? 0),
+      coins_added: Number(row.coins_added ?? 0),
+      paid_coins: Number(row.paid_coins ?? 0),
+      pack_bonus: Number(row.pack_bonus ?? 0),
+      cycle_bonus: Number(row.cycle_bonus ?? 0),
+      replayed: Boolean(row.replayed),
+    };
   },
 
   async unlockChapter(input) {
-    return edge<UnlockResult>('unlock-chapter', input);
+    if (input.work_id && !input.chapter_id) {
+      const { data, error } = await sb().rpc('unlock_work', {
+        p_work: input.work_id,
+        p_expected_price: input.expected_price,
+      });
+      if (error) {
+        const msg = error.message || '';
+        if (msg.includes('INSUFFICIENT_COINS')) throw new ApiError(402, 'INSUFFICIENT_COINS', 'Gold ไม่พอ');
+        if (msg.includes('PRICE_CHANGED')) throw new ApiError(409, 'PRICE_CHANGED', 'ราคาเปลี่ยนแล้ว');
+        if (msg.includes('LOGIN_REQUIRED')) throw new ApiError(401, 'UNAUTHORIZED');
+        throw new ApiError(400, 'VALIDATION', msg);
+      }
+      const row = (data ?? {}) as Record<string, unknown>;
+      return {
+        free: Boolean(row.free),
+        already: Boolean(row.replayed),
+        transaction_id: row.transaction_id ? String(row.transaction_id) : undefined,
+        balance: Number(row.balance ?? 0),
+        gold: Number(row.balance ?? 0),
+        work_id: input.work_id,
+      } satisfies UnlockResult;
+    }
+    if (!input.chapter_id) throw new ApiError(400, 'VALIDATION', 'ต้องระบุ chapter_id หรือ work_id');
+    const { data, error } = await sb().rpc('unlock_chapter', {
+      p_chapter: input.chapter_id,
+      p_expected_price: input.expected_price,
+    });
+    if (error) {
+      const msg = error.message || '';
+      if (msg.includes('INSUFFICIENT_COINS')) throw new ApiError(402, 'INSUFFICIENT_COINS', 'Gold ไม่พอ');
+      if (msg.includes('PRICE_CHANGED')) throw new ApiError(409, 'PRICE_CHANGED', 'ราคาเปลี่ยนแล้ว');
+      if (msg.includes('LOGIN_REQUIRED')) throw new ApiError(401, 'UNAUTHORIZED');
+      throw new ApiError(400, 'VALIDATION', msg);
+    }
+    const row = (data ?? {}) as Record<string, unknown>;
+    return {
+      free: Boolean(row.free),
+      already: Boolean(row.replayed),
+      transaction_id: row.transaction_id ? String(row.transaction_id) : undefined,
+      balance: Number(row.balance ?? 0),
+      gold: Number(row.balance ?? 0),
+      chapter_id: input.chapter_id,
+    } satisfies UnlockResult;
   },
 
   async getMangaPageUrl(chapterId, pageNumber) {
     const allowed = await this.isChapterUnlocked(chapterId);
     if (!allowed) throw new ApiError(403, 'UNAUTHORIZED', 'ยังไม่ได้ปลดล็อกตอนนี้');
-    return edge<MangaPageUrl>('get-manga-page-url', { chapter_id: chapterId, page_number: pageNumber });
+    const { data: page, error } = await sb()
+      .from('chapter_pages')
+      .select('storage_path,page_number')
+      .eq('chapter_id', chapterId)
+      .eq('page_number', pageNumber)
+      .maybeSingle();
+    if (error) throw new ApiError(500, 'UNKNOWN', error.message);
+    if (!page?.storage_path) throw new ApiError(404, 'NOT_FOUND');
+    const { data: signed, error: signErr } = await sb()
+      .storage.from('manga-pages')
+      .createSignedUrl(String(page.storage_path), 300);
+    if (signErr || !signed?.signedUrl) {
+      throw new ApiError(
+        500,
+        'UNKNOWN',
+        signErr?.message || 'sign failed — storage ไม่ให้เซ็น URL (ตรวจ reader_select_readable_manga_pages)',
+      );
+    }
+    return {
+      page_number: pageNumber,
+      url: signed.signedUrl,
+      expires_in: 300,
+      watermarked: false,
+    };
   },
 
   async listBookshelf() {
@@ -433,44 +1105,14 @@ export const realApi: CoinReaderApi = {
   },
 
   async isChapterUnlocked(chapterId) {
-    const chapter = await this.getChapter(chapterId);
-    let work: Work | null = null;
-    try {
-      work = await this.getWork(chapter.work_id);
-    } catch {
-      work = null;
-    }
-    if (chapter.pricing === 'free') return true;
-    if (work && chapter.number <= (work.free_episode_count ?? 0)) return true;
-
-    const u = await mapUser();
-    if (!u) return false;
-
-    const { data: unlock } = await sb()
-      .from('unlocks')
-      .select('chapter_id')
-      .eq('user_id', u.id)
-      .eq('chapter_id', chapterId)
-      .maybeSingle();
-    if (unlock) return true;
-
-    const { data: purchase } = await sb()
-      .from('work_purchases')
-      .select('work_id')
-      .eq('user_id', u.id)
-      .eq('work_id', chapter.work_id)
-      .maybeSingle();
-    if (purchase) return true;
-
-    if (chapter.follow_free && work) {
-      const following = await this.inBookshelf(work.id);
-      if (following) return true;
-    }
-    return false;
+    // Single source of truth with DB: free / unlock / follow / owner / admin (no Gold spend)
+    const { data, error } = await sb().rpc('can_read_chapter', { p_chapter: chapterId });
+    if (error) return false;
+    return Boolean(data);
   },
 
   async listRecentUpdates(limit = 8) {
-    const works = (await this.listWorks({ sort: 'updated' })).slice(0, limit);
+    const works = (await this.listWorks({ kind: 'manga', sort: 'updated' })).slice(0, limit);
     const out = [];
     for (const work of works) {
       const chapters = await this.listChapters(work.id);
@@ -487,40 +1129,432 @@ export const realApi: CoinReaderApi = {
     }
     return out;
   },
-  async checkInCalendar() { throw new ApiError(501, 'MOCK_DISABLED', 'โหมด mock เท่านั้น'); },
-  async claimCheckIn() { throw new ApiError(501, 'MOCK_DISABLED', 'โหมด mock เท่านั้น'); },
-  async ticketBalance() { return 0; },
-  async unlockWithTicket() { throw new ApiError(501, 'MOCK_DISABLED', 'โหมด mock เท่านั้น'); },
-  async referralInfo() { throw new ApiError(501, 'MOCK_DISABLED', 'โหมด mock เท่านั้น'); },
-  async listComments() { return []; },
-  async addComment() { throw new ApiError(501, 'MOCK_DISABLED', 'โหมด mock เท่านั้น'); },
-  async listWorkComments() { return []; },
-  async addWorkComment() { throw new ApiError(501, 'MOCK_DISABLED', 'โหมด mock เท่านั้น'); },
-  async toggleCommentLike() { throw new ApiError(501, 'MOCK_DISABLED', 'โหมด mock เท่านั้น'); },
-  async rateWork() { throw new ApiError(501, 'MOCK_DISABLED', 'โหมด mock เท่านั้น'); },
-  async myRating() { return null; },
-  async tipWriter() { throw new ApiError(501, 'MOCK_DISABLED', 'โหมด mock เท่านั้น'); },
+  async checkInCalendar() {
+    const { data, error } = await sb().rpc('check_in_calendar');
+    if (error) throw rpcErr(error.message);
+    const row = data as Record<string, unknown>;
+    return {
+      month: String(row.month ?? ''),
+      today: String(row.today ?? ''),
+      claimed: Array.isArray(row.claimed) ? row.claimed.map(String) : [],
+      claimed_today: Boolean(row.claimed_today),
+      daily_coins: Number(row.daily_coins ?? 0),
+      month_end_coins: Number(row.month_end_coins ?? 0),
+      days_in_month: Number(row.days_in_month ?? 30),
+    };
+  },
+
+  async claimCheckIn() {
+    const { data, error } = await sb().rpc('claim_check_in');
+    if (error) {
+      const msg = error.message || '';
+      if (msg.includes('CHECKIN_RETIRED')) throw new ApiError(400, 'VALIDATION', 'CHECKIN_RETIRED');
+      throw rpcErr(msg);
+    }
+    const row = data as Record<string, unknown>;
+    return {
+      already: Boolean(row.already),
+      coins: Number(row.coins ?? 0),
+      balance: Number(row.balance ?? 0),
+      month_end: Boolean(row.month_end),
+      today: String(row.today ?? ''),
+    };
+  },
+
+  async listComments(chapterId) {
+    const { data, error } = await commentsQuery().eq('chapter_id', chapterId);
+    if (error) throw new ApiError(500, 'UNKNOWN', error.message);
+    return hydrateComments((data ?? []) as Array<Record<string, unknown>>);
+  },
+
+  async addComment(chapterId, body) {
+    return insertComment({ chapter_id: chapterId, body });
+  },
+
+  async listWorkComments(workId) {
+    const chapterIds = (
+      await sb().from('chapters').select('id').eq('work_id', workId)
+    ).data?.map((r) => String((r as { id: string }).id)) ?? [];
+    const workRes = await commentsQuery().eq('work_id', workId);
+    if (workRes.error) throw new ApiError(500, 'UNKNOWN', workRes.error.message);
+    const chapterRes = chapterIds.length
+      ? await commentsQuery().in('chapter_id', chapterIds)
+      : { data: [] as unknown[], error: null };
+    if (chapterRes.error) throw new ApiError(500, 'UNKNOWN', chapterRes.error.message);
+    const byId = new Map<string, Record<string, unknown>>();
+    for (const row of [...(workRes.data ?? []), ...(chapterRes.data ?? [])]) {
+      byId.set(String((row as { id: string }).id), row as Record<string, unknown>);
+    }
+    return hydrateComments([...byId.values()]);
+  },
+
+  async addWorkComment(workId, body) {
+    return insertComment({ work_id: workId, body });
+  },
+
+  async toggleCommentLike(commentId) {
+    const u = await mapUser();
+    if (!u) throw new ApiError(401, 'UNAUTHORIZED');
+    const { data: existing } = await sb()
+      .from('comment_likes')
+      .select('comment_id')
+      .eq('comment_id', commentId)
+      .eq('user_id', u.id)
+      .maybeSingle();
+    if (existing) {
+      await sb().from('comment_likes').delete().eq('comment_id', commentId).eq('user_id', u.id);
+    } else {
+      const { error } = await sb().from('comment_likes').insert({ comment_id: commentId, user_id: u.id });
+      if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    }
+    const { data, error } = await commentsQuery().eq('id', commentId);
+    if (error) throw new ApiError(500, 'UNKNOWN', error.message);
+    const list = await hydrateComments((data ?? []) as Array<Record<string, unknown>>);
+    if (!list[0]) throw new ApiError(404, 'NOT_FOUND');
+    return list[0];
+  },
+
+  async rateWork(workId, stars) {
+    const { data, error } = await sb().rpc('rate_work', { p_work: workId, p_stars: stars });
+    if (error) throw rpcErr(error.message);
+    const row = data as Record<string, unknown>;
+    return {
+      score: Number(row.score ?? 0),
+      rating_count: Number(row.rating_count ?? 0),
+      mine: Number(row.mine ?? stars),
+    };
+  },
+
+  async myRating(workId) {
+    const u = await mapUser();
+    if (!u) return null;
+    const { data } = await sb()
+      .from('work_ratings')
+      .select('stars')
+      .eq('work_id', workId)
+      .eq('user_id', u.id)
+      .maybeSingle();
+    return data ? Number((data as { stars: number }).stars) : null;
+  },
+
+  async tipWriter(workId, coins) {
+    const { data, error } = await sb().rpc('tip_writer', { p_work: workId, p_amount: coins });
+    if (error) throw rpcErr(error.message);
+    const row = data as Record<string, unknown>;
+    return {
+      balance: Number(row.balance ?? 0),
+      transaction_id: String(row.transaction_id ?? ''),
+    };
+  },
+
+  async getAuthorPublic(authorId) {
+    const { data, error } = await sb().rpc('author_public_card', { p_author: authorId });
+    if (error) throw rpcErr(error.message);
+    const row = data as Record<string, unknown>;
+    return {
+      id: String(row.id),
+      display_name: String(row.display_name ?? ''),
+      bio: row.bio != null ? String(row.bio) : null,
+      avatar_url: row.avatar_url != null ? String(row.avatar_url) : null,
+      banner_url: row.banner_url != null ? String(row.banner_url) : null,
+      user_id: row.user_id != null ? String(row.user_id) : null,
+      portfolio_url: row.portfolio_url != null ? String(row.portfolio_url) : null,
+      profile_display_name: row.profile_display_name != null ? String(row.profile_display_name) : null,
+      profile_email: row.profile_email != null ? String(row.profile_email) : null,
+      follower_count: Number(row.follower_count ?? 0),
+      following: Boolean(row.following),
+    };
+  },
+
+  async updateAuthorBanner(input) {
+    const client = sb();
+    const { data: sessionData } = await client.auth.getSession();
+    const session = sessionData.session;
+    if (!session?.user) throw new ApiError(401, 'UNAUTHORIZED');
+    const userId = session.user.id;
+    const path = `${userId}/author-banner.webp`;
+
+    let bannerUrl: string | null = null;
+    let bannerPath: string | null = null;
+
+    if (input.clear_banner) {
+      await client.storage.from('avatars').remove([path]).catch(() => undefined);
+    } else if (input.banner_blob) {
+      await client.storage.from('avatars').remove([path]).catch(() => undefined);
+      const { error: upErr } = await client.storage.from('avatars').upload(path, input.banner_blob, {
+        upsert: false,
+        contentType: input.banner_blob.type || 'image/webp',
+        cacheControl: '3600',
+      });
+      if (upErr) {
+        try {
+          const { blobToDataUrl } = await import('../avatar');
+          bannerUrl = await blobToDataUrl(input.banner_blob);
+          bannerPath = null;
+        } catch {
+          throw new ApiError(400, 'VALIDATION', upErr.message || 'อัปโหลดแบนเนอร์ไม่สำเร็จ');
+        }
+      } else {
+        const { data: pub } = client.storage.from('avatars').getPublicUrl(path);
+        bannerUrl = `${pub.publicUrl}?v=${Date.now()}`;
+        bannerPath = path;
+      }
+    } else {
+      throw new ApiError(400, 'VALIDATION', 'เลือกไฟล์แบนเนอร์หรือล้างพื้นหลัง');
+    }
+
+    const { data, error } = await client.rpc('author_set_banner', {
+      p_url: bannerUrl,
+      p_path: bannerPath,
+    });
+    if (error) throw rpcErr(error.message);
+    const row = data as Record<string, unknown>;
+    const me = await this.getMyAuthor();
+    if (!me) throw new ApiError(403, 'FORBIDDEN', 'ต้องเป็น Creator ที่อนุมัติแล้ว');
+    return {
+      id: me.id,
+      display_name: me.display_name,
+      bio: me.bio,
+      avatar_url: null,
+      banner_url: row.banner_url != null ? String(row.banner_url) : bannerUrl,
+      follower_count: 0,
+      following: false,
+    };
+  },
+
+  async updateAuthorProfile(input) {
+    const client = sb();
+    const { data: sessionData } = await client.auth.getSession();
+    if (!sessionData.session?.user) throw new ApiError(401, 'UNAUTHORIZED');
+
+    const payload: Record<string, unknown> = {};
+    if (Object.prototype.hasOwnProperty.call(input, 'bio')) {
+      payload.p_bio = input.bio ?? '';
+    }
+    if (Object.prototype.hasOwnProperty.call(input, 'display_name')) {
+      payload.p_display_name = input.display_name ?? '';
+    }
+    if (!Object.keys(payload).length) {
+      throw new ApiError(400, 'VALIDATION', 'ไม่มีข้อมูลที่จะอัปเดต');
+    }
+
+    const { error } = await client.rpc('author_set_profile', payload);
+    if (error) throw rpcErr(error.message);
+    const me = await this.getMyAuthor();
+    if (!me) throw new ApiError(403, 'FORBIDDEN', 'ต้องเป็น Creator ที่อนุมัติแล้ว');
+    return me;
+  },
+
+  async followAuthor(authorId) {
+    const { data, error } = await sb().rpc('author_follow_toggle', { p_author: authorId });
+    if (error) throw rpcErr(error.message);
+    const row = data as Record<string, unknown>;
+    return {
+      following: Boolean(row.following),
+      follower_count: Number(row.follower_count ?? 0),
+    };
+  },
+
+  async requestPasswordReset(email) {
+    const redirectTo = `${window.location.origin}/auth/reset`;
+    const { error } = await sb().auth.resetPasswordForEmail(email.trim(), { redirectTo });
+    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+  },
+
+  async updatePassword(newPassword) {
+    const { error } = await sb().auth.updateUser({ password: newPassword });
+    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+  },
+
+  async submitTakedown(input) {
+    const { data, error } = await sb().rpc('submit_takedown', {
+      p_work_url: input.work_url.trim(),
+      p_claim: input.detail.trim(),
+      p_evidence: (input.evidence ?? '').trim(),
+      p_reporter_name: input.reporter_name.trim(),
+      p_reporter_email: input.reporter_email.trim(),
+      p_reporter_phone: input.reporter_phone?.trim() || null,
+    });
+    if (error) throw rpcErr(error.message);
+    const row = data as Record<string, unknown>;
+    return { id: String(row.id), status: String(row.status ?? 'open') };
+  },
+
+  async listAdminReports(status) {
+    const { data, error } = await sb().rpc('admin_list_reports', {
+      p_status: status && status !== 'all' ? status : null,
+    });
+    if (error) throw rpcErr(error.message);
+    const rows = Array.isArray(data) ? data as Array<Record<string, unknown>> : [];
+    return rows.map(parseAdminReport);
+  },
+
+  async reviewAdminReport(id, status, note) {
+    const mapped = status === 'reviewed' ? 'resolved' : status;
+    const { error } = await sb().rpc('admin_review_report', {
+      p_id: id,
+      p_status: mapped,
+      p_note: note ?? null,
+    });
+    if (error) throw rpcErr(error.message);
+  },
+
+  async listAdminTakedowns(status) {
+    const { data, error } = await sb().rpc('admin_list_takedowns', {
+      p_status: status && status !== 'all' ? status : null,
+    });
+    if (error) throw rpcErr(error.message);
+    const rows = Array.isArray(data) ? data as Array<Record<string, unknown>> : [];
+    return rows.map((r) => ({
+      id: String(r.id),
+      reporter_name: String(r.reporter_name || 'ผู้แจ้ง'),
+      reporter_email: String(r.reporter_email || ''),
+      work_url: String(r.work_url || r.work_slug || ''),
+      work_title: r.work_title != null ? String(r.work_title) : null,
+      work_id: r.work_id != null ? String(r.work_id) : null,
+      detail: String(r.claim || ''),
+      status: String(r.status || 'received') as 'received' | 'reviewing' | 'resolved' | 'rejected' | 'open',
+      admin_notes: r.admin_notes != null ? String(r.admin_notes) : null,
+      created_at: String(r.created_at || ''),
+    }));
+  },
+
+  async reviewAdminTakedown(id, status, note) {
+    const { error } = await sb().rpc('admin_review_takedown', {
+      p_id: id,
+      p_status: status,
+      p_note: note ?? null,
+    });
+    if (error) throw rpcErr(error.message);
+  },
+
+  async adminModerationCounts() {
+    const { data, error } = await sb().rpc('admin_moderation_counts');
+    if (error) throw rpcErr(error.message);
+    const row = (data ?? {}) as Record<string, unknown>;
+    return {
+      reports_open: Number(row.reports_open ?? 0),
+      takedowns_open: Number(row.takedowns_open ?? 0),
+    };
+  },
+
+  async closeAccount(password) {
+    const u = await mapUser();
+    if (!u?.email) throw new ApiError(401, 'UNAUTHORIZED');
+    const { error: authErr } = await sb().auth.signInWithPassword({
+      email: u.email,
+      password,
+    });
+    if (authErr) throw new ApiError(401, 'UNAUTHORIZED', 'รหัสผ่านไม่ถูกต้อง');
+    const { error } = await sb().rpc('close_my_account');
+    if (error) throw rpcErr(error.message);
+    await sb().auth.signOut();
+  },
+
+  async submitHelpReport(input) {
+    const u = await mapUser();
+    if (!u) throw new ApiError(401, 'UNAUTHORIZED', 'กรุณาเข้าสู่ระบบก่อนส่งรายงาน');
+    const reason = `[${input.category}] ${input.subject.trim()}\n${input.detail.trim()}\nemail: ${input.email.trim()}`;
+    if (reason.length < 10) throw new ApiError(400, 'VALIDATION', 'รายละเอียดสั้นเกินไป');
+    const { data, error } = await sb().from('reports').insert({
+      reporter_id: u.id,
+      target_user_id: u.id,
+      reason: reason.slice(0, 2000),
+      status: 'open',
+    }).select('id').single();
+    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    return { id: String((data as { id: string }).id) };
+  },
 
   async listCategories(activeOnly = true) {
     try {
-      let q = sb().from('categories').select('id,name,slug,icon_key,sort_order,active').order('sort_order');
+      let q = sb()
+        .from('categories')
+        .select('id,name,slug,icon_key,sort_order,active,requires_adult')
+        .order('sort_order');
       if (activeOnly) q = q.eq('active', true);
       const { data, error } = await q;
-      if (error || !data?.length) {
-        return seedCategories.filter((c) => (activeOnly ? c.active : true));
+      if (error) {
+        // Guest catalog must not hard-fail the home page
+        console.warn('listCategories', error.message);
+        return [];
       }
-      return data as Category[];
-    } catch {
-      return seedCategories.filter((c) => (activeOnly ? c.active : true));
+      const me = await mapUser();
+      const adultOk = Boolean(me?.is_adult) && getShowAdultCatalog();
+      return ((data ?? []) as Array<Record<string, unknown>>)
+        .map((row) => ({
+          id: String(row.id),
+          name: String(row.name ?? ''),
+          slug: String(row.slug ?? ''),
+          icon_key: row.icon_key as Category['icon_key'],
+          sort_order: Number(row.sort_order ?? 0),
+          active: Boolean(row.active),
+          requires_adult: Boolean(row.requires_adult),
+        }))
+        .filter((c) => (activeOnly && c.requires_adult ? adultOk : true));
+    } catch (e) {
+      console.warn('listCategories', e);
+      return [];
     }
   },
 
-  async upsertCategory() {
-    throw new ApiError(501, 'MOCK_DISABLED', 'จัดการหมวดหมู่ผ่าน admin mock ก่อน หรือใช้ SQL บน Supabase');
+  async upsertCategory(input) {
+    const client = sb();
+    const payload = {
+      name: input.name.trim(),
+      slug: input.slug.trim().toLowerCase(),
+      icon_key: input.icon_key,
+      sort_order: input.sort_order,
+      active: input.active,
+      requires_adult: Boolean(input.requires_adult),
+      updated_at: new Date().toISOString(),
+    };
+    if (input.id) {
+      const { data, error } = await client.from('categories').update(payload).eq('id', input.id).select('*').single();
+      if (error) throw new ApiError(400, 'VALIDATION', error.message);
+      return mapCategory(data as Record<string, unknown>);
+    }
+    const { data, error } = await client.from('categories').insert(payload).select('*').single();
+    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    return mapCategory(data as Record<string, unknown>);
   },
 
-  async deleteCategory() {
-    throw new ApiError(501, 'MOCK_DISABLED', 'จัดการหมวดหมู่ผ่าน admin mock ก่อน หรือใช้ SQL บน Supabase');
+  async deleteCategory(id) {
+    const { error } = await sb().from('categories').delete().eq('id', id);
+    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+  },
+
+  async listWorkTypes(activeOnly = true) {
+    let q = sb().from('work_types').select('id,name,slug,maps_to_kind,sort_order,active').order('sort_order');
+    if (activeOnly) q = q.eq('active', true);
+    const { data, error } = await q;
+    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    return (data ?? []).map((row) => mapWorkType(row as Record<string, unknown>));
+  },
+
+  async upsertWorkType(input) {
+    const client = sb();
+    const payload = {
+      name: input.name.trim(),
+      slug: input.slug.trim().toLowerCase(),
+      maps_to_kind: input.maps_to_kind ?? null,
+      sort_order: input.sort_order,
+      active: input.active,
+      updated_at: new Date().toISOString(),
+    };
+    if (input.id) {
+      const { data, error } = await client.from('work_types').update(payload).eq('id', input.id).select('*').single();
+      if (error) throw new ApiError(400, 'VALIDATION', error.message);
+      return mapWorkType(data as Record<string, unknown>);
+    }
+    const { data, error } = await client.from('work_types').insert(payload).select('*').single();
+    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    return mapWorkType(data as Record<string, unknown>);
+  },
+
+  async deleteWorkType(id) {
+    const { error } = await sb().from('work_types').delete().eq('id', id);
+    if (error) throw new ApiError(400, 'VALIDATION', error.message);
   },
 
   async listBanners(activeOnly = true) {
@@ -636,4 +1670,2016 @@ export const realApi: CoinReaderApi = {
     if (error) throw new ApiError(400, 'VALIDATION', error.message);
     return this.getSiteAssets();
   },
+
+  async isAdmin() {
+    const client = sb();
+    const { data: auth } = await client.auth.getUser();
+    if (!auth.user) return false;
+    const { data, error } = await client.rpc('is_admin');
+    if (error) {
+      const { data: row } = await client.from('app_admins').select('user_id').eq('user_id', auth.user.id).maybeSingle();
+      return Boolean(row);
+    }
+    return Boolean(data);
+  },
+
+  async getMyAuthor() {
+    const client = sb();
+    const { data: auth } = await client.auth.getUser();
+    if (!auth.user) return null;
+    const { data, error } = await client.from('authors').select('*').eq('user_id', auth.user.id).maybeSingle();
+    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    return data ? mapAuthor(data as Record<string, unknown>) : null;
+  },
+
+  async applyAuthor(input) {
+    const client = sb();
+    const { data: auth } = await client.auth.getUser();
+    if (!auth.user) throw new ApiError(401, 'UNAUTHORIZED');
+    const display_name = input.display_name.trim();
+    const bio = (input.bio || '').trim();
+    const content_types = [...new Set((input.content_types ?? []).map((x) => String(x).trim()).filter(Boolean))];
+    const preferred_genres = [...new Set((input.preferred_genres ?? []).map((g) => g.trim()).filter(Boolean))];
+    const portfolio_url = (input.portfolio_url || '').trim();
+    const marketing_code = (input.marketing_code || '').trim().toUpperCase();
+    if (!display_name) throw new ApiError(400, 'VALIDATION', 'กรุณาระบุนามปากกา');
+    if (!input.accept_terms) throw new ApiError(400, 'VALIDATION', 'กรุณายอมรับข้อกำหนด Creator');
+    if (!marketing_code) throw new ApiError(400, 'VALIDATION', 'กรุณาระบุรหัสแนะนำ (หากไม่มีใส่ 000)');
+    if (!portfolio_url) throw new ApiError(400, 'VALIDATION', 'กรุณาระบุลิงก์โซเชียล (Facebook / X ฯลฯ)');
+
+    const { data: deal, error: dealErr } = await client.rpc('lookup_writer_deal', { p_code: marketing_code });
+    if (dealErr) throw new ApiError(400, 'VALIDATION', dealErr.message);
+    if (!deal) {
+      throw new ApiError(400, 'VALIDATION', 'รหัสแนะนำไม่ถูกต้อง · หากไม่มีให้ใส่ 000');
+    }
+
+    const existing = await this.getMyAuthor();
+    if (existing && existing.status !== 'rejected') {
+      throw new ApiError(409, 'CONFLICT', 'มีใบสมัครอยู่แล้ว');
+    }
+
+    const payload = {
+        display_name,
+        bio,
+      content_types,
+      preferred_genres,
+      portfolio_url,
+      marketing_code,
+      contract_version: 'writer-tos-v1',
+      contract_accepted_at: new Date().toISOString(),
+    };
+
+    if (existing?.status === 'rejected') {
+      const { data, error } = await client.from('authors').update({
+        ...payload,
+        status: 'pending',
+        approved_at: null,
+        reject_reason: null,
+      }).eq('id', existing.id).select('*').single();
+      if (error) throw new ApiError(400, 'VALIDATION', error.message);
+      return mapAuthor(data as Record<string, unknown>);
+    }
+
+    const { data, error } = await client.from('authors').insert({
+      user_id: auth.user.id,
+      ...payload,
+    }).select('*').single();
+    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    return mapAuthor(data as Record<string, unknown>);
+  },
+
+  async upsertPayoutProfile(input) {
+    const { data, error } = await sb().rpc('writer_upsert_payout_profile', {
+      p_method: input.method,
+      p_currency: input.currency,
+      p_bank_name: input.bank_name,
+      p_account_name: input.account_name,
+      p_bank_account_number: input.bank_account_number,
+      p_crypto_network: input.crypto_network || null,
+      p_crypto_address: input.crypto_address,
+      p_accept_terms: Boolean(input.accept_terms),
+    });
+    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    const row = (data ?? {}) as Record<string, unknown>;
+    const accountName = String(row.account_name ?? row.bank_account_name ?? '');
+    return {
+      method: (row.method === 'crypto' ? 'crypto' : 'bank') as 'bank' | 'crypto',
+      currency: (row.currency === 'USDT' ? 'USDT' : 'THB') as 'THB' | 'USDT',
+      bank_name: row.bank_name ? String(row.bank_name) : null,
+      account_name: accountName,
+      bank_account_name: accountName,
+      bank_account_number: row.bank_account_number ? String(row.bank_account_number) : null,
+      crypto_network: row.crypto_network ? String(row.crypto_network) : null,
+      crypto_address: row.crypto_address ? String(row.crypto_address) : null,
+      terms_accepted_at: row.terms_accepted_at ? String(row.terms_accepted_at) : undefined,
+      updated_at: row.updated_at ? String(row.updated_at) : undefined,
+    };
+  },
+
+  async listAuthors(status = 'all') {
+    const client = sb();
+    const { data: auth } = await client.auth.getUser();
+    if (!auth.user) throw new ApiError(401, 'UNAUTHORIZED');
+    let q = client.from('authors').select('*').order('created_at', { ascending: false });
+    if (status && status !== 'all') q = q.eq('status', status);
+    const { data, error } = await q;
+    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    return (data ?? []).map((row) => mapAuthor(row as Record<string, unknown>));
+  },
+
+  async reviewAuthor(authorId, decision, reason) {
+    const client = sb();
+    const { data: auth } = await client.auth.getUser();
+    if (!auth.user) throw new ApiError(401, 'UNAUTHORIZED');
+    const why = reason.trim() || (decision === 'approved' ? 'อนุมัติโดยแอดมิน' : 'ไม่อนุมัติ');
+    // RPC requires reason length 10–1000
+    const padded = why.length >= 10 ? why : `${why} · ตรวจโดยแอดมิน`;
+    const { data, error } = await client.rpc('admin_review_author', {
+      p_author: authorId,
+      p_decision: decision,
+      p_reason: padded.slice(0, 1000),
+    });
+    if (error) {
+      const msg = error.message || '';
+      if (msg.includes('FORBIDDEN')) throw new ApiError(403, 'FORBIDDEN', 'ไม่มีสิทธิ์แอดมิน');
+      if (msg.includes('AUTHOR_NOT_FOUND')) throw new ApiError(404, 'NOT_FOUND');
+      if (msg.includes('AUTHOR_REVIEW_CONFLICT')) throw new ApiError(409, 'CONFLICT', 'สถานะใบสมัครไม่สามารถรีวิวได้');
+      if (msg.includes('UNKNOWN_DEAL_CODE')) {
+        throw new ApiError(400, 'VALIDATION', 'รหัสแนะนำในใบสมัครไม่ถูกต้อง — เพิ่มรหัสดีลก่อนอนุมัติ หรือให้ผู้สมัครแก้เป็น 000');
+      }
+      throw new ApiError(400, 'VALIDATION', msg);
+    }
+    const { data: row, error: readErr } = await client.from('authors').select('*').eq('id', authorId).single();
+    if (readErr || !row) throw new ApiError(404, 'NOT_FOUND');
+    void data;
+    return mapAuthor(row as Record<string, unknown>);
+  },
+
+  async setAuthorStatus(authorId, status, reason) {
+    const why = (reason || '').trim();
+    const { error } = await sb().rpc('admin_set_author_status', {
+      p_author: authorId,
+      p_status: status,
+      p_reason: why.length >= 10 ? why : null,
+    });
+    if (error) throw rpcErr(error.message);
+    const { data: row, error: readErr } = await sb().from('authors').select('*').eq('id', authorId).single();
+    if (readErr || !row) throw new ApiError(404, 'NOT_FOUND');
+    return mapAuthor(row as Record<string, unknown>);
+  },
+
+  async listAuthorWorksForAdmin(authorId) {
+    const cats = await this.listCategories(false).catch(() => [] as Category[]);
+    const { data, error } = await sb().rpc('admin_list_author_works', { p_author: authorId });
+    if (error) throw rpcErr(error.message);
+    const rows = Array.isArray(data) ? (data as Array<Record<string, unknown>>) : [];
+    const mapped = rows.map((row) => mapWriterWork({
+      ...row,
+      author_id: authorId,
+      chapter_count: Number(row.chapter_count ?? 0),
+    }, cats));
+    return hydrateWriterWorkCovers(mapped);
+  },
+
+  async setWorkStatus(workId, status, note) {
+    const { data, error } = await sb().rpc('admin_set_work_status', {
+      p_work: workId,
+      p_status: status,
+      p_note: note ?? null,
+    });
+    if (error) throw rpcErr(error.message);
+    const row = (data ?? {}) as Record<string, unknown>;
+    return { id: String(row.id ?? workId), status: String(row.status ?? status) };
+  },
+
+  async listAdminActivity(opts) {
+    const { data, error } = await sb().rpc('admin_list_activity', {
+      p_q: opts?.q ?? null,
+      p_action: opts?.action && opts.action !== 'all' ? opts.action : null,
+      p_limit: opts?.limit ?? 100,
+    });
+    if (error) throw rpcErr(error.message);
+    const rows = Array.isArray(data) ? (data as Array<Record<string, unknown>>) : [];
+    return rows.map((r) => {
+      const action = String(r.action ?? '');
+      const after = (r.after_data && typeof r.after_data === 'object')
+        ? r.after_data as Record<string, unknown>
+        : {};
+      const title = after.title || after.display_name || after.status || r.target_id || '';
+      return {
+        id: String(r.id),
+        action,
+        summary: `${actionLabelTh(action)}${title ? ` · ${title}` : ''}`,
+        actor_name: String(r.actor_name || 'ระบบ'),
+        target_table: String(r.target_table || ''),
+        target_id: r.target_id != null ? String(r.target_id) : null,
+        created_at: String(r.created_at || ''),
+        work_id: r.target_table === 'works' && r.target_id ? String(r.target_id) : null,
+      };
+    });
+  },
+
+  async adminDashboardStats() {
+    const { data, error } = await sb().rpc('admin_dashboard_stats');
+    if (error) throw rpcErr(error.message);
+    const row = (data ?? {}) as Record<string, unknown>;
+    const recent = Array.isArray(row.recent) ? row.recent as Array<Record<string, unknown>> : [];
+    const top = Array.isArray(row.top_works) ? row.top_works as Array<Record<string, unknown>> : [];
+    const series = Array.isArray(row.series_30d) ? row.series_30d as Array<Record<string, unknown>> : [];
+    return {
+      gold_liability: Number(row.gold_liability ?? 0),
+      diamond_outstanding: Number(row.diamond_outstanding ?? 0),
+      topup_today: Number(row.topup_today ?? 0),
+      gmv_today: Number(row.gmv_today ?? 0),
+      works_published: Number(row.works_published ?? 0),
+      works_total: Number(row.works_total ?? 0),
+      chapters_published: Number(row.chapters_published ?? 0),
+      views_total: Number(row.views_total ?? 0),
+      categories_active: Number(row.categories_active ?? 0),
+      authors_pending: Number(row.authors_pending ?? 0),
+      payouts_pending: Number(row.payouts_pending ?? 0),
+      reports_open: Number(row.reports_open ?? 0),
+      takedowns_open: Number(row.takedowns_open ?? 0),
+      recent: recent.map((e) => ({
+        id: String(e.id),
+        label: String(e.label ?? e.kind ?? 'รายการ'),
+        kind: String(e.kind ?? ''),
+        created_at: String(e.created_at ?? ''),
+        amount: Number(e.amount ?? 0),
+      })),
+      top_works: top.map((w) => ({
+        id: String(w.id),
+        title: String(w.title ?? ''),
+        category: String(w.category ?? ''),
+        rating: String(w.rating ?? 'general'),
+        views: Number(w.views ?? 0),
+      })),
+      series_30d: series.map((s) => ({
+        day: String(s.day ?? '').slice(0, 10),
+        topup: Number(s.topup ?? 0),
+        gmv: Number(s.gmv ?? 0),
+        unlocks: Number(s.unlocks ?? 0),
+      })).filter((s) => /^\d{4}-\d{2}-\d{2}$/.test(s.day)),
+    };
+  },
+
+  async listWriterWorks() {
+    const author = await this.getMyAuthor();
+    if (!author) return [];
+    const [worksRes, cats] = await Promise.all([
+      sb().from('works').select('*').eq('author_id', author.id).order('created_at', { ascending: false }),
+      this.listCategories(false).catch(() => [] as Category[]),
+    ]);
+    if (worksRes.error) throw new ApiError(400, 'VALIDATION', worksRes.error.message);
+    const mapped = (worksRes.data ?? []).map((row) => mapWriterWork(row as Record<string, unknown>, cats));
+    const ids = mapped.map((w) => w.id);
+    const countByWork = new Map<string, number>();
+    if (ids.length) {
+      const { data: chs } = await sb().from('chapters').select('work_id').in('work_id', ids);
+      for (const ch of chs ?? []) {
+        const wid = String((ch as { work_id: string }).work_id);
+        countByWork.set(wid, (countByWork.get(wid) ?? 0) + 1);
+      }
+    }
+    const withCounts = mapped.map((w) => ({
+      ...w,
+      chapter_count: countByWork.get(w.id) ?? w.chapter_count ?? 0,
+    }));
+    return hydrateWriterWorkCovers(withCounts);
+  },
+
+  async adminListWorks() {
+    const client = sb();
+    const cats = await this.listCategories(false).catch(() => []);
+    let rows: Record<string, unknown>[] = [];
+    const { data: rpcData, error: rpcErr } = await client.rpc('admin_list_works');
+    if (!rpcErr && Array.isArray(rpcData)) {
+      rows = rpcData as Record<string, unknown>[];
+    } else {
+      const { data, error } = await client.from('works').select('*').order('created_at', { ascending: false });
+      if (error) throw new ApiError(400, 'VALIDATION', error.message || rpcErr?.message || 'โหลดผลงานไม่สำเร็จ');
+      rows = (data ?? []) as Record<string, unknown>[];
+    }
+    const ids = rows.map((r) => String(r.id));
+    const countByWork = new Map<string, number>();
+    if (ids.length) {
+      const { data: chs } = await client.from('chapters').select('work_id').in('work_id', ids);
+      for (const ch of chs ?? []) {
+        const wid = String((ch as { work_id: string }).work_id);
+        countByWork.set(wid, (countByWork.get(wid) ?? 0) + 1);
+      }
+    }
+    const mapped = rows.map((row) => {
+      const m = mapWriterWork(row, cats);
+      return { ...m, chapter_count: countByWork.get(m.id) ?? m.chapter_count ?? 0 };
+    });
+    return hydrateWriterWorkCovers(mapped);
+  },
+
+  async getWriterWork(workId) {
+    const { data, error } = await sb().from('works').select('*').eq('id', workId).maybeSingle();
+    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    if (!data) throw new ApiError(404, 'NOT_FOUND');
+    const cats = await this.listCategories(false).catch(() => []);
+    return hydrateWriterWorkCover(mapWriterWork(data as Record<string, unknown>, cats));
+  },
+
+  async saveWriterWorkAccess(input) {
+    const client = sb();
+    const { data: auth } = await client.auth.getUser();
+    if (!auth.user) throw new ApiError(401, 'UNAUTHORIZED');
+    const mode = input.country_access_mode === 'block' || input.country_access_mode === 'allow'
+      ? input.country_access_mode
+      : 'none';
+    const codes = mode === 'none'
+      ? []
+      : [...new Set(input.country_codes.map((c) => c.toUpperCase()).filter((c) => /^[A-Z]{2}$/.test(c)))];
+    const { data, error } = await client.rpc('writer_save_work_access', {
+      p_work_id: input.work_id,
+      p_require_phone: input.require_phone_verify,
+      p_country_mode: mode,
+      p_country_codes: codes,
+    });
+    if (error) {
+      const msg = error.message || '';
+      if (/function .*writer_save_work_access/i.test(msg) || msg.includes('PGRST202')) {
+        const author = await this.getMyAuthor();
+        if (!author) throw new ApiError(403, 'FORBIDDEN');
+        const { data: updated, error: upErr } = await client
+          .from('works')
+          .update({
+            require_phone_verify: input.require_phone_verify,
+            country_access_mode: mode,
+            country_codes: codes,
+          })
+          .eq('id', input.work_id)
+          .eq('author_id', author.id)
+          .select('*')
+          .maybeSingle();
+        if (upErr) throw new ApiError(400, 'VALIDATION', upErr.message);
+        if (!updated) throw new ApiError(404, 'NOT_FOUND');
+        const cats = await this.listCategories(false).catch(() => []);
+        return hydrateWriterWorkCover(mapWriterWork(updated as Record<string, unknown>, cats));
+      }
+      if (msg.includes('NOT_FOUND')) throw new ApiError(404, 'NOT_FOUND');
+      if (msg.includes('LOGIN_REQUIRED')) throw new ApiError(401, 'UNAUTHORIZED');
+      throw new ApiError(400, 'VALIDATION', msg);
+    }
+    const cats = await this.listCategories(false).catch(() => []);
+    return hydrateWriterWorkCover(mapWriterWork((data ?? {}) as Record<string, unknown>, cats));
+  },
+
+  async verifyReaderPhone(phone) {
+    const client = sb();
+    const { data, error } = await client.rpc('reader_verify_phone', { p_phone: phone });
+    if (error) {
+      const msg = error.message || '';
+      if (/function .*reader_verify_phone/i.test(msg) || msg.includes('PGRST202')) {
+        const { data: auth } = await client.auth.getUser();
+        if (!auth.user) throw new ApiError(401, 'UNAUTHORIZED');
+        const clean = phone.replace(/[^0-9+]/g, '').trim();
+        if (clean.length < 9 || clean.length > 20) {
+          throw new ApiError(400, 'VALIDATION', 'เบอร์โทรไม่ถูกต้อง');
+        }
+        const now = new Date().toISOString();
+        const { error: upErr } = await client
+          .from('profiles')
+          .update({ phone: clean, phone_verified_at: now })
+          .eq('id', auth.user.id);
+        if (upErr) throw new ApiError(400, 'VALIDATION', upErr.message);
+        return { phone: clean, phone_verified_at: now };
+      }
+      if (msg.includes('INVALID_PHONE')) throw new ApiError(400, 'VALIDATION', 'เบอร์โทรไม่ถูกต้อง');
+      if (msg.includes('LOGIN_REQUIRED')) throw new ApiError(401, 'UNAUTHORIZED');
+      throw new ApiError(400, 'VALIDATION', msg);
+    }
+    const row = (data ?? {}) as { phone?: string; phone_verified_at?: string };
+    return {
+      phone: String(row.phone ?? phone),
+      phone_verified_at: String(row.phone_verified_at ?? new Date().toISOString()),
+    };
+  },
+
+  async saveWriterWork(input) {
+    const client = sb();
+    const { data: auth } = await client.auth.getUser();
+    if (!auth.user) throw new ApiError(401, 'UNAUTHORIZED');
+    const author = await this.getMyAuthor();
+    if (!author || author.status !== 'approved') {
+      throw new ApiError(403, 'FORBIDDEN', 'ต้องเป็น Creator ที่อนุมัติแล้ว');
+    }
+
+    const cats = await this.listCategories(false).catch(() => []);
+    const catNames = input.category_ids
+      .map((id) => cats.find((c) => c.id === id)?.name)
+      .filter(Boolean) as string[];
+    const category = input.category?.trim() || catNames[0] || '';
+
+    let cover_path: string | null | undefined;
+
+    if (input.cover_blob || input.cover_data_url) {
+      const blob = input.cover_blob
+        ?? await (await fetch(input.cover_data_url!)).blob();
+      const ext = blob.type.includes('webp') ? 'webp' : blob.type.includes('png') ? 'png' : 'jpg';
+      const path = `${auth.user.id}/${crypto.randomUUID()}.${ext}`;
+      const { error: upErr } = await client.storage.from('covers').upload(path, blob, {
+        contentType: blob.type || 'image/webp',
+        upsert: false,
+      });
+      if (upErr) throw new ApiError(400, 'VALIDATION', upErr.message);
+      cover_path = path;
+    }
+
+    const payload: Record<string, unknown> = {
+      author_id: author.id,
+      author_name: author.display_name,
+      title: input.title.trim(),
+      original_title: input.original_title.trim(),
+      slug: input.slug.trim(),
+      short_synopsis: input.short_synopsis.trim().slice(0, 140),
+      synopsis: input.synopsis.trim(),
+      kind: input.kind,
+      category,
+      category_ids: input.category_ids,
+      age_rating: input.age_rating,
+      language: input.language,
+      series_status: input.series_status,
+      completed: input.series_status === 'completed',
+      rating: input.age_rating === '18' ? '18+' : 'general',
+      free_episode_count: Math.max(0, input.free_episode_count | 0),
+      origin: input.origin === 'translation' ? 'translation' : 'original',
+      rights_attested: Boolean(input.rights_attested),
+      is_example_data: false,
+      require_phone_verify: Boolean(input.require_phone_verify),
+      country_access_mode: input.country_access_mode === 'block' || input.country_access_mode === 'allow'
+        ? input.country_access_mode
+        : 'none',
+      country_codes: (input.country_codes ?? []).map((c) => c.toUpperCase()).filter((c) => /^[A-Z]{2}$/.test(c)),
+    };
+    if (cover_path !== undefined) {
+      // Persist path only — display URL is signed on read
+      payload.cover_path = cover_path;
+    }
+
+    const rpcPayload: Record<string, unknown> = {
+      ...payload,
+      id: input.id ?? null,
+    };
+    const { data, error } = await client.rpc('writer_upsert_work', { p_payload: rpcPayload });
+    if (error) {
+      const msg = error.message || '';
+      if (msg.includes('AUTHOR_UNAVAILABLE')) throw new ApiError(403, 'FORBIDDEN', 'ต้องเป็น Creator ที่อนุมัติแล้ว');
+      if (msg.includes('NOT_FOUND')) throw new ApiError(404, 'NOT_FOUND');
+      if (msg.includes('LOGIN_REQUIRED')) throw new ApiError(401, 'UNAUTHORIZED');
+      // Fallback for DBs that do not have writer_upsert_work yet
+      if (/function .*writer_upsert_work/i.test(msg) || msg.includes('PGRST202') || msg.includes('Could not find the function')) {
+    if (input.id) {
+          const { status: _status, ...updatePayload } = payload as Record<string, unknown> & { status?: unknown };
+          void _status;
+          const { data: updated, error: upErr } = await client
+            .from('works')
+            .update(updatePayload)
+            .eq('id', input.id)
+            .eq('author_id', author.id)
+            .in('status', ['draft', 'pending_review', 'published'])
+            .select('*')
+            .maybeSingle();
+          if (upErr) throw new ApiError(400, 'VALIDATION', upErr.message);
+          if (!updated) throw new ApiError(404, 'NOT_FOUND');
+          return hydrateWriterWorkCover(mapWriterWork(updated as Record<string, unknown>, cats));
+        }
+        const { data: inserted, error: insErr } = await client
+          .from('works')
+          .insert({ ...payload, status: 'pending_review' })
+          .select('*')
+          .single();
+        if (insErr) throw new ApiError(400, 'VALIDATION', insErr.message);
+        return hydrateWriterWorkCover(mapWriterWork(inserted as Record<string, unknown>, cats));
+      }
+      throw new ApiError(400, 'VALIDATION', msg);
+    }
+    return hydrateWriterWorkCover(mapWriterWork((data ?? {}) as Record<string, unknown>, cats));
+  },
+
+  async writerUnlockCount() {
+    const { data, error } = await sb().rpc('writer_unlock_count');
+    if (error) {
+      const msg = error.message || '';
+      if (/function .*writer_unlock_count/i.test(msg) || msg.includes('PGRST202')) return 0;
+      throw new ApiError(400, 'VALIDATION', msg);
+    }
+    return Number(data ?? 0);
+  },
+
+  async convertDiamondToGold(amount) {
+    const n = Math.floor(Number(amount));
+    if (!Number.isFinite(n) || n < 1) throw new ApiError(400, 'VALIDATION', 'จำนวนไม่ถูกต้อง');
+    const { data, error } = await sb().rpc('convert_diamond_to_gold', { p_amount: n });
+    if (error) {
+      const msg = error.message || '';
+      if (msg.includes('INSUFFICIENT_DIAMOND')) throw new ApiError(400, 'VALIDATION', 'Diamond ที่ถอนได้ไม่พอ');
+      if (msg.includes('AUTHOR_FUNDS_HELD')) throw new ApiError(400, 'VALIDATION', 'ยอดถูกระงับชั่วคราว');
+      if (msg.includes('AUTHOR_UNAVAILABLE')) throw new ApiError(403, 'FORBIDDEN', 'ต้องเป็น Creator ที่อนุมัติแล้ว');
+      if (msg.includes('LOGIN_REQUIRED')) throw new ApiError(401, 'UNAUTHORIZED');
+      if (/function .*convert_diamond_to_gold/i.test(msg) || msg.includes('PGRST202')) {
+        throw new ApiError(400, 'VALIDATION', 'ระบบแลก Diamond→Gold ยังไม่พร้อมบนเซิร์ฟเวอร์');
+      }
+      throw new ApiError(400, 'VALIDATION', msg);
+    }
+    const row = (data ?? {}) as Record<string, unknown>;
+    return {
+      transaction_id: String(row.transaction_id ?? ''),
+      amount: Number(row.amount ?? n),
+      gold_out: Number(row.gold_out ?? row.amount ?? n),
+      rate: Number(row.rate ?? 1),
+      gold_balance: Number(row.gold_balance ?? 0),
+      diamond_available: Number(row.diamond_available ?? 0),
+    };
+  },
+
+  async listWriterChapters(workId) {
+    const map = await listWriterChaptersByWorkIdsImpl([workId]);
+    return map[workId] ?? [];
+  },
+
+  async listWriterChaptersByWorkIds(workIds) {
+    return listWriterChaptersByWorkIdsImpl(workIds);
+  },
+
+  async getWriterChapter(chapterId) {
+    const { data, error } = await sb().from('chapters').select('*').eq('id', chapterId).maybeSingle();
+    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    if (!data) throw new ApiError(404, 'NOT_FOUND');
+    return hydrateWriterChapter(data as Record<string, unknown>);
+  },
+
+  async saveWriterChapter(input) {
+    const client = sb();
+    const { data: auth } = await client.auth.getUser();
+    if (!auth.user) throw new ApiError(401, 'UNAUTHORIZED');
+
+    const work = await this.getWriterWork(input.work_id);
+    const author = await this.getMyAuthor();
+    if (!author || author.id !== work.author_id || author.status !== 'approved') {
+      throw new ApiError(403, 'FORBIDDEN');
+    }
+
+    const title = (input.title || `ตอนที่ ${input.number}`).trim() || `ตอนที่ ${input.number}`;
+    const pricing = input.pricing === 'coin' ? 'coin' : 'free';
+    const coin_price = pricing === 'coin' ? Math.max(1, input.coin_price | 0) : 0;
+    const reading_format = input.reading_format === 'page' ? 'page' : 'webtoon';
+    let chapterId = input.id;
+
+    if (chapterId) {
+      const { error } = await client.rpc('writer_update_chapter', {
+        p_chapter: chapterId,
+        p_title: title,
+        p_description: input.description ?? '',
+        p_number: input.number,
+        p_pricing: pricing,
+        p_coin_price: coin_price,
+        p_reading_format: reading_format,
+        p_follow_to_read: Boolean(input.follow_free),
+      });
+      if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    } else {
+      const { data, error } = await client.from('chapters').insert({
+        work_id: input.work_id,
+        number: input.number,
+        title,
+        description: input.description ?? '',
+        pricing,
+        coin_price,
+        status: 'draft',
+        content_type: work.kind,
+        reading_format,
+        follow_to_read: Boolean(input.follow_free),
+        page_count: 0,
+      }).select('*').single();
+      if (error) throw new ApiError(400, 'VALIDATION', error.message);
+      chapterId = String(data.id);
+    }
+
+    if (work.kind === 'novel' && input.body != null) {
+      const { error } = await client.rpc('writer_set_chapter_content', {
+        p_chapter: chapterId,
+        p_body: input.body,
+      });
+      if (error) {
+        // draft fallback if RPC not applied yet
+        const { error: upErr } = await client.from('chapter_contents').upsert({
+          chapter_id: chapterId,
+          body: input.body,
+        });
+        if (upErr) throw new ApiError(400, 'VALIDATION', error.message || upErr.message);
+      }
+    }
+
+    if (work.kind === 'manga' && input.page_slots) {
+      const stamp = Date.now();
+      const paths: string[] = [];
+      for (let i = 0; i < input.page_slots.length; i += 1) {
+        const slot = input.page_slots[i];
+        if ('storage_path' in slot) {
+          paths.push(slot.storage_path);
+          continue;
+        }
+        const blob = slot.blob;
+        const ext = blob.type.includes('png') ? 'png' : blob.type.includes('webp') ? 'webp' : 'jpg';
+        const path = `${auth.user.id}/${chapterId}/${stamp}_${String(i + 1).padStart(4, '0')}.${ext}`;
+        const { error: upErr } = await client.storage.from('manga-pages').upload(path, blob, {
+          contentType: blob.type || 'image/webp',
+          upsert: true,
+        });
+        if (upErr) throw new ApiError(400, 'VALIDATION', upErr.message);
+        paths.push(path);
+      }
+      const { error: setErr } = await client.rpc('writer_set_chapter_pages', {
+        p_chapter: chapterId,
+        p_paths: paths,
+      });
+      if (setErr) throw new ApiError(400, 'VALIDATION', setErr.message);
+    }
+
+    const mode = input.publish_mode ?? 'draft';
+    if (mode === 'now' || mode === 'schedule') {
+      const at = mode === 'schedule' ? input.schedule_at : null;
+      // เรื่องอนุมัติแล้ว → เผยแพร่ตอนเอง · ยังไม่เคยอนุมัติ → ส่งตรวจรายเรื่อง
+      if (work.status === 'published') return publishChapterRpc(chapterId!, at);
+      return submitChapterForReviewRpc(chapterId!, at);
+    }
+    return this.getWriterChapter(chapterId!);
+  },
+
+  async submitChapterForReview(chapterId, publishAt) {
+    return submitChapterForReviewRpc(chapterId, publishAt);
+  },
+
+  async publishChapter(chapterId, publishAt) {
+    return publishChapterRpc(chapterId, publishAt);
+  },
+
+  async adminApproveWork(workId) {
+    const { data, error } = await sb().rpc('admin_approve_work', { p_work: workId });
+    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    const row = (data ?? {}) as Record<string, unknown>;
+    return {
+      work_id: String(row.work_id ?? workId),
+      status: String(row.status ?? 'published'),
+      chapters_approved: Number(row.chapters_approved ?? 0),
+    };
+  },
+
+  async adminRejectWork(workId, note) {
+    const { data, error } = await sb().rpc('admin_reject_work', {
+      p_work: workId,
+      p_note: note || null,
+    });
+    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    const row = (data ?? {}) as Record<string, unknown>;
+    return {
+      work_id: String(row.work_id ?? workId),
+      status: String(row.status ?? 'draft'),
+    };
+  },
+
+  async adminApproveChapter(chapterId) {
+    const { error } = await sb().rpc('admin_approve_chapter', { p_chapter: chapterId });
+    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    return this.getWriterChapter(chapterId);
+  },
+
+  async adminRejectChapter(chapterId, note) {
+    const { error } = await sb().rpc('admin_reject_chapter', {
+      p_chapter: chapterId,
+      p_note: note || null,
+    });
+    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    return this.getWriterChapter(chapterId);
+  },
+
+  async hideChapter(chapterId) {
+    const { error } = await sb().rpc('hide_chapter', { p_chapter: chapterId });
+    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    return this.getWriterChapter(chapterId);
+  },
+
+  async listChapterEditLog(chapterId) {
+    const { data, error } = await sb()
+      .from('chapter_edit_log')
+      .select('*')
+      .eq('chapter_id', chapterId)
+      .order('created_at', { ascending: false })
+      .limit(50);
+    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    return (data ?? []).map((row) => ({
+      id: String(row.id),
+      chapter_id: String(row.chapter_id),
+      actor_id: row.actor_id ? String(row.actor_id) : null,
+      summary: String(row.summary ?? ''),
+      created_at: String(row.created_at),
+    }));
+  },
+
+  async recordChapterView(chapterId) {
+    const { data, error } = await sb().rpc('record_chapter_view', { p_chapter: chapterId });
+    if (error) return 0;
+    return typeof data === 'number' ? data : Number(data ?? 0);
+  },
+
+  async adminGrantGold(userId, amount, reason, opts) {
+    const { data, error } = await sb().rpc('admin_grant_gold', {
+      p_user: userId,
+      p_amount: amount,
+      p_reason: reason,
+      p_count_cycle: opts?.countCycle !== false,
+    });
+    if (error) {
+      const msg = error.message || '';
+      if (msg.includes('FORBIDDEN')) throw new ApiError(403, 'FORBIDDEN', 'ต้องเป็น superadmin');
+      throw new ApiError(400, 'VALIDATION', msg);
+    }
+    const row = data as Record<string, unknown>;
+    return {
+      transaction_id: String(row.transaction_id ?? ''),
+      balance: Number(row.balance ?? 0),
+      amount: Number(row.amount ?? amount),
+      cycle_bonus: Number(row.cycle_bonus ?? 0),
+    };
+  },
+
+  async readerTopupCycleStatus() {
+    const { data, error } = await sb().rpc('reader_topup_cycle_status');
+    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    const row = (data ?? {}) as Record<string, unknown>;
+    const settings = (row.settings ?? {}) as Record<string, unknown>;
+    return {
+      topup_deal: (row.topup_deal === 'standard' ? 'standard' : 'special') as import('../types').TopupDealKind,
+      progress: Number(row.progress ?? 0),
+      mid_awarded: Boolean(row.mid_awarded),
+      lifetime_topup: Number(row.lifetime_topup ?? 0),
+      lifetime_bonus_gold: Number(row.lifetime_bonus_gold ?? 0),
+      cycles_completed: Number(row.cycles_completed ?? 0),
+      next_bonus_at: row.next_bonus_at == null ? null : Number(row.next_bonus_at),
+      next_bonus_amount: row.next_bonus_amount == null ? null : Number(row.next_bonus_amount),
+      near_mid: Boolean(row.near_mid),
+      near_full: Boolean(row.near_full),
+      rank_id: String(row.rank_id ?? 'none'),
+      rank_label: String(row.rank_label ?? 'ทั่วไป'),
+      comment_frame: String(row.comment_frame ?? 'none'),
+      settings: {
+        mid_threshold: Number(settings.mid_threshold ?? 500),
+        mid_bonus: Number(settings.mid_bonus ?? 5),
+        full_threshold: Number(settings.full_threshold ?? 1000),
+        full_bonus: Number(settings.full_bonus ?? 20),
+        near_window: Number(settings.near_window ?? 100),
+        assumed_pg_fee_thb: Number(settings.assumed_pg_fee_thb ?? 17),
+        assumed_margin_thb: Number(settings.assumed_margin_thb ?? 58),
+        standard_commission_bps: Number(settings.standard_commission_bps ?? 1500),
+      },
+    };
+  },
+
+  async adminTopupCycleReport() {
+    const { data, error } = await sb().rpc('admin_topup_cycle_report');
+    if (error) throw new ApiError(403, 'FORBIDDEN', error.message);
+    const row = (data ?? {}) as Record<string, unknown>;
+    const settings = (row.settings ?? {}) as Record<string, unknown>;
+    return {
+      settings: {
+        mid_threshold: Number(settings.mid_threshold ?? 500),
+        mid_bonus: Number(settings.mid_bonus ?? 5),
+        full_threshold: Number(settings.full_threshold ?? 1000),
+        full_bonus: Number(settings.full_bonus ?? 20),
+        near_window: Number(settings.near_window ?? 100),
+        assumed_pg_fee_thb: Number(settings.assumed_pg_fee_thb ?? 17),
+        assumed_margin_thb: Number(settings.assumed_margin_thb ?? 58),
+        standard_commission_bps: Number(settings.standard_commission_bps ?? 1500),
+      },
+      cycles_completed_total: Number(row.cycles_completed_total ?? 0),
+      lifetime_bonus_gold_total: Number(row.lifetime_bonus_gold_total ?? 0),
+      special_deal_users: Number(row.special_deal_users ?? 0),
+      standard_deal_users: Number(row.standard_deal_users ?? 0),
+      assumed_pg_fee_total_thb: Number(row.assumed_pg_fee_total_thb ?? 0),
+      assumed_margin_total_thb: Number(row.assumed_margin_total_thb ?? 0),
+      assumed_bonus_cost_per_cycle: Number(row.assumed_bonus_cost_per_cycle ?? 25),
+      standard_commission_bps: Number(row.standard_commission_bps ?? 1500),
+    };
+  },
+
+  async adminListTopupCycles(limit) {
+    const { data, error } = await sb().rpc('admin_list_topup_cycles', { p_limit: limit ?? 100 });
+    if (error) throw new ApiError(403, 'FORBIDDEN', error.message);
+    return ((data ?? []) as Array<Record<string, unknown>>).map((r) => ({
+      user_id: String(r.user_id),
+      display_name: String(r.display_name ?? ''),
+      email: String(r.email ?? ''),
+      topup_deal: (r.topup_deal === 'standard' ? 'standard' : 'special') as import('../types').TopupDealKind,
+      progress: Number(r.progress ?? 0),
+      mid_awarded: Boolean(r.mid_awarded),
+      lifetime_topup: Number(r.lifetime_topup ?? 0),
+      lifetime_bonus_gold: Number(r.lifetime_bonus_gold ?? 0),
+      cycles_completed: Number(r.cycles_completed ?? 0),
+      rank_id: String(r.rank_id ?? 'none'),
+      updated_at: String(r.updated_at ?? ''),
+    }));
+  },
+
+  async adminSetTopupDeal(userId, deal) {
+    const { data, error } = await sb().rpc('admin_set_topup_deal', {
+      p_user: userId,
+      p_deal: deal,
+    });
+    if (error) throw new ApiError(403, 'FORBIDDEN', error.message);
+    const row = (data ?? {}) as Record<string, unknown>;
+    return {
+      user_id: String(row.user_id ?? userId),
+      topup_deal: (row.topup_deal === 'standard' ? 'standard' : 'special') as import('../types').TopupDealKind,
+    };
+  },
+
+  async adminResetTopupCycle(userId, reason) {
+    const { data, error } = await sb().rpc('admin_reset_topup_cycle', {
+      p_user: userId,
+      p_reason: reason,
+    });
+    if (error) throw new ApiError(403, 'FORBIDDEN', error.message);
+    const row = (data ?? {}) as Record<string, unknown>;
+    return { user_id: String(row.user_id ?? userId), progress: Number(row.progress ?? 0) };
+  },
+
+  async adminUpdateTopupCycleSettings(patch) {
+    const { data, error } = await sb().rpc('admin_update_topup_cycle_settings', { p_patch: patch });
+    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    const s = (data ?? {}) as Record<string, unknown>;
+    return {
+      mid_threshold: Number(s.mid_threshold ?? 500),
+      mid_bonus: Number(s.mid_bonus ?? 5),
+      full_threshold: Number(s.full_threshold ?? 1000),
+      full_bonus: Number(s.full_bonus ?? 20),
+      near_window: Number(s.near_window ?? 100),
+      assumed_pg_fee_thb: Number(s.assumed_pg_fee_thb ?? 17),
+      assumed_margin_thb: Number(s.assumed_margin_thb ?? 58),
+      standard_commission_bps: Number(s.standard_commission_bps ?? 1500),
+    };
+  },
+
+  async adminListReaderRankDefs() {
+    // Prefer table read (same pattern as writer_tier_defs). RPC exists after 0071 too.
+    const { data, error } = await sb()
+      .from('reader_rank_defs')
+      .select('*')
+      .order('sort_order');
+    if (error) {
+      const msg = error.message || '';
+      if (/schema cache|does not exist|Could not find/i.test(msg)) {
+        throw new ApiError(
+          400,
+          'VALIDATION',
+          'ยังไม่มีตารางยศนักอ่าน — รัน migration 0071 (node apply-0071.mjs)',
+        );
+      }
+      throw new ApiError(403, 'FORBIDDEN', msg);
+    }
+    return ((data ?? []) as Array<Record<string, unknown>>).map((r) => ({
+      id: String(r.id),
+      label: String(r.label ?? r.id),
+      sort_order: Number(r.sort_order ?? 0),
+      min_lifetime: Number(r.min_lifetime ?? 0),
+      min_cycles: Number(r.min_cycles ?? 0),
+      frame: String(r.frame ?? r.id),
+      bonus_percent: Number(r.bonus_percent ?? 0),
+      updated_at: r.updated_at ? String(r.updated_at) : undefined,
+    }));
+  },
+
+  async adminUpsertReaderRankDef(input) {
+    const { data, error } = await sb().rpc('admin_upsert_reader_rank_def', {
+      p_id: input.id,
+      p_label: input.label,
+      p_min_lifetime: input.min_lifetime,
+      p_min_cycles: input.min_cycles,
+      p_frame: input.frame ?? null,
+      p_sort_order: input.sort_order ?? null,
+      p_bonus_percent: input.bonus_percent ?? null,
+    });
+    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    const r = (data ?? {}) as Record<string, unknown>;
+    return {
+      id: String(r.id ?? input.id),
+      label: String(r.label ?? input.label),
+      sort_order: Number(r.sort_order ?? input.sort_order ?? 0),
+      min_lifetime: Number(r.min_lifetime ?? input.min_lifetime),
+      min_cycles: Number(r.min_cycles ?? input.min_cycles),
+      frame: String(r.frame ?? input.frame ?? input.id),
+      bonus_percent: Number(r.bonus_percent ?? input.bonus_percent ?? 0),
+      updated_at: r.updated_at ? String(r.updated_at) : undefined,
+      refreshed_profiles: r.refreshed_profiles == null ? undefined : Number(r.refreshed_profiles),
+    };
+  },
+
+  async adminListNearTopupThreshold(kind) {
+    const { data, error } = await sb().rpc('admin_list_near_topup_threshold', {
+      p_kind: kind ?? 'any',
+    });
+    if (error) throw new ApiError(403, 'FORBIDDEN', error.message);
+    return ((data ?? []) as Array<Record<string, unknown>>).map((r) => ({
+      user_id: String(r.user_id),
+      display_name: String(r.display_name ?? ''),
+      email: String(r.email ?? ''),
+      progress: Number(r.progress ?? 0),
+      mid_awarded: Boolean(r.mid_awarded),
+      signal: String(r.signal ?? ''),
+    }));
+  },
+
+  async listUsersForAdmin() {
+    const { data, error } = await sb().rpc('admin_list_users');
+    if (error) throw new ApiError(403, 'FORBIDDEN', error.message);
+    return ((data ?? []) as Array<Record<string, unknown>>).map((r) => ({
+      user_id: String(r.user_id),
+      email: String(r.email ?? ''),
+      display_name: String(r.display_name ?? ''),
+      status: String(r.status ?? 'active'),
+      gold: Number(r.gold ?? 0),
+      author_id: r.author_id ? String(r.author_id) : null,
+      author_status: r.author_status ? String(r.author_status) : null,
+      author_display_name: r.author_display_name ? String(r.author_display_name) : null,
+      created_at: String(r.created_at ?? ''),
+      topup_deal: (r.topup_deal === 'standard' ? 'standard' : 'special') as 'special' | 'standard',
+      cycle_progress: Number(r.cycle_progress ?? 0),
+      cycle_bonus_lifetime: Number(r.cycle_bonus_lifetime ?? 0),
+      last_read_at: r.last_read_at ? String(r.last_read_at) : null,
+      crm_notes: String(r.crm_notes ?? ''),
+      crm_tags: Array.isArray(r.crm_tags) ? r.crm_tags.map(String) : [],
+    }));
+  },
+
+  async adminListReaderCrmCohort(kind, days = 14, limit = 100, minGold = 100) {
+    const { data, error } = await sb().rpc('admin_list_reader_crm_cohort', {
+      p_kind: kind,
+      p_days: days,
+      p_limit: limit,
+      p_min_gold: minGold,
+    });
+    if (error) throw new ApiError(403, 'FORBIDDEN', error.message);
+    return ((data ?? []) as Array<Record<string, unknown>>).map((r) => ({
+      user_id: String(r.user_id),
+      display_name: String(r.display_name ?? ''),
+      email: String(r.email ?? ''),
+      status: String(r.status ?? 'active'),
+      gold: Number(r.gold ?? 0),
+      signal: String(r.signal ?? kind),
+      last_read_at: r.last_read_at ? String(r.last_read_at) : null,
+      lifetime_topup: Number(r.lifetime_topup ?? 0),
+      cycle_progress: Number(r.cycle_progress ?? 0),
+      crm_tags: Array.isArray(r.crm_tags) ? r.crm_tags.map(String) : [],
+      crm_notes: String(r.crm_notes ?? ''),
+      detail: r.detail ? String(r.detail) : undefined,
+    }));
+  },
+
+  async adminSetProfileCrm(userId, input) {
+    const { data, error } = await sb().rpc('admin_set_profile_crm', {
+      p_user: userId,
+      p_notes: input.notes ?? null,
+      p_tags: input.tags ?? null,
+    });
+    if (error) {
+      const msg = error.message || '';
+      if (/FORBIDDEN/i.test(msg)) throw new ApiError(403, 'FORBIDDEN');
+      if (/NOT_FOUND/i.test(msg)) throw new ApiError(404, 'NOT_FOUND');
+      if (/NOTES_TOO_LONG/i.test(msg)) throw new ApiError(400, 'VALIDATION', 'โน้ตยาวเกิน 4000 ตัวอักษ');
+      throw rpcErr(msg);
+    }
+    const row = (data ?? {}) as Record<string, unknown>;
+    return {
+      user_id: String(row.user_id ?? userId),
+      crm_notes: String(row.crm_notes ?? ''),
+      crm_tags: Array.isArray(row.crm_tags) ? row.crm_tags.map(String) : [],
+    };
+  },
+
+  async adminNotifyReader(userId, title, body) {
+    const { data, error } = await sb().rpc('admin_notify_reader', {
+      p_user: userId,
+      p_title: title,
+      p_body: body,
+    });
+    if (error) {
+      const msg = error.message || '';
+      if (/FORBIDDEN/i.test(msg)) throw new ApiError(403, 'FORBIDDEN');
+      if (/NOT_FOUND/i.test(msg)) throw new ApiError(404, 'NOT_FOUND');
+      if (/INVALID_TITLE|INVALID_BODY/i.test(msg)) {
+        throw new ApiError(400, 'VALIDATION', 'หัวข้อ/ข้อความไม่ถูกต้อง');
+      }
+      throw rpcErr(msg);
+    }
+    const row = (data ?? {}) as Record<string, unknown>;
+    return {
+      id: String(row.id ?? ''),
+      user_id: String(row.user_id ?? userId),
+      title: String(row.title ?? title),
+      body: String(row.body ?? body),
+    };
+  },
+
+  async adminCrmIssueWinbackCode(userId, gold = 20, label, notify = true) {
+    const { data, error } = await sb().rpc('admin_crm_issue_winback_code', {
+      p_user: userId,
+      p_gold: gold,
+      p_label: label ?? null,
+      p_notify: notify ?? true,
+    });
+    if (error) {
+      const msg = error.message || '';
+      if (/FORBIDDEN/i.test(msg)) throw new ApiError(403, 'FORBIDDEN', 'ต้องเป็น superadmin');
+      if (/NOT_FOUND/i.test(msg)) throw new ApiError(404, 'NOT_FOUND');
+      if (/EMAIL_REQUIRED/i.test(msg)) throw new ApiError(400, 'VALIDATION', 'บัญชีไม่มีอีเมล');
+      if (/INVALID_GOLD/i.test(msg)) throw new ApiError(400, 'VALIDATION', 'จำนวน Gold ไม่ถูกต้อง');
+      throw rpcErr(msg);
+    }
+    const row = (data ?? {}) as Record<string, unknown>;
+    return {
+      user_id: String(row.user_id ?? userId),
+      email: String(row.email ?? ''),
+      code: String(row.code ?? ''),
+      gold: Number(row.gold ?? gold),
+    };
+  },
+
+  async adminSetProfileStatus(userId, status, note) {
+    const { data, error } = await sb().rpc('admin_set_profile_status', {
+      p_user: userId,
+      p_status: status,
+      p_note: note ?? null,
+    });
+    if (error) {
+      const msg = error.message || '';
+      if (/FORBIDDEN/i.test(msg)) throw new ApiError(403, 'FORBIDDEN', 'ไม่มีสิทธิ์');
+      if (/CANNOT_MODERATE_SELF/i.test(msg)) throw new ApiError(400, 'VALIDATION', 'ระงับบัญชีตัวเองไม่ได้');
+      if (/INVALID_REASON/i.test(msg)) throw new ApiError(400, 'VALIDATION', 'กรอกเหตุผลอย่างน้อย 3 ตัวอักษ');
+      if (/NOT_FOUND/i.test(msg)) throw new ApiError(404, 'NOT_FOUND');
+      throw rpcErr(msg);
+    }
+    const row = (data ?? {}) as Record<string, unknown>;
+    return {
+      user_id: String(row.user_id ?? userId),
+      status: String(row.status ?? status),
+      devices_revoked: Number(row.devices_revoked ?? 0),
+    };
+  },
+
+  async adminListGoldPromoCodes() {
+    const { data, error } = await sb().rpc('admin_list_gold_promo_codes');
+    if (error) {
+      const msg = error.message || '';
+      if (msg.includes('FORBIDDEN')) throw new ApiError(403, 'FORBIDDEN');
+      throw new ApiError(400, 'VALIDATION', msg);
+    }
+    return ((data ?? []) as Array<Record<string, unknown>>).map(mapGoldPromoCode);
+  },
+
+  async adminUpsertGoldPromoCode(input) {
+    const { data, error } = await sb().rpc('admin_upsert_gold_promo_code', {
+      p_code: input.code,
+      p_label: input.label ?? '',
+      p_gold_per_redeem: input.gold_per_redeem,
+      p_total_gold_limit: input.total_gold_limit,
+      p_active: input.active ?? true,
+      p_max_users: input.max_users ?? null,
+      p_allowed_emails: input.allowed_emails ?? [],
+    });
+    if (error) {
+      const msg = error.message || '';
+      if (msg.includes('FORBIDDEN')) throw new ApiError(403, 'FORBIDDEN', 'ต้องเป็น superadmin');
+      if (msg.includes('INVALID_CODE')) throw new ApiError(400, 'VALIDATION', 'รหัสต้องเป็น A-Z 0-9 _ - ความยาว 2–40');
+      if (msg.includes('INVALID_TOTAL_LIMIT')) throw new ApiError(400, 'VALIDATION', 'ลิมิต Gold รวมต้องไม่น้อยกว่ายอดต่อคน');
+      if (msg.includes('TOTAL_BELOW_REDEEMED')) throw new ApiError(400, 'VALIDATION', 'ลดลิมิตต่ำกว่าที่ยกแจกไปแล้วไม่ได้');
+      if (msg.includes('MAX_USERS_BELOW_USED')) throw new ApiError(400, 'VALIDATION', 'ลดจำนวนคนต่ำกว่าที่ใช้ไปแล้วไม่ได้');
+      if (msg.includes('INVALID_MAX_USERS')) throw new ApiError(400, 'VALIDATION', 'จำนวนคนใช้ได้อย่างน้อย 1');
+      throw new ApiError(400, 'VALIDATION', msg);
+    }
+    return mapGoldPromoCode(data as Record<string, unknown>);
+  },
+
+  async redeemGoldPromoCode(code) {
+    const { data, error } = await sb().rpc('redeem_gold_promo_code', { p_code: code });
+    if (error) {
+      const msg = error.message || '';
+      if (msg.includes('CODE_NOT_FOUND')) throw new ApiError(404, 'NOT_FOUND', 'ไม่พบโค้ดนี้');
+      if (msg.includes('CODE_INACTIVE')) throw new ApiError(400, 'VALIDATION', 'โค้ดนี้ปิดใช้งานแล้ว');
+      if (msg.includes('CODE_EXHAUSTED')) throw new ApiError(400, 'VALIDATION', 'โค้ดนี้แจกครบลิมิตแล้ว');
+      if (msg.includes('CODE_USER_LIMIT')) throw new ApiError(400, 'VALIDATION', 'โค้ดนี้ครบจำนวนคนที่ใช้ได้แล้ว');
+      if (msg.includes('CODE_NOT_ALLOWED')) throw new ApiError(403, 'FORBIDDEN', 'บัญชีนี้ไม่ได้อยู่ในรายชื่อที่ใช้โค้ดได้');
+      if (msg.includes('ALREADY_REDEEMED')) throw new ApiError(409, 'CONFLICT', 'คุณใช้โค้ดนี้ไปแล้ว');
+      if (msg.includes('UNAUTHORIZED')) throw new ApiError(401, 'UNAUTHORIZED');
+      throw new ApiError(400, 'VALIDATION', msg);
+    }
+    const row = data as Record<string, unknown>;
+    return {
+      code: String(row.code ?? code),
+      gold: Number(row.gold ?? 0),
+      transaction_id: String(row.transaction_id ?? ''),
+      balance: Number(row.balance ?? 0),
+    };
+  },
+
+  async writerAchievement(authorId) {
+    const { data, error } = await sb().rpc('writer_achievement', { p_author: authorId ?? null });
+    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    const row = (data ?? {}) as Record<string, unknown>;
+    return {
+      lifetime_sales: Number(row.lifetime_sales ?? 0),
+      month_sales: Number(row.month_sales ?? 0),
+      month_key: String(row.month_key ?? ''),
+      tier_id: String(row.tier_id ?? 't1'),
+      tier_label: String(row.tier_label ?? 'ระดับ 1'),
+      fee_bps: Number(row.fee_bps ?? 1500),
+      maintain_need: Number(row.maintain_need ?? 0),
+      promote_target: row.promote_target == null ? null : Number(row.promote_target),
+      grace_until_month: row.grace_until_month ? String(row.grace_until_month) : null,
+      in_grace: Boolean(row.in_grace),
+      tier_locked_until: row.tier_locked_until ? String(row.tier_locked_until) : null,
+      tier_locked: Boolean(row.tier_locked),
+      payouts_per_month: row.payouts_per_month == null ? null : Number(row.payouts_per_month),
+      payout_min: Number(row.payout_min ?? 200),
+      payout_max: Number(row.payout_max ?? 20000),
+      payouts_used_this_month: Number(row.payouts_used_this_month ?? 0),
+      can_promo_banner: Boolean(row.can_promo_banner),
+    };
+  },
+
+  async readerAchievement() {
+    const { data, error } = await sb().rpc('reader_achievement');
+    if (error) throw rpcErr(error.message);
+    const row = (data ?? {}) as Record<string, unknown>;
+    return {
+      lifetime_topup: Number(row.lifetime_topup ?? 0),
+      tier_id: String(row.tier_id ?? 'none'),
+      tier_label: String(row.tier_label ?? 'ทั่วไป'),
+      bonus_percent: Number(row.bonus_percent ?? 0),
+      next_tier_at: row.next_tier_at == null ? null : Number(row.next_tier_at),
+    };
+  },
+
+  async notifyWriterChapterIssue(input) {
+    const { data, error } = await sb().rpc('admin_notify_writer_issue', {
+      p_author: input.author_id,
+      p_work: input.work_id,
+      p_chapter: input.chapter_id || null,
+      p_message: input.message || null,
+    });
+    if (error) throw rpcErr(error.message);
+    const row = (data ?? {}) as Record<string, unknown>;
+    return {
+      id: String(row.id ?? ''),
+      user_id: String(row.user_id ?? ''),
+      kind: (String(row.kind ?? 'admin_chapter') as 'admin_chapter'),
+      title: String(row.title ?? ''),
+      body: String(row.body ?? ''),
+      work_id: row.work_id ? String(row.work_id) : null,
+      chapter_id: row.chapter_id ? String(row.chapter_id) : null,
+      created_at: String(row.created_at ?? new Date().toISOString()),
+      read: Boolean(row.read),
+    };
+  },
+
+  async listNotifications(limit = 30) {
+    const { data, error } = await sb().rpc('list_my_notifications', { p_limit: limit });
+    if (error) throw rpcErr(error.message);
+    const rows = Array.isArray(data) ? (data as Array<Record<string, unknown>>) : [];
+    return rows.map((r) => ({
+      id: String(r.id ?? ''),
+      user_id: String(r.user_id ?? ''),
+      kind: (['admin_chapter', 'system', 'payout', 'author'].includes(String(r.kind))
+        ? String(r.kind)
+        : 'system') as 'admin_chapter' | 'system' | 'payout' | 'author',
+      title: String(r.title ?? ''),
+      body: String(r.body ?? ''),
+      work_id: r.work_id ? String(r.work_id) : null,
+      chapter_id: r.chapter_id ? String(r.chapter_id) : null,
+      created_at: String(r.created_at ?? ''),
+      read: Boolean(r.read),
+    }));
+  },
+
+  async markNotificationsRead() {
+    const { data, error } = await sb().rpc('mark_my_notifications_read');
+    if (error) throw rpcErr(error.message);
+    return Number(data ?? 0);
+  },
+
+  async adminCategoryWorkCounts() {
+    const { data, error } = await sb().rpc('admin_category_work_counts');
+    if (error) throw rpcErr(error.message);
+    const rows = Array.isArray(data) ? (data as Array<Record<string, unknown>>) : [];
+    const map: Record<string, number> = {};
+    for (const r of rows) {
+      map[String(r.id)] = Number(r.work_count ?? 0);
+    }
+    return map;
+  },
+
+  async listAdminComments(opts) {
+    const { data, error } = await sb().rpc('admin_list_comments', {
+      p_status: opts?.status && opts.status !== 'all' ? opts.status : null,
+      p_q: opts?.q ?? null,
+      p_limit: opts?.limit ?? 100,
+    });
+    if (error) throw rpcErr(error.message);
+    const rows = Array.isArray(data) ? (data as Array<Record<string, unknown>>) : [];
+    return rows.map((r) => {
+      const st = String(r.status ?? 'visible');
+      return {
+        id: String(r.id ?? ''),
+        chapter_id: r.chapter_id ? String(r.chapter_id) : null,
+        work_id: r.work_id ? String(r.work_id) : null,
+        user_id: String(r.user_id ?? ''),
+        display_name: String(r.display_name ?? 'ผู้อ่าน'),
+        body: String(r.body ?? ''),
+        status: (['visible', 'hidden', 'deleted'].includes(st)
+          ? st
+          : 'visible') as 'visible' | 'hidden' | 'deleted',
+        created_at: String(r.created_at ?? ''),
+        moderated_at: r.moderated_at ? String(r.moderated_at) : null,
+        moderate_note: r.moderate_note ? String(r.moderate_note) : null,
+        work_title: r.work_title ? String(r.work_title) : null,
+        work_slug: r.work_slug ? String(r.work_slug) : null,
+        chapter_number: r.chapter_number == null ? null : Number(r.chapter_number),
+        chapter_title: r.chapter_title ? String(r.chapter_title) : null,
+        like_count: Number(r.like_count ?? 0),
+      };
+    });
+  },
+
+  async setAdminCommentStatus(commentId, status, note) {
+    const { data, error } = await sb().rpc('admin_set_comment_status', {
+      p_comment: commentId,
+      p_status: status,
+      p_note: note ?? null,
+    });
+    if (error) throw rpcErr(error.message);
+    const row = (data ?? {}) as Record<string, unknown>;
+    return { id: String(row.id ?? commentId), status: String(row.status ?? status) };
+  },
+
+  async adminSetWriterTier(authorId, tierId, reason, lockMonths) {
+    const { data, error } = await sb().rpc('admin_set_writer_tier', {
+      p_author: authorId,
+      p_tier: tierId,
+      p_reason: reason,
+      p_lock_months: lockMonths ?? null,
+    });
+    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    return data;
+  },
+
+  async listWriterTierDefs() {
+    const { data, error } = await sb()
+      .from('writer_tier_defs')
+      .select('*')
+      .order('level');
+    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    return ((data ?? []) as Array<Record<string, unknown>>).map((r) => ({
+      id: String(r.id),
+      label: String(r.label),
+      level: Number(r.level),
+      promote_target: Number(r.promote_target),
+      maintain_need: Number(r.maintain_need),
+      fee_bps: Number(r.fee_bps),
+      payouts_per_month: r.payouts_per_month == null ? null : Number(r.payouts_per_month),
+      payout_min: Number(r.payout_min ?? 200),
+      payout_max: Number(r.payout_max ?? 20000),
+      can_promo_banner: Boolean(r.can_promo_banner),
+    }));
+  },
+
+  async adminUpsertWriterTierDef(input) {
+    const { data, error } = await sb().rpc('admin_upsert_writer_tier_def', {
+      p_id: input.id,
+      p_label: input.label,
+      p_promote_target: input.promote_target,
+      p_maintain_need: input.maintain_need,
+      p_fee_bps: input.fee_bps,
+      p_payouts_per_month: input.payouts_per_month ?? null,
+      p_payout_min: input.payout_min ?? null,
+      p_payout_max: input.payout_max ?? null,
+      p_can_promo_banner: input.can_promo_banner ?? null,
+    });
+    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    const r = (data ?? {}) as Record<string, unknown>;
+    return {
+      id: String(r.id ?? input.id),
+      label: String(r.label ?? input.label),
+      level: Number(r.level ?? 0),
+      promote_target: Number(r.promote_target ?? input.promote_target),
+      maintain_need: Number(r.maintain_need ?? input.maintain_need),
+      fee_bps: Number(r.fee_bps ?? input.fee_bps),
+      payouts_per_month: r.payouts_per_month == null ? null : Number(r.payouts_per_month),
+      payout_min: Number(r.payout_min ?? input.payout_min ?? 200),
+      payout_max: Number(r.payout_max ?? input.payout_max ?? 20000),
+      can_promo_banner: Boolean(r.can_promo_banner ?? input.can_promo_banner),
+    };
+  },
+
+  async adminCreateWriterTierDef(input) {
+    const { data, error } = await sb().rpc('admin_create_writer_tier_def', {
+      p_label: input?.label ?? null,
+      p_fee_bps: input?.fee_bps ?? null,
+      p_promote_target: input?.promote_target ?? null,
+      p_maintain_need: input?.maintain_need ?? null,
+      p_payouts_per_month: input?.payouts_per_month ?? null,
+      p_payout_min: input?.payout_min ?? null,
+      p_payout_max: input?.payout_max ?? null,
+      p_can_promo_banner: input?.can_promo_banner ?? null,
+    });
+    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    const r = (data ?? {}) as Record<string, unknown>;
+    return {
+      id: String(r.id),
+      label: String(r.label ?? ''),
+      level: Number(r.level ?? 0),
+      promote_target: Number(r.promote_target ?? 0),
+      maintain_need: Number(r.maintain_need ?? 0),
+      fee_bps: Number(r.fee_bps ?? 1000),
+      payouts_per_month: r.payouts_per_month == null ? null : Number(r.payouts_per_month),
+      payout_min: Number(r.payout_min ?? 200),
+      payout_max: Number(r.payout_max ?? 20000),
+      can_promo_banner: Boolean(r.can_promo_banner),
+    };
+  },
+
+  async adminDeleteWriterTierDef(id) {
+    const { data, error } = await sb().rpc('admin_delete_writer_tier_def', { p_id: id });
+    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    const r = (data ?? {}) as Record<string, unknown>;
+    return { deleted: Boolean(r.deleted), id: String(r.id ?? id) };
+  },
+
+  async listWriterDealCodes() {
+    const { data, error } = await sb()
+      .from('writer_deal_codes')
+      .select('*')
+      .order('code');
+    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    return ((data ?? []) as Array<Record<string, unknown>>).map((r) => mapWriterDealRow(r));
+  },
+
+  async lookupWriterDeal(code) {
+    const { data, error } = await sb().rpc('lookup_writer_deal', { p_code: code });
+    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    if (!data) return null;
+    return mapWriterDealRow(data as Record<string, unknown>);
+  },
+
+  async upsertWriterDealCode(input) {
+    const status = input.status
+      ?? (input.active === false ? 'suspended' : 'active');
+    const { data, error } = await sb().rpc('admin_upsert_writer_deal_code', {
+      p_code: input.code,
+      p_label: input.label,
+      p_tier: input.start_tier_id,
+      p_lock_months: input.lock_months,
+      p_active: status === 'active',
+      p_note: input.note ?? '',
+      p_status: status,
+    });
+    if (error) {
+      const msg = error.message || '';
+      if (msg.includes('DEFAULT_DEAL_LOCKED')) {
+        throw new ApiError(400, 'VALIDATION', 'รหัส 000 เป็นดีลมาตรฐาน ระงับหรือยกเลิกไม่ได้');
+      }
+      if (msg.includes('Could not find the function') || msg.includes('p_status')) {
+        const fallback = await sb().rpc('admin_upsert_writer_deal_code', {
+          p_code: input.code,
+          p_label: input.label,
+          p_tier: input.start_tier_id,
+          p_lock_months: input.lock_months,
+          p_active: status === 'active',
+          p_note: input.note ?? '',
+        });
+        if (fallback.error) throw new ApiError(400, 'VALIDATION', fallback.error.message);
+        return mapWriterDealRow(fallback.data as Record<string, unknown>);
+      }
+      throw new ApiError(400, 'VALIDATION', msg);
+    }
+    return mapWriterDealRow(data as Record<string, unknown>);
+  },
+
+  async listWriterTierHistory(authorId) {
+    let q = sb().from('writer_tier_history').select('*').order('created_at', { ascending: false }).limit(50);
+    if (authorId) q = q.eq('author_id', authorId);
+    const { data, error } = await q;
+    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    return ((data ?? []) as Array<Record<string, unknown>>).map((r) => ({
+      id: String(r.id),
+      author_id: String(r.author_id),
+      from_tier: String(r.from_tier),
+      to_tier: String(r.to_tier),
+      reason: String(r.reason),
+      month_key: String(r.month_key),
+      month_sales: Number(r.month_sales ?? 0),
+      note: r.note ? String(r.note) : null,
+      created_at: String(r.created_at),
+    }));
+  },
+
+  async myWriterFinance() {
+    const { data, error } = await sb().rpc('my_writer_finance');
+    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    const row = (data ?? {}) as Record<string, unknown>;
+    const ach = row.achievement as Record<string, unknown> | null;
+    const profile = row.payout_profile as Record<string, unknown> | null;
+    return {
+      author_id: String(row.author_id ?? ''),
+      available: Number(row.available ?? 0),
+      diamond_balance: Number(row.diamond_balance ?? 0),
+      bank_document_id: row.bank_document_id ? String(row.bank_document_id) : null,
+      bank_verified: Boolean(row.bank_verified),
+      payout_profile_complete: Boolean(row.payout_profile_complete),
+      payout_profile: profile
+        ? {
+          method: (profile.method === 'crypto' ? 'crypto' : 'bank') as 'bank' | 'crypto',
+          currency: (profile.currency === 'USDT' ? 'USDT' : 'THB') as 'THB' | 'USDT',
+          bank_name: profile.bank_name ? String(profile.bank_name) : null,
+          account_name: String(profile.account_name ?? profile.bank_account_name ?? ''),
+          bank_account_name: String(profile.account_name ?? profile.bank_account_name ?? ''),
+          bank_account_number: profile.bank_account_number ? String(profile.bank_account_number) : null,
+          crypto_network: profile.crypto_network ? String(profile.crypto_network) : null,
+          crypto_address: profile.crypto_address ? String(profile.crypto_address) : null,
+          terms_accepted_at: profile.terms_accepted_at ? String(profile.terms_accepted_at) : undefined,
+          updated_at: profile.updated_at ? String(profile.updated_at) : undefined,
+        }
+        : null,
+      achievement: ach && Object.keys(ach).length
+        ? {
+          lifetime_sales: Number(ach.lifetime_sales ?? 0),
+          month_sales: Number(ach.month_sales ?? 0),
+          month_key: String(ach.month_key ?? ''),
+          tier_id: String(ach.tier_id ?? 't1'),
+          tier_label: String(ach.tier_label ?? 'ระดับ 1'),
+          fee_bps: Number(ach.fee_bps ?? 1500),
+          maintain_need: Number(ach.maintain_need ?? 0),
+          promote_target: ach.promote_target == null ? null : Number(ach.promote_target),
+          grace_until_month: ach.grace_until_month ? String(ach.grace_until_month) : null,
+          in_grace: Boolean(ach.in_grace),
+          tier_locked_until: ach.tier_locked_until ? String(ach.tier_locked_until) : null,
+          tier_locked: Boolean(ach.tier_locked),
+          payouts_per_month: ach.payouts_per_month == null ? null : Number(ach.payouts_per_month),
+          payout_min: Number(ach.payout_min ?? 200),
+          payout_max: Number(ach.payout_max ?? 20000),
+          payouts_used_this_month: Number(ach.payouts_used_this_month ?? 0),
+          can_promo_banner: Boolean(ach.can_promo_banner),
+        }
+        : null,
+      platform_minimum_payout: Number(row.platform_minimum_payout ?? 200),
+      payout_extra_fee: Number(row.payout_extra_fee ?? 20),
+      hold_days: Number(row.hold_days ?? 0),
+      diamond_to_gold_rate: Number(row.diamond_to_gold_rate ?? 1),
+    };
+  },
+
+  async adminGetPayoutPlatformSettings() {
+    const { data, error } = await sb().rpc('admin_get_payout_platform_settings');
+    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    const r = (data ?? {}) as Record<string, unknown>;
+    return {
+      minimum_payout: Number(r.minimum_payout ?? 200),
+      payout_extra_fee: Number(r.payout_extra_fee ?? 20),
+      hold_days: Number(r.hold_days ?? 0),
+      diamond_to_gold_rate: Number(r.diamond_to_gold_rate ?? 1),
+    };
+  },
+
+  async adminUpdatePayoutPlatformSettings(input) {
+    const { data, error } = await sb().rpc('admin_update_payout_platform_settings', {
+      p_minimum_payout: input.minimum_payout ?? null,
+      p_payout_extra_fee: input.payout_extra_fee ?? null,
+      p_hold_days: input.hold_days ?? null,
+      p_diamond_to_gold_rate: input.diamond_to_gold_rate ?? null,
+    });
+    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    const r = (data ?? {}) as Record<string, unknown>;
+    return {
+      minimum_payout: Number(r.minimum_payout ?? input.minimum_payout ?? 200),
+      payout_extra_fee: Number(r.payout_extra_fee ?? input.payout_extra_fee ?? 20),
+      hold_days: Number(r.hold_days ?? input.hold_days ?? 0),
+      diamond_to_gold_rate: Number(r.diamond_to_gold_rate ?? input.diamond_to_gold_rate ?? 1),
+    };
+  },
+
+  async requestPayout(amount, bankDocumentId, requestId) {
+    const { data, error } = await sb().rpc('request_payout', {
+      p_amount: amount,
+      p_bank_document: bankDocumentId,
+      p_request: requestId,
+    });
+    if (error) {
+      const msg = error.message || '';
+      if (msg.includes('AUTHOR_FUNDS_HELD')) {
+        throw new ApiError(
+          400,
+          'VALIDATION',
+          'ยอดถูกระงับชั่วคราว — มีผลงานที่ถูกระงับหรือ takedown อยู่ ติดต่อแอดมิน',
+        );
+      }
+      if (msg.includes('PAYOUT_PROFILE_REQUIRED')) {
+        throw new ApiError(400, 'VALIDATION', 'PAYOUT_PROFILE_REQUIRED');
+      }
+      if (msg.includes('PAYOUT_UNAVAILABLE')) {
+        throw new ApiError(400, 'VALIDATION', 'PAYOUT_UNAVAILABLE');
+      }
+      if (msg.includes('AUTHOR_UNAVAILABLE')) {
+        throw new ApiError(403, 'FORBIDDEN', 'ต้องเป็น Creator ที่อนุมัติแล้ว');
+      }
+      throw new ApiError(400, 'VALIDATION', msg);
+    }
+    return String(data);
+  },
+
+  async upsertBankDocument(storagePath) {
+    const { data, error } = await sb().rpc('writer_upsert_bank_document', {
+      p_storage_path: storagePath,
+    });
+    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    return String(data);
+  },
+
+  async listPayouts(status = 'all') {
+    const { data, error } = await sb().rpc('admin_list_payouts', { p_status: status });
+    if (error) throw new ApiError(403, 'FORBIDDEN', error.message);
+    return ((data ?? []) as Array<Record<string, unknown>>).map((r) => ({
+      id: String(r.id),
+      author_id: String(r.author_id),
+      author_name: String(r.author_name ?? ''),
+      amount: Number(r.amount ?? 0),
+      status: String(r.status),
+      bank_document_id: String(r.bank_document_id),
+      bank_verified: Boolean(r.bank_verified),
+      created_at: String(r.created_at),
+      paid_at: r.paid_at ? String(r.paid_at) : null,
+      admin_notes: r.admin_notes ? String(r.admin_notes) : null,
+    }));
+  },
+
+  async reviewPayout(payoutId, status, note) {
+    const { error } = await sb().rpc('admin_review_payout', {
+      p_payout: payoutId,
+      p_status: status,
+      p_note: note,
+    });
+    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+  },
+
+  async markPayoutPaid(payoutId, note) {
+    const { error } = await sb().rpc('admin_mock_pay_payout', {
+      p_payout: payoutId,
+      p_note: note,
+    });
+    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+  },
+
+  async verifyAuthorBank(documentId, note) {
+    const { error } = await sb().rpc('admin_verify_author_bank', {
+      p_document: documentId,
+      p_note: note,
+    });
+    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+  },
+
+  async listMyPayouts() {
+    const author = await this.getMyAuthor();
+    if (!author) return [];
+    const { data, error } = await sb()
+      .from('payout_requests')
+      .select('id,author_id,amount,status,bank_document_id,created_at,paid_at,admin_notes')
+      .eq('author_id', author.id)
+      .order('created_at', { ascending: false })
+      .limit(100);
+    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    return ((data ?? []) as Array<Record<string, unknown>>).map((r) => ({
+      id: String(r.id),
+      author_id: String(r.author_id),
+      author_name: author.display_name,
+      amount: Number(r.amount ?? 0),
+      status: String(r.status),
+      bank_document_id: String(r.bank_document_id ?? ''),
+      bank_verified: false,
+      created_at: String(r.created_at),
+      paid_at: r.paid_at ? String(r.paid_at) : null,
+      admin_notes: r.admin_notes ? String(r.admin_notes) : null,
+    }));
+  },
+
+  async writerSalesHistory(opts) {
+    const { data, error } = await sb().rpc('writer_sales_history', {
+      p_from: opts?.from ?? null,
+      p_to: opts?.to ?? null,
+      p_limit: opts?.limit ?? 100,
+    });
+    if (error) {
+      if (isMissingRpc(error.message)) return [];
+      throw rpcErr(error.message);
+    }
+    const rows = Array.isArray(data) ? (data as Array<Record<string, unknown>>) : [];
+    return rows.map((r) => ({
+      id: String(r.id ?? ''),
+      created_at: String(r.created_at ?? ''),
+      buyer_id: String(r.buyer_id ?? ''),
+      buyer_name: String(r.buyer_name ?? 'ผู้อ่าน'),
+      work_id: String(r.work_id ?? ''),
+      work_title: String(r.work_title ?? ''),
+      work_slug: String(r.work_slug ?? ''),
+      chapter_id: String(r.chapter_id ?? ''),
+      chapter_number: Number(r.chapter_number ?? 0),
+      chapter_title: String(r.chapter_title ?? ''),
+      writer_amount: Number(r.writer_amount ?? 0),
+      sale_amount: Number(r.sale_amount ?? 0),
+    }));
+  },
+
+  async writerSalesDaily(opts) {
+    const { data, error } = await sb().rpc('writer_sales_daily', {
+      p_from: opts?.from ?? null,
+      p_to: opts?.to ?? null,
+    });
+    if (error) {
+      if (isMissingRpc(error.message)) return [];
+      throw rpcErr(error.message);
+    }
+    const rows = Array.isArray(data) ? (data as Array<Record<string, unknown>>) : [];
+    return rows.map((r) => ({
+      day: String(r.day ?? ''),
+      sales_count: Number(r.sales_count ?? 0),
+      writer_amount: Number(r.writer_amount ?? 0),
+    }));
+  },
+
+  async writerListReports(limit = 100) {
+    const { data, error } = await sb().rpc('writer_list_reports', { p_limit: limit });
+    if (error) {
+      if (isMissingRpc(error.message)) return [];
+      throw rpcErr(error.message);
+    }
+    const rows = Array.isArray(data) ? (data as Array<Record<string, unknown>>) : [];
+    return rows.map((r) => ({
+      id: String(r.id ?? ''),
+      reason: String(r.reason ?? ''),
+      status: String(r.status ?? 'open'),
+      created_at: String(r.created_at ?? ''),
+      work_id: r.work_id ? String(r.work_id) : null,
+      work_title: r.work_title ? String(r.work_title) : null,
+      work_slug: r.work_slug ? String(r.work_slug) : null,
+      chapter_id: r.chapter_id ? String(r.chapter_id) : null,
+      chapter_number: r.chapter_number == null ? null : Number(r.chapter_number),
+      reporter_name: String(r.reporter_name ?? 'ผู้อ่าน'),
+    }));
+  },
+
+  async writerListComments(opts) {
+    const { data, error } = await sb().rpc('writer_list_comments', {
+      p_status: opts?.status ?? 'visible',
+      p_include_deleted: opts?.includeDeleted ?? false,
+      p_limit: opts?.limit ?? 100,
+    });
+    if (error) {
+      if (isMissingRpc(error.message)) return [];
+      throw rpcErr(error.message);
+    }
+    const rows = Array.isArray(data) ? (data as Array<Record<string, unknown>>) : [];
+    return rows.map((r) => {
+      const st = String(r.status ?? 'visible');
+      return {
+        id: String(r.id ?? ''),
+        body: String(r.body ?? ''),
+        status: (['visible', 'hidden', 'deleted'].includes(st)
+          ? st
+          : 'visible') as 'visible' | 'hidden' | 'deleted',
+        created_at: String(r.created_at ?? ''),
+        user_id: String(r.user_id ?? ''),
+        display_name: String(r.display_name ?? 'ผู้อ่าน'),
+        avatar_url: r.avatar_url ? String(r.avatar_url) : null,
+        work_id: r.work_id ? String(r.work_id) : null,
+        work_title: r.work_title ? String(r.work_title) : null,
+        work_slug: r.work_slug ? String(r.work_slug) : null,
+        chapter_id: r.chapter_id ? String(r.chapter_id) : null,
+        chapter_number: r.chapter_number == null ? null : Number(r.chapter_number),
+      };
+    });
+  },
+
+  async writerSetCommentStatus(commentId, status, note) {
+    const { data, error } = await sb().rpc('writer_set_comment_status', {
+      p_comment: commentId,
+      p_status: status,
+      p_note: note ?? null,
+    });
+    if (error) {
+      if (isMissingRpc(error.message)) {
+        throw new ApiError(503, 'VALIDATION', 'ยังไม่ได้ติดตั้ง migration 0049 บนฐานข้อมูล');
+      }
+      throw rpcErr(error.message);
+    }
+    const row = (data ?? {}) as Record<string, unknown>;
+    return { id: String(row.id ?? commentId), status: String(row.status ?? status) };
+  },
 };
+
+async function listWriterChaptersByWorkIdsImpl(workIds: string[]): Promise<Record<string, WriterChapter[]>> {
+  const ids = [...new Set(workIds.map(String).filter(Boolean))];
+  if (!ids.length) return {};
+  const client = sb();
+  const { data, error } = await client
+    .from('chapters')
+    .select('id,work_id,number,title,description,pricing,coin_price,follow_to_read,status,reading_format,page_count,views,publish_at,created_at')
+    .in('work_id', ids)
+    .order('number');
+  if (error) throw new ApiError(400, 'VALIDATION', error.message);
+  const rows = (data ?? []) as Array<Record<string, unknown>>;
+  const chapterIds = rows.map((r) => String(r.id));
+  const commentCount = new Map<string, number>();
+  if (chapterIds.length) {
+    const { data: comments } = await client
+      .from('comments')
+      .select('chapter_id')
+      .in('chapter_id', chapterIds);
+    for (const row of comments ?? []) {
+      const cid = String((row as { chapter_id: string }).chapter_id);
+      commentCount.set(cid, (commentCount.get(cid) ?? 0) + 1);
+    }
+  }
+  const out: Record<string, WriterChapter[]> = {};
+  for (const id of ids) out[id] = [];
+  for (const row of rows) {
+    const wid = String(row.work_id);
+    if (!out[wid]) out[wid] = [];
+    out[wid].push(mapWriterChapterLite(row, commentCount.get(String(row.id)) ?? 0));
+  }
+  return out;
+}
+
+function mapWriterChapterLite(row: Record<string, unknown>, commentCount = 0): WriterChapter {
+  const statusRaw = String(row.status ?? 'draft');
+  return {
+    id: String(row.id),
+    work_id: String(row.work_id),
+    number: Number(row.number),
+    title: String(row.title ?? ''),
+    description: String(row.description ?? ''),
+    pricing: (row.pricing === 'coin' ? 'coin' : 'free') as 'free' | 'coin',
+    coin_price: Number(row.coin_price ?? 0),
+    follow_free: Boolean(row.follow_to_read ?? row.follow_free),
+    status: (['draft', 'pending_review', 'published', 'suspended', 'takedown'].includes(statusRaw)
+      ? statusRaw
+      : 'draft') as 'draft' | 'pending_review' | 'published' | 'suspended' | 'takedown',
+    reading_format: (row.reading_format === 'page' ? 'page' : 'webtoon') as 'webtoon' | 'page',
+    page_count: Number(row.page_count ?? 0),
+    views: Number(row.views ?? 0),
+    publish_at: row.publish_at ? String(row.publish_at) : null,
+    created_at: String(row.created_at ?? new Date().toISOString()),
+    pages: [],
+    comment_count: commentCount,
+  };
+}
+
+async function hydrateWriterChapter(row: Record<string, unknown>): Promise<WriterChapter> {
+  const id = String(row.id);
+  const client = sb();
+  const [pagesRes, commentsRes] = await Promise.all([
+    client
+      .from('chapter_pages')
+      .select('page_number,storage_path')
+      .eq('chapter_id', id)
+      .order('page_number'),
+    client
+      .from('comments')
+      .select('id', { count: 'exact', head: true })
+      .eq('chapter_id', id),
+  ]);
+
+  const pageRows = pagesRes.data ?? [];
+  const paths = pageRows.map((p) => String(p.storage_path));
+  const signedByPath = new Map<string, string | null>();
+  if (paths.length) {
+    try {
+      const { data: signed } = await client.storage.from('manga-pages').createSignedUrls(paths, 60 * 60);
+      for (const item of signed ?? []) {
+        if (item.path) signedByPath.set(String(item.path), item.signedUrl ?? null);
+      }
+    } catch {
+      /* preview optional */
+    }
+  }
+
+  const hydrated = pageRows.map((p) => {
+    const path = String(p.storage_path);
+    return {
+      page_number: Number(p.page_number),
+      storage_path: path,
+      preview_url: signedByPath.get(path) ?? null,
+    };
+  });
+
+  const base = mapWriterChapterLite(row, Number(commentsRes.count ?? 0));
+  return {
+    ...base,
+    page_count: Number(row.page_count ?? hydrated.length),
+    pages: hydrated,
+  };
+}
+
+function mapCategory(row: Record<string, unknown>): Category {
+  return {
+    id: String(row.id),
+    name: String(row.name ?? ''),
+    slug: String(row.slug ?? ''),
+    icon_key: row.icon_key as Category['icon_key'],
+    sort_order: Number(row.sort_order ?? 0),
+    active: Boolean(row.active),
+    requires_adult: Boolean(row.requires_adult),
+  };
+}
+
+function mapWorkType(row: Record<string, unknown>) {
+  return {
+    id: String(row.id),
+    name: String(row.name ?? ''),
+    slug: String(row.slug ?? ''),
+    maps_to_kind: row.maps_to_kind === 'manga' || row.maps_to_kind === 'novel'
+      ? (row.maps_to_kind as 'novel' | 'manga')
+      : null,
+    sort_order: Number(row.sort_order ?? 0),
+    active: Boolean(row.active),
+  };
+}
+
+function mapAuthor(row: Record<string, unknown>) {
+  const content_types = Array.isArray(row.content_types)
+    ? (row.content_types as string[]).map(String)
+    : [];
+  const preferred_genres = Array.isArray(row.preferred_genres)
+    ? (row.preferred_genres as string[]).map(String)
+    : [];
+  return {
+    id: String(row.id),
+    user_id: String(row.user_id),
+    display_name: String(row.display_name ?? ''),
+    bio: String(row.bio ?? ''),
+    content_types,
+    preferred_genres,
+    portfolio_url: row.portfolio_url ? String(row.portfolio_url) : undefined,
+    marketing_code: row.marketing_code ? String(row.marketing_code) : undefined,
+    banner_url: row.banner_url != null ? String(row.banner_url) : null,
+    banner_path: row.banner_path != null ? String(row.banner_path) : null,
+    status: (row.status as 'pending' | 'approved' | 'rejected' | 'suspended') || 'pending',
+    created_at: String(row.created_at ?? new Date().toISOString()),
+    approved_at: row.approved_at ? String(row.approved_at) : undefined,
+    reject_reason: row.reject_reason ? String(row.reject_reason) : undefined,
+  };
+}
+
+function mapWriterWork(row: Record<string, unknown>, cats: { id: string; name: string }[]): WriterWork {
+  const categoryIds = Array.isArray(row.category_ids)
+    ? (row.category_ids as string[])
+    : [];
+  const category = String(row.category ?? '');
+  const resolvedIds = categoryIds.length
+    ? categoryIds
+    : cats.filter((c) => c.name === category).map((c) => c.id);
+  const coverPath = row.cover_path ? String(row.cover_path) : null;
+  const origin: WorkOrigin = row.origin === 'translation' ? 'translation' : 'original';
+  return {
+    id: String(row.id),
+    author_id: String(row.author_id),
+    slug: String(row.slug ?? ''),
+    title: String(row.title ?? ''),
+    original_title: String(row.original_title ?? row.title ?? ''),
+    short_synopsis: String(row.short_synopsis ?? ''),
+    synopsis: String(row.synopsis ?? ''),
+    kind: (row.kind === 'manga' ? 'manga' : 'novel') as 'novel' | 'manga',
+    category,
+    category_ids: resolvedIds,
+    age_rating: (() => {
+      const raw = String(row.age_rating ?? '');
+      if (raw === '15') return '17' as const;
+      if (['all', '7', '13', '17', '18'].includes(raw)) return raw as 'all' | '7' | '13' | '17' | '18';
+      return (String(row.rating) === '18+' ? '18' : 'all') as 'all' | '7' | '13' | '17' | '18';
+    })(),
+    language: (row.language === 'en' ? 'en' : 'th') as 'th' | 'en',
+    series_status: (row.series_status === 'completed' || row.completed
+      ? 'completed'
+      : 'ongoing') as 'ongoing' | 'completed',
+    status: (['draft', 'pending_review', 'published', 'suspended', 'takedown'].includes(String(row.status))
+      ? String(row.status)
+      : 'draft') as 'draft' | 'pending_review' | 'published' | 'suspended' | 'takedown',
+    origin,
+    rights_attested_at: row.rights_attested_at ? String(row.rights_attested_at) : null,
+    canvas_approved_at: row.canvas_approved_at ? String(row.canvas_approved_at) : null,
+    price_full_work: row.price_full_work == null ? null : Number(row.price_full_work),
+    free_episode_count: Number(row.free_episode_count ?? 0),
+    cover_tone: (['default', 'warm', 'teal', 'rose', 'blue'].includes(String(row.cover_tone))
+      ? String(row.cover_tone)
+      : 'default') as 'default' | 'warm' | 'teal' | 'rose' | 'blue',
+    cover_url: null,
+    cover_path: coverPath,
+    created_at: String(row.created_at ?? new Date().toISOString()),
+    updated_at: String(row.updated_at ?? row.created_at ?? new Date().toISOString()),
+    chapter_count: Number(row.chapter_count ?? 0),
+    require_phone_verify: Boolean(row.require_phone_verify),
+    country_access_mode: (['none', 'block', 'allow'].includes(String(row.country_access_mode))
+      ? String(row.country_access_mode)
+      : 'none') as 'none' | 'block' | 'allow',
+    country_codes: Array.isArray(row.country_codes)
+      ? (row.country_codes as string[]).map((c) => String(c).toUpperCase())
+      : [],
+  };
+}
+
+async function publishChapterRpc(chapterId: string, publishAt?: string | null) {
+  const { error } = await sb().rpc('publish_chapter', {
+    p_chapter: chapterId,
+    p_publish_at: publishAt || null,
+  });
+  if (error) {
+    const msg = error.message || '';
+    if (msg.includes('NO_PAGES')) throw new ApiError(400, 'VALIDATION', 'ยังไม่มีภาพในตอน');
+    if (msg.includes('NO_CONTENT')) throw new ApiError(400, 'VALIDATION', 'ยังไม่มีเนื้อหานิยาย');
+    if (msg.includes('REVIEW_REQUIRED')) throw new ApiError(400, 'VALIDATION', 'เรื่องนี้ยังต้องส่งตรวจก่อนเผยแพร่ตอน');
+    if (msg.includes('FORBIDDEN')) throw new ApiError(403, 'FORBIDDEN');
+    throw new ApiError(400, 'VALIDATION', msg);
+  }
+  const { data, error: getErr } = await sb().from('chapters').select('*').eq('id', chapterId).maybeSingle();
+  if (getErr) throw new ApiError(400, 'VALIDATION', getErr.message);
+  if (!data) throw new ApiError(404, 'NOT_FOUND');
+  return hydrateWriterChapter(data as Record<string, unknown>);
+}
+
+async function submitChapterForReviewRpc(chapterId: string, publishAt?: string | null) {
+  const { error } = await sb().rpc('submit_chapter_for_review', {
+    p_chapter: chapterId,
+    p_publish_at: publishAt || null,
+  });
+  if (error) {
+    const msg = error.message || '';
+    if (msg.includes('NO_PAGES')) throw new ApiError(400, 'VALIDATION', 'ยังไม่มีภาพในตอน');
+    if (msg.includes('NO_CONTENT')) throw new ApiError(400, 'VALIDATION', 'ยังไม่มีเนื้อหานิยาย');
+    if (msg.includes('RIGHTS_REQUIRED')) throw new ApiError(400, 'VALIDATION', 'กรุณายืนยันสิทธิ์ในหน้าแก้ไขเรื่องก่อนส่งตรวจ');
+    if (msg.includes('FORBIDDEN')) throw new ApiError(403, 'FORBIDDEN');
+    throw new ApiError(400, 'VALIDATION', msg);
+  }
+  const { data, error: getErr } = await sb().from('chapters').select('*').eq('id', chapterId).maybeSingle();
+  if (getErr) throw new ApiError(400, 'VALIDATION', getErr.message);
+  if (!data) throw new ApiError(404, 'NOT_FOUND');
+  return hydrateWriterChapter(data as Record<string, unknown>);
+}
+
+function mapCoinPack(row: Record<string, unknown>): CoinPack {
+  const limit = Number(row.bonus_claim_limit ?? 0);
+  const used = row.bonus_claims_used == null ? undefined : Number(row.bonus_claims_used);
+  const eligible = row.bonus_eligible == null
+    ? undefined
+    : Boolean(row.bonus_eligible);
+  return {
+    id: String(row.id ?? ''),
+    name: String(row.name ?? ''),
+    coins: Number(row.coins ?? 0),
+    bonus_coins: Number(row.bonus_coins ?? 0),
+    bonus_claim_limit: limit,
+    bonus_claims_used: used,
+    bonus_eligible: eligible,
+    amount_thb: Number(row.amount_thb ?? 0),
+    active: Boolean(row.active),
+    is_example_data: Boolean(row.is_example_data),
+  };
+}
+
+function mapGoldPromoCode(row: Record<string, unknown>) {
+  const per = Number(row.gold_per_redeem ?? 0);
+  const limit = Number(row.total_gold_limit ?? 0);
+  const redeemed = Number(row.gold_redeemed ?? 0);
+  const maxUsers = row.max_users == null || row.max_users === '' ? null : Number(row.max_users);
+  const emailsRaw = row.allowed_emails;
+  const allowed_emails = Array.isArray(emailsRaw)
+    ? emailsRaw.map((e) => String(e).trim().toLowerCase()).filter(Boolean)
+    : [];
+  const poolMax = per > 0 ? Math.floor(limit / per) : 0;
+  return {
+    id: String(row.id ?? ''),
+    code: String(row.code ?? ''),
+    label: String(row.label ?? ''),
+    gold_per_redeem: per,
+    total_gold_limit: limit,
+    gold_redeemed: redeemed,
+    redeem_count: Number(row.redeem_count ?? (per > 0 ? Math.floor(redeemed / per) : 0)),
+    max_redeems: Number(
+      row.max_redeems
+        ?? (maxUsers == null ? poolMax : Math.min(poolMax, maxUsers)),
+    ),
+    max_users: Number.isFinite(maxUsers as number) ? maxUsers : null,
+    allowed_emails,
+    active: Boolean(row.active),
+    created_at: row.created_at ? String(row.created_at) : undefined,
+    updated_at: row.updated_at ? String(row.updated_at) : undefined,
+  };
+}

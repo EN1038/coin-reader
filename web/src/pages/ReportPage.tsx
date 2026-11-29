@@ -1,43 +1,78 @@
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Topbar } from '../components/Topbar';
 import { MockBanner } from '../components/MockBanner';
-import { useApp } from '../context/AppContext';
+import { useApp, errMessage } from '../context/AppContext';
+import { api, isMockMode } from '../lib/supabase';
 import { mockDb } from '../lib/mock/store';
-import { isMockMode } from '../lib/supabase';
+import { toast } from '../components/Toast';
 
-const CATEGORIES = ['อ่าน / ปลดล็อก', 'เติมเหรียญ (mock)', 'บัญชี', 'อื่น ๆ'] as const;
+const CATEGORIES = ['อ่าน / ปลดล็อก', 'เนื้อหา / ลิขสิทธิ์', 'เติมเหรียญ', 'บัญชี', 'อื่น ๆ'] as const;
 
 export function ReportPage() {
   const { user, isMock } = useApp();
+  const nav = useNavigate();
+  const [sp] = useSearchParams();
   const [category, setCategory] = useState<string>(CATEGORIES[0]);
   const [subject, setSubject] = useState('');
   const [detail, setDetail] = useState('');
   const [email, setEmail] = useState(user?.email ?? (isMock ? 'demo@example.com' : ''));
   const [busy, setBusy] = useState(false);
   const [doneId, setDoneId] = useState<string | null>(null);
-  const [error, setError] = useState('');
 
-  function onSubmit(e: React.FormEvent) {
+  useEffect(() => {
+    const title = (sp.get('title') || '').trim();
+    const chapter = (sp.get('chapter') || '').trim();
+    const work = (sp.get('work') || '').trim();
+    if (!title && !work && !chapter) return;
+    setCategory('เนื้อหา / ลิขสิทธิ์');
+    setSubject(
+      chapter
+        ? `รายงานตอนที่ ${chapter}${title ? ` · ${title}` : ''}`
+        : title
+          ? `รายงานเรื่อง · ${title}`
+          : 'รายงานปัญหาจากหน้าอ่าน',
+    );
+    setDetail(
+      [
+        title ? `เรื่อง: ${title}` : null,
+        work ? `ลิงก์เรื่อง: /works/${work}` : null,
+        chapter ? `ตอนที่: ${chapter}` : null,
+        '',
+        'รายละเอียดปัญหา:',
+        '',
+      ].filter((line) => line !== null).join('\n'),
+    );
+  }, [sp]);
+
+  async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setError('');
-    if (!isMockMode) {
-      setError('ฟอร์มรายงานพร้อมในโหมด mock เท่านั้น');
-      return;
-    }
     const blob = `${subject} ${detail}`;
     if (/คืนเหรียญ|คืนเงิน|refund|แลกเงินสด/i.test(blob)) {
-      setError('ไม่ใช่แบบฟอร์มคืนเหรียญ — เหรียญคืน/แลกเงินสดไม่ได้ ดูนโยบายเหรียญ หรืออธิบายปัญหาการใช้งานอย่างเดียว');
+      toast.error('ไม่ใช่แบบฟอร์มคืนเหรียญ — เหรียญคืน/แลกเงินสดไม่ได้ ดูนโยบายเหรียญ หรืออธิบายปัญหาการใช้งานอย่างเดียว');
+      return;
+    }
+    if (!isMockMode && !user) {
+      toast.error('กรุณาเข้าสู่ระบบก่อนส่งรายงาน');
+      nav('/auth/login?next=/help/report');
       return;
     }
     setBusy(true);
     try {
-      const row = mockDb.submitHelpReport({ category, subject, detail, email });
-      setDoneId(row.id);
+      let id: string;
+      if (isMockMode) {
+        id = mockDb.submitHelpReport({ category, subject, detail, email }).id;
+      } else if (api.submitHelpReport) {
+        id = (await api.submitHelpReport({ category, subject, detail, email })).id;
+      } else {
+        throw new Error('ไม่รองรับ');
+      }
+      setDoneId(id);
       setSubject('');
       setDetail('');
-    } catch {
-      setError('บันทึกไม่สำเร็จ');
+      toast.ok('รับรายงานแล้ว');
+    } catch (err) {
+      toast.error(errMessage(err) || 'บันทึกไม่สำเร็จ');
     } finally {
       setBusy(false);
     }
@@ -71,7 +106,7 @@ export function ReportPage() {
           <div className="card">
             <p style={{ fontWeight: 700, marginBottom: 6 }}>รับรายงานแล้ว</p>
             <p className="muted" style={{ fontSize: 14 }}>
-              รหัสอ้างอิง (mock): <code>{doneId}</code>
+              รหัสอ้างอิง: <code>{doneId}</code>
             </p>
             <Link to="/help" className="btn btn-primary btn-block mt-3">กลับศูนย์ช่วยเหลือ</Link>
             <button type="button" className="btn btn-ghost btn-block mt-2" onClick={() => setDoneId(null)}>
@@ -80,7 +115,7 @@ export function ReportPage() {
           </div>
         </div>
       ) : (
-        <form onSubmit={onSubmit} className="pad" style={{ paddingTop: 0 }}>
+        <form onSubmit={(e) => { void onSubmit(e); }} className="pad" style={{ paddingTop: 0 }}>
           <div className="field">
             <label>ประเภทปัญหา</label>
             <div className="report-chips">
@@ -111,7 +146,7 @@ export function ReportPage() {
             <textarea
               id="rep-detail"
               required
-              placeholder="บอกชื่อเรื่อง ตอน เวลาที่เกิด และสิ่งที่เห็นบนจอ (ข้อมูลตัวอย่าง)"
+              placeholder="บอกชื่อเรื่อง ตอน เวลาที่เกิด และสิ่งที่เห็นบนจอ"
               value={detail}
               onChange={(e) => setDetail(e.target.value)}
               style={{ minHeight: 110, padding: '12px 14px', resize: 'none' }}
@@ -127,9 +162,7 @@ export function ReportPage() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
             />
-            {isMock && <div className="hint">บัญชี demo · ตัวอย่าง</div>}
           </div>
-          {error && <p style={{ color: 'var(--danger)', fontSize: 13, marginBottom: 12 }}>{error}</p>}
           <button type="submit" className="btn btn-primary btn-block" disabled={busy} style={{ marginTop: 8 }}>
             {busy ? 'กำลังส่ง…' : 'ส่งรายงาน'}
           </button>

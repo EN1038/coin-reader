@@ -1,26 +1,44 @@
-import { useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../lib/supabase';
 import type { Chapter, Work, MangaPageUrl } from '../lib/types';
-import { Badge } from '../components/Badge';
+import {
+  IconBack,
+  IconBook,
+  IconChevronLeft,
+  IconChevronRight,
+  IconChevronUp,
+  IconFlag,
+  IconMoon,
+  IconSun,
+} from '../components/icons';
 import { useApp } from '../context/AppContext';
 import { useTheme } from '../context/ThemeContext';
 import { CommentThread } from '../components/CommentThread';
+import { MangaStripPage } from '../components/MangaStripPage';
+import { PageLoading } from '../components/PageLoading';
 import { ReaderAccessGate, type ReaderGateKind } from '../components/ReaderAccessGate';
-import { isFreeEpisode } from '../lib/access';
+import { isFreeEpisode, isCountryAllowed, needsPhoneVerify, readPathFor, seriesPathFor } from '../lib/access';
+import { detectCountryCode } from '../lib/countries';
 import { useReadingProgress } from '../hooks/useReadingProgress';
 
 export function ReadMangaPage() {
   const { workId, chapterId } = useParams();
   const nav = useNavigate();
   const { user } = useApp();
-  const { theme } = useTheme();
+  const { theme, toggleTheme } = useTheme();
   const readerClass = theme === 'dark' ? 'theme-reader-dark' : 'theme-reader-light';
   const [work, setWork] = useState<Work | null>(null);
   const [chapter, setChapter] = useState<Chapter | null>(null);
   const [pages, setPages] = useState<MangaPageUrl[]>([]);
+  const [siblings, setSiblings] = useState<Chapter[]>([]);
   const [gate, setGate] = useState<ReaderGateKind | null>(null);
+  const [gateMessage, setGateMessage] = useState<string | undefined>();
   const [loading, setLoading] = useState(true);
+  const [chromeVisible, setChromeVisible] = useState(true);
+  const [showToTop, setShowToTop] = useState(false);
+  const lastScrollY = useRef(0);
+  const shellRef = useRef<HTMLDivElement>(null);
 
   useReadingProgress(workId, chapterId, !!user && pages.length > 0 && !gate);
 
@@ -29,7 +47,10 @@ export function ReadMangaPage() {
     let cancelled = false;
     setLoading(true);
     setGate(null);
+    setGateMessage(undefined);
     setPages([]);
+    setSiblings([]);
+    setChromeVisible(true);
     (async () => {
       try {
         const w = await api.getWork(workId);
@@ -37,6 +58,17 @@ export function ReadMangaPage() {
         if (cancelled) return;
         setWork(w);
         setChapter(c);
+
+        const country = await detectCountryCode();
+        if (cancelled) return;
+        if (!isCountryAllowed(w.country_access_mode, w.country_codes, country)) {
+          setGate('country_blocked');
+          return;
+        }
+        if (needsPhoneVerify(w, user)) {
+          setGate(user ? 'need_phone' : 'need_login');
+          return;
+        }
 
         const free = isFreeEpisode(w, c);
         const unlocked = await api.isChapterUnlocked(chapterId);
@@ -53,14 +85,41 @@ export function ReadMangaPage() {
           }
         }
 
+        const known = Number(c.page_count ?? 0);
         const urls: MangaPageUrl[] = [];
-        for (let i = 1; i <= 3; i++) {
-          urls.push(await api.getMangaPageUrl(chapterId, i));
-        }
+        const limit = known > 0 ? known : 500;
+        const [, chs] = await Promise.all([
+          (async () => {
+            for (let i = 1; i <= limit; i++) {
+              try {
+                urls.push(await api.getMangaPageUrl(chapterId, i));
+              } catch (err) {
+                if (known > 0 || i === 1) {
+                  if (i === 1) throw err instanceof Error ? err : new Error('no pages');
+                }
+                break;
+              }
+            }
+          })(),
+          api.listChapters(workId).catch(() => [] as Chapter[]),
+        ]);
         if (cancelled) return;
+        if (!urls.length) throw new Error('no pages');
         setPages(urls);
-      } catch {
-        if (!cancelled) setGate('error');
+        setSiblings(chs);
+        void api.recordChapterView?.(chapterId);
+      } catch (err) {
+        if (!cancelled) {
+          setGate('error');
+          const msg = err instanceof Error ? err.message : '';
+          if (/sign|storage|UNAUTHORIZED|ยังไม่ได้ปลดล็อก/i.test(msg)) {
+            setGateMessage('ปลดล็อกแล้วแต่โหลดหน้าคอมิกไม่สำเร็จ — ลองรีเฟรช หรือกลับหน้าเรื่องแล้วเข้าใหม่');
+          } else if (/no pages|NOT_FOUND/i.test(msg)) {
+            setGateMessage('ตอนนี้ยังไม่มีหน้าคอมิกในระบบ หรือโหลดหน้าไม่สำเร็จ');
+          } else {
+            setGateMessage('โหลดตอนไม่สำเร็จ — ลองรีเฟรชอีกครั้ง');
+          }
+        }
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -70,6 +129,63 @@ export function ReadMangaPage() {
     };
   }, [workId, chapterId, user]);
 
+  useEffect(() => {
+    if (gate || loading) return;
+    lastScrollY.current = window.scrollY;
+
+    function onScroll() {
+      const y = window.scrollY;
+      const delta = y - lastScrollY.current;
+      const nearBottom = window.innerHeight + y >= document.documentElement.scrollHeight - 160;
+      setShowToTop(y > 320);
+      if (y < 48 || nearBottom) {
+        setChromeVisible(true);
+      } else if (delta > 8) {
+        setChromeVisible(false);
+      } else if (delta < -8) {
+        setChromeVisible(true);
+      }
+      lastScrollY.current = y;
+    }
+
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, [gate, loading, chapterId]);
+
+  // Soft content protection: block save/copy/context-menu on the strip.
+  // OS screenshots / DevTools cannot be fully blocked in a normal browser.
+  useEffect(() => {
+    if (gate || loading || !pages.length) return;
+
+    function block(e: Event) {
+      e.preventDefault();
+    }
+
+    function onKeyDown(e: KeyboardEvent) {
+      const key = e.key.toLowerCase();
+      if ((e.ctrlKey || e.metaKey) && (key === 's' || key === 'p' || key === 'u')) {
+        e.preventDefault();
+      }
+      if (key === 'printscreen') {
+        e.preventDefault();
+      }
+    }
+
+    const root = shellRef.current;
+    root?.addEventListener('contextmenu', block);
+    root?.addEventListener('dragstart', block);
+    root?.addEventListener('copy', block);
+    root?.addEventListener('cut', block);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      root?.removeEventListener('contextmenu', block);
+      root?.removeEventListener('dragstart', block);
+      root?.removeEventListener('copy', block);
+      root?.removeEventListener('cut', block);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [gate, loading, pages.length, chapterId]);
+
   if (gate) {
     return (
       <ReaderAccessGate
@@ -77,43 +193,153 @@ export function ReadMangaPage() {
         work={work}
         chapter={chapter}
         readerClass={readerClass}
-        message={gate === 'error' ? 'อ่านไม่ได้ — ต้องปลดล็อกหรือเข้าสู่ระบบ · หน้ามังงะใช้ signed URL เท่านั้น' : undefined}
+        message={gateMessage}
       />
     );
   }
 
   if (loading || !work || !chapter || !pages.length) {
-    return <div className={`${readerClass} reader-shell`} style={{ padding: 24, color: 'var(--text-muted)' }}>กำลังโหลดหน้า…</div>;
+    return (
+      <div className={`${readerClass} manga-reader`}>
+        <PageLoading className="manga-reader-loading" label="กำลังโหลดหน้า…" />
+      </div>
+    );
+  }
+
+  const seriesPath = seriesPathFor(work);
+  const idx = siblings.findIndex((c) => c.id === chapter.id);
+  const prev = idx > 0 ? siblings[idx - 1] : null;
+  const next = idx >= 0 && idx < siblings.length - 1 ? siblings[idx + 1] : null;
+  const go = (c: Chapter) => nav(readPathFor(work, c.id));
+  const chapterLabel = chapter.title?.trim()
+    ? `ตอนที่ ${chapter.number} · ${chapter.title}`
+    : `ตอนที่ ${chapter.number}`;
+
+  function toggleChrome() {
+    setChromeVisible((v) => !v);
+  }
+
+  function scrollToTop() {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    setChromeVisible(true);
   }
 
   return (
-    <div className={`${readerClass} reader-shell`}>
-      <div className="reader-top">
-        <button type="button" className="icon-btn" aria-label="ย้อนกลับ" onClick={() => nav(`/works/${work.slug}`)}>←</button>
-        <div style={{ flex: 1, textAlign: 'center', fontFamily: 'var(--font-head)', fontSize: 13, fontWeight: 600, color: 'var(--text-muted)' }}>
-          {work.title} · ตอนที่ {chapter.number}
+    <div
+      ref={shellRef}
+      className={`${readerClass} manga-reader${chromeVisible ? '' : ' manga-reader-chrome-hidden'}`}
+    >
+      <header className="manga-reader-top">
+        <button
+          type="button"
+          className="icon-btn manga-reader-icon"
+          aria-label="กลับหน้าเรื่อง"
+          onClick={() => nav(seriesPath)}
+        >
+          <IconBack size={20} />
+        </button>
+        <div className="manga-reader-title">
+          <div className="manga-reader-title-main">{chapterLabel}</div>
+          <div className="manga-reader-title-sub">{work.title}</div>
         </div>
-        <span style={{ width: 40 }} />
-      </div>
-      <div style={{ padding: '8px 16px', fontSize: 11, color: 'var(--text-muted)', display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-        <Badge kind="ex">หน้ามังงะตัวอย่าง</Badge>
-        <span>เลื่อนลงเพื่ออ่าน · URL อายุ ~{pages[0]?.expires_in ?? 120}s</span>
-        {!user && isFreeEpisode(work, chapter) && <span>· อ่านฟรีโดยไม่ต้องสมัคร</span>}
-      </div>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 2, paddingBottom: 80 }}>
-        {pages.map((pg) => (
-          <img
-            key={pg.page_number}
-            src={pg.url}
-            alt={`หน้า ${pg.page_number}`}
-            style={{ width: '100%', display: 'block', background: 'var(--surface)' }}
-          />
-        ))}
-      </div>
-      {user && <CommentThread chapterId={chapter.id} />}
-      <div style={{ position: 'sticky', bottom: 0, padding: '12px 16px 20px', background: 'linear-gradient(transparent, var(--bg))', textAlign: 'center', fontSize: 12, color: 'var(--text-muted)', fontFamily: 'var(--font-head)' }}>
-        ↕ เลื่อนแนวตั้ง · signed URL ผ่าน get-manga-page-url
-      </div>
+        <Link
+          to={seriesPath}
+          className="icon-btn manga-reader-icon"
+          aria-label="รายการตอน"
+          title="รายการตอน"
+        >
+          <IconBook size={20} />
+        </Link>
+      </header>
+
+      <main
+        className="manga-reader-stage"
+        onClick={toggleChrome}
+        onContextMenu={(e) => e.preventDefault()}
+        onDragStart={(e) => e.preventDefault()}
+      >
+        <div className="manga-strip" role="img" aria-label={`${chapterLabel} · ${pages.length} หน้า`}>
+          {pages.map((pg) => (
+            <MangaStripPage key={pg.page_number} url={pg.url} pageNumber={pg.page_number} />
+          ))}
+        </div>
+      </main>
+
+      <section className="manga-reader-end" onClick={(e) => e.stopPropagation()}>
+        <div className="manga-reader-end-card">
+          <p className="manga-reader-end-kicker">จบตอนนี้</p>
+          <h2>{chapterLabel}</h2>
+          <p className="manga-reader-end-meta">
+            {work.title}
+            {work.author_name ? ` · ${work.author_name}` : ''}
+            {` · ${pages.length} หน้า`}
+          </p>
+        </div>
+        {user && (
+          <div className="manga-reader-comments">
+            <CommentThread chapterId={chapter.id} />
+          </div>
+        )}
+      </section>
+
+      <aside className="manga-reader-rail" aria-label="เครื่องมืออ่าน">
+        <button
+          type="button"
+          className="manga-reader-rail-btn"
+          aria-label={theme === 'dark' ? 'สลับเป็นโหมดสว่าง' : 'สลับเป็นโหมดมืด'}
+          title={theme === 'dark' ? 'โหมดสว่าง' : 'โหมดมืด'}
+          onClick={(e) => { e.stopPropagation(); toggleTheme(); }}
+        >
+          {theme === 'dark' ? <IconSun size={18} /> : <IconMoon size={18} />}
+        </button>
+        <button
+          type="button"
+          className={`manga-reader-rail-btn${showToTop ? '' : ' is-dim'}`}
+          aria-label="กลับขึ้นบนสุด"
+          title="ขึ้นบนสุด"
+          onClick={(e) => { e.stopPropagation(); scrollToTop(); }}
+        >
+          <IconChevronUp size={18} />
+        </button>
+      </aside>
+
+      <nav className="manga-reader-dock" aria-label="นำทางตอน">
+        <button
+          type="button"
+          className="btn manga-reader-dock-btn"
+          disabled={!prev}
+          onClick={() => prev && go(prev)}
+        >
+          <IconChevronLeft size={18} />
+          <span>ก่อน</span>
+        </button>
+        <button
+          type="button"
+          className="manga-reader-dock-center"
+          onClick={() => nav(seriesPath)}
+        >
+          <span className="manga-reader-dock-ep">ตอนที่ {chapter.number}</span>
+          <span className="manga-reader-dock-pages">{pages.length} หน้า</span>
+        </button>
+        <Link
+          to={`/help/report?work=${encodeURIComponent(work.slug)}&chapter=${chapter.number}&title=${encodeURIComponent(work.title)}`}
+          className="btn manga-reader-dock-btn manga-reader-dock-report"
+          aria-label="รายงานปัญหา"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <IconFlag size={16} />
+          <span>รายงาน</span>
+        </Link>
+        <button
+          type="button"
+          className="btn manga-reader-dock-btn"
+          disabled={!next}
+          onClick={() => next && go(next)}
+        >
+          <span>ถัดไป</span>
+          <IconChevronRight size={18} />
+        </button>
+      </nav>
     </div>
   );
 }

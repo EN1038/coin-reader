@@ -2,29 +2,62 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { HeroBanner } from '../lib/types';
 import { useSiteAsset } from '../context/SiteAssetsContext';
+import { useApp } from '../context/AppContext';
 
 const FADE_MS = 360;
+const CREATOR_APPLY_PATH = '/writer/register';
+
+/** Creator promo: guests → login (then register); signed-in readers → writer apply. */
+function resolveBannerHref(
+  banner: Pick<HeroBanner, 'href' | 'image_url' | 'title'>,
+  loggedIn: boolean,
+): string {
+  const raw = (banner.href || '/discover').trim() || '/discover';
+  const path = raw.split('?')[0];
+  const isCreatorPromo =
+    path === CREATOR_APPLY_PATH
+    || path === '/auth/signup'
+    || path === '/writer'
+    || (banner.image_url || '').includes('hero-creator')
+    || (banner.title || '').includes('Creator');
+  if (!isCreatorPromo) return raw;
+  if (loggedIn) return CREATOR_APPLY_PATH;
+  return `/auth/login?next=${encodeURIComponent(CREATOR_APPLY_PATH)}`;
+}
 
 export function HeroCarousel({ banners }: { banners: HeroBanner[] }) {
+  const { user } = useApp();
   const heroFallback = useSiteAsset('hero_fallback');
-  const fallback = useMemo<HeroBanner>(() => ({
-    id: 'fallback-hero',
-    title: 'Stock Manga',
-    alt: 'อ่านมังงะออนไลน์ อัปเดตตอนใหม่ทุกวัน — คลังมังงะคุณภาพ หลากหลายแนว อ่านได้ฟรี สะดวก ทุกอุปกรณ์',
-    image_url: heroFallback,
-    href: '/discover',
-    sort_order: 1,
-    active: true,
-  }), [heroFallback]);
+  const fallbackSlides = useMemo<HeroBanner[]>(() => [
+    {
+      id: 'fallback-hero',
+      title: 'Stock Comic',
+      alt: 'อ่านคอมิกออนไลน์ อัปเดตตอนใหม่ทุกวัน — คลังคอมิกคุณภาพ หลากหลายแนว อ่านได้ฟรี สะดวก ทุกอุปกรณ์',
+      image_url: heroFallback,
+      href: '/discover',
+      sort_order: 1,
+      active: true,
+    },
+    {
+      id: 'fallback-hero-creator',
+      title: 'สมัครเป็น Creator',
+      alt: 'สมัครเป็น Creator — สร้างผลงานการ์ตูน มังงะ และนิยาย เผยแพร่สู่ผู้อ่านทั่วประเทศ',
+      image_url: '/brand/hero-creator.webp',
+      href: CREATOR_APPLY_PATH,
+      sort_order: 2,
+      active: true,
+    },
+  ], [heroFallback]);
 
-  const slides = banners.length ? banners : [fallback];
+  const slides = banners.length ? banners : fallbackSlides;
   const [index, setIndex] = useState(0);
-  const current = slides[Math.min(index, slides.length - 1)] ?? fallback;
+  const current = slides[Math.min(index, slides.length - 1)] ?? fallbackSlides[0];
 
   const [active, setActive] = useState(current);
   const [outgoing, setOutgoing] = useState<HeroBanner | null>(null);
   const [fadeIn, setFadeIn] = useState(true);
   const activeIdRef = useRef(current.id);
+  const bannerTo = resolveBannerHref(active, Boolean(user));
 
   useEffect(() => {
     setIndex(0);
@@ -62,7 +95,7 @@ export function HeroCarousel({ banners }: { banners: HeroBanner[] }) {
     <section className="cm-hero" aria-label="แบนเนอร์โปรโมท">
       <div className="cm-hero-carousel">
         <Link
-          to={active.href || '/discover'}
+          to={bannerTo}
           className="cm-hero-banner"
           aria-label={active.title || 'เริ่มอ่านเลย'}
         >
@@ -76,6 +109,12 @@ export function HeroCarousel({ banners }: { banners: HeroBanner[] }) {
                 height={520}
                 decoding="async"
                 aria-hidden
+                onError={(e) => {
+                  const el = e.currentTarget;
+                  if (el.dataset.fallback === '1') return;
+                  el.dataset.fallback = '1';
+                  el.src = heroFallback;
+                }}
               />
             )}
             <img
@@ -87,6 +126,12 @@ export function HeroCarousel({ banners }: { banners: HeroBanner[] }) {
               height={520}
               decoding="async"
               fetchPriority="high"
+              onError={(e) => {
+                const el = e.currentTarget;
+                if (el.dataset.fallback === '1') return;
+                el.dataset.fallback = '1';
+                el.src = heroFallback;
+              }}
             />
           </span>
         </Link>

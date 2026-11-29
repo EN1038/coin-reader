@@ -16,6 +16,10 @@
 - Writer apply/dashboard, report/takedown/content review และ admin payout facade ใช้ client mock contracts; underlying payout RPC มีเดิม แต่ยังไม่มี Edge facade เหล่านี้
 - 70/30, hold14วัน, min100 เป็น **placeholder demo/pitch ไม่ใช่ค่าธุรกิจจริง**; ไม่รับเอกสารจริง/คำร้องจริง/เงินเข้าออกจริง
 
+## Soft-launch (admin credit)
+รัน migrations จนถึง `0017` แล้วใช้ `scripts/seed_superadmin.sql` เพื่อใส่ `app_admins.role=superadmin` และปิด `mock_enabled`  
+เงินเข้าเฉพาะ `admin_grant_gold` · ค่าธรรมเนียม 5 ระดับใน `0016_writer_tiers.sql` · ถอนผ่าน `request_payout` + แอดมิน mark paid (ไม่โอนธนาคาร)
+
 ## ไฟล์
 | ไฟล์ | เนื้อหา |
 |---|---|
@@ -23,7 +27,10 @@
 | migrations/0001_init.sql | ตาราง, constraints, indexes, accounting RPC, RLS, private buckets |
 | migrations/0003_demo_author_review.sql | RPC อนุมัติ/ปฏิเสธ author จำลอง พร้อม role check/replay/audit |
 | migrations/0002_seed_coin_packs.sql | แพ็ก 50/100/300, ส่วนแบ่ง 70/30, hold 14 วัน, ขั้นต่ำ 100 ทั้งหมดตัวอย่าง |
-| migrations/0004_reader_economy.sql | ตอนฟรี/ราคาต่อตอน/ติดตามอ่านฟรี, เช็คอิน, ตั๋ว, referral, ทิปใน ledger, คอมเมนต์และดาว — ยังไม่มี RPC ลงบัญชี |
+| migrations/0004_reader_economy.sql | ตอนฟรี/ราคาต่อตอน/ติดตามอ่านฟรี, เช็คอิน, ทิป, คอมเมนต์และดาว (ตั๋ว/referral ถูกเลิกใน 0067) |
+| migrations/0067_retire_referral_and_tickets.sql | เลิก referral + tickets: drop RPC/ตาราง, ตัด credit จาก grant/pack top-up |
+| migrations/0014–0017 | harden RLS · admin grant Gold · writer tiers · payout helpers |
+| scripts/seed_superadmin.sql | SQL ครั้งเดียวสำหรับ superadmin + ปิด mock topup |
 | openapi.yaml | OpenAPI 3.1: สัญญา Supabase/Edge และ mock contracts สำหรับ writer/admin pitch พร้อม x-runtime |
 | api-spec.md | รายละเอียดตาราง/ledger/การซื้อ/test vectors/ขอบเขต stub |
 | privacy.md | PDPA/KYC/minimization/retention ที่ยังต้องอนุมัติ |
@@ -45,10 +52,10 @@
 6. adjustment เฉพาะ finance/superadmin ผ่าน caller JWT พร้อมเหตุผล 10–1000 ตัวอักษรและ audit; ห้ามทำยอดติดลบ ไม่ใช่ช่องคืนเงิน
 7. แบ่ง writer 70%/platform 30% เป็น **ค่าตัวอย่างรอตัดสินใจ** (basis points); ปัด writer 2 หลัก เศษให้ platform เพื่อ sum=0
 8. DB owner ยัง disable trigger/เปลี่ยน schema ได้: จำกัดสิทธิ์ SQL/secret, แยก approval และตรวจ audit; ไม่อ้างว่ากัน DBA ได้
-9. เช็คอิน referral และทิปลง `coin_ledger` แบบ sum=0 ผ่าน `promo_clearing` หรือส่วนแบ่งนักเขียนเท่านั้น โบนัสแพ็กแยกจากยอดจ่ายที่ใช้คิด referral
-10. ตั๋วอ่านฟรีอยู่ `ticket_ledger` append-only คนละบัญชีกับเหรียญ ใช้ปลดหนึ่งตอนแล้วหัก 1 ห้ามยอดติดลบ และ client ไม่มีสิทธิ์ INSERT
-11. `works.free_episode_count` กับ `chapters.follow_to_read` เป็นกติกาอ่าน ไม่ใช่รายการเงิน ราคาที่หักต้องเป็นราคาตอนหลังใช้กติกานี้
-12. เหรียญจากเติม โบนัส เช็คอิน และ referral ใช้กฎเดียวกัน: ไม่คืน ไม่โอน ไม่แลกเงิน และหายเมื่อปิดบัญชี
+9. เช็คอินและทิปลง `coin_ledger` แบบ sum=0 ผ่าน `promo_clearing` หรือส่วนแบ่งนักเขียนเท่านั้น
+10. `works.free_episode_count` กับ `chapters.follow_to_read` เป็นกติกาอ่าน ไม่ใช่รายการเงิน ราคาที่หักต้องเป็นราคาตอนหลังใช้กติกานี้
+11. เหรียญจากเติม โบนัส และเช็คอินใช้กฎเดียวกัน: ไม่คืน ไม่โอน ไม่แลกเงิน และหายเมื่อปิดบัญชี
+12. referral และตั๋วถูกเลิกใช้แล้ว (migration 0067) — ไม่มี RPC/UI
 
 ## วิธีรัน/ตรวจ
 ชุดนี้เป็นไฟล์ออกแบบใหม่บน box ยังไม่มี repo/ไม่มี deployment; ไม่สร้าง repository หรือใช้บริการเสียเงิน
