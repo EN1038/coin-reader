@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../lib/supabase';
-import type { Category, HeroBanner, ReadingProgress, SeriesUpdate, Work } from '../lib/types';
+import type { HeroBanner, ReadingProgress, SeriesUpdate, Work } from '../lib/types';
 import { RailSeriesCard, UpdateCard } from '../components/SeriesCard';
 import { Cover } from '../components/CoverCard';
 import { HeroCarousel } from '../components/HeroCarousel';
@@ -10,13 +10,11 @@ import { useApp } from '../context/AppContext';
 import { BrandMascot } from '../components/BrandAssets';
 import { SiteFooter } from '../components/SiteFooter';
 import {
-  CategoryIcon,
   IconBook,
   IconBookmark,
   IconChevronRight,
   IconClock,
   IconCrown,
-  IconFolder,
   IconHeart,
   IconStar,
   IconTrophy,
@@ -86,7 +84,6 @@ export function HomePage() {
   const { user } = useApp();
   const { revision: adultRevision } = useAdultCatalog();
   const [works, setWorks] = useState<Work[]>([]);
-  const [categories, setCategories] = useState<Category[]>([]);
   const [banners, setBanners] = useState<HeroBanner[]>([]);
   const [continueItems, setContinueItems] = useState<ContinueItem[]>([]);
   const [updates, setUpdates] = useState<SeriesUpdate[]>([]);
@@ -98,16 +95,14 @@ export function HomePage() {
     let alive = true;
     setLoading(true);
     void (async () => {
-      const [worksRes, catsRes, bannersRes] = await Promise.allSettled([
+      const [worksRes, bannersRes] = await Promise.allSettled([
         api.listWorks({ kind: 'manga' }),
-        api.listCategories(true),
         api.listBanners(true),
       ]);
       if (!alive) return;
 
       const all = worksRes.status === 'fulfilled' ? worksRes.value : [];
       setWorks(all);
-      setCategories(catsRes.status === 'fulfilled' ? catsRes.value : []);
       setBanners(bannersRes.status === 'fulfilled' ? bannersRes.value : []);
 
       if (!user) {
@@ -177,27 +172,6 @@ export function HomePage() {
   return (
     <div className="home clean-home">
       <HeroCarousel banners={banners} />
-
-      {categories.length > 0 && (
-        <section className="cm-section" aria-label="หมวดหมู่ยอดนิยม">
-          <div className="sec">
-            <h2><IconFolder size={20} className="sec-ic" />หมวดหมู่ยอดนิยม</h2>
-            <Link to="/discover" className="sec-more">ดูทั้งหมด<IconChevronRight size={16} className="sec-more-ic" /></Link>
-          </div>
-          <div className="cm-chips">
-            {categories.map((cat) => (
-              <Link
-                key={cat.id}
-                to={`/discover?category=${encodeURIComponent(cat.name)}`}
-                className="cm-chip"
-              >
-                <CategoryIcon name={cat.icon_key} size={15} className="cm-chip-ic" />
-                {cat.name}
-              </Link>
-            ))}
-          </div>
-        </section>
-      )}
 
       <div className="cm-layout">
         <div className="cm-main">

@@ -654,6 +654,23 @@ export interface AdminDashboardDay {
 export interface AdminDashboardStats {
   gold_liability: number;
   diamond_outstanding: number;
+  /** Alias of gold_liability — Gold in reader wallets */
+  gold_in_circulation?: number;
+  /** Alias of diamond_outstanding — Diamond owed to creators */
+  diamond_in_circulation?: number;
+  /** Sum of platform_revenue ledger */
+  platform_revenue_total?: number;
+  /** Platform fee from unlocks/tips (Diamond) */
+  commission_spend?: number;
+  /** Extra payout fees charged over free quota (Diamond) */
+  commission_payout_fees?: number;
+  /** commission_spend + commission_payout_fees */
+  commission_withdraw_side?: number;
+  lifetime_gmv?: number;
+  topup_cycles_completed?: number;
+  /** Assumed THB margin from completed topup cycles */
+  topup_margin_assumed_thb?: number;
+  topup_pg_fee_assumed_thb?: number;
   topup_today: number;
   gmv_today: number;
   works_published: number;

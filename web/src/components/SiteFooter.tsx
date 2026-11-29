@@ -1,8 +1,6 @@
 import { Link } from 'react-router-dom';
-import { PRODUCT_NAME } from '../lib/brand';
+import { LEGAL_ENTITY_NAME, PRODUCT_NAME } from '../lib/brand';
 import { BrandLogo, BrandMascot } from './BrandAssets';
-
-const YEAR = new Date().getFullYear();
 
 export function SiteFooter() {
   return (
@@ -43,7 +41,7 @@ export function SiteFooter() {
       </div>
 
       <div className="site-footer-bottom">
-        <p className="site-footer-copy">© {YEAR} {PRODUCT_NAME}</p>
+        <p className="site-footer-copy">© 2026 {LEGAL_ENTITY_NAME}</p>
       </div>
     </footer>
   );

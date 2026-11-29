@@ -42,6 +42,16 @@ function Stat({
 const EMPTY: AdminDashboardStats = {
   gold_liability: 0,
   diamond_outstanding: 0,
+  gold_in_circulation: 0,
+  diamond_in_circulation: 0,
+  platform_revenue_total: 0,
+  commission_spend: 0,
+  commission_payout_fees: 0,
+  commission_withdraw_side: 0,
+  lifetime_gmv: 0,
+  topup_cycles_completed: 0,
+  topup_margin_assumed_thb: 0,
+  topup_pg_fee_assumed_thb: 0,
   topup_today: 0,
   gmv_today: 0,
   works_published: 0,
@@ -204,13 +214,60 @@ export function AdminDashboard() {
         }
       />
 
-      <div className="admin-section-h" style={{ marginTop: 0 }}>เศรษฐกิจ</div>
+      <div className="admin-section-h" style={{ marginTop: 0 }}>กระแสเหรียญในระบบ</div>
       <div className="stat-grid admin-stat-4">
-        <Stat label="Gold ในระบบ" value={dash.gold_liability} icon={goldIcon} sub="liability นักอ่าน" />
-        <Stat label="Diamond ค้างจ่าย" value={dash.diamond_outstanding} icon={diamondIcon} sub="รวม Creator" />
+        <Stat
+          label="Gold หมุนเวียน"
+          value={dash.gold_in_circulation ?? dash.gold_liability}
+          icon={goldIcon}
+          sub="ยอดใน wallet นักอ่านตอนนี้"
+        />
+        <Stat
+          label="Diamond หมุนเวียน"
+          value={dash.diamond_in_circulation ?? dash.diamond_outstanding}
+          icon={diamondIcon}
+          sub="ค้างจ่าย Creator (ยังไม่ถอน)"
+        />
         <Stat label="เติมวันนี้" value={dash.topup_today} icon={goldIcon} />
-        <Stat label="GMV วันนี้" value={dash.gmv_today} icon={goldIcon} sub="ปลดล็อก + ทิป" />
+        <Stat
+          label="GMV วันนี้"
+          value={dash.gmv_today}
+          icon={goldIcon}
+          sub={`สะสม ${(dash.lifetime_gmv ?? 0).toLocaleString('th-TH')} G`}
+        />
       </div>
+
+      <div className="admin-section-h">กำไรค่าคอม</div>
+      <div className="stat-grid admin-stat-4">
+        <Stat
+          label="ฝั่งเติม (฿ สมมติ)"
+          value={`${(dash.topup_margin_assumed_thb ?? 0).toLocaleString('th-TH')} ฿`}
+          sub={`จาก ${(dash.topup_cycles_completed ?? 0).toLocaleString('th-TH')} รอบหลอด · PG สมมติ ${(dash.topup_pg_fee_assumed_thb ?? 0).toLocaleString('th-TH')} ฿`}
+        />
+        <Stat
+          label="ฝั่งปลดล็อก / ทิป (D)"
+          value={dash.commission_spend ?? 0}
+          icon={diamondIcon}
+          sub="ค่าคอมหักตอนใช้ Gold"
+        />
+        <Stat
+          label="ฝั่งถอน (D)"
+          value={dash.commission_payout_fees ?? 0}
+          icon={diamondIcon}
+          sub="ค่าธรรมเนียมเกินโควต้าถอน"
+        />
+        <Stat
+          label="รวมฝั่งถอน/ใช้จ่าย (D)"
+          value={dash.commission_withdraw_side ?? ((dash.commission_spend ?? 0) + (dash.commission_payout_fees ?? 0))}
+          icon={diamondIcon}
+          sub={`platform_revenue ${(dash.platform_revenue_total ?? 0).toLocaleString('th-TH')} D`}
+        />
+      </div>
+      <p className="muted" style={{ fontSize: 12, margin: '0 0 14px', lineHeight: 1.45 }}>
+        ฝั่งเติมใช้มาร์จิ้นสมมติต่อรอบหลอด (ตั้งที่หน้า{' '}
+        <Link to="/admin/topup-cycle">หลอดโบนัสเติม</Link>
+        ) · ฝั่งถอนรวมค่าคอมปลดล็อก/ทิป + ค่าธรรมเนียมถอน
+      </p>
 
       <div className="admin-dash-charts">
         <AdminChartCard

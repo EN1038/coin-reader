@@ -1886,9 +1886,23 @@ export const realApi: CoinReaderApi = {
     const recent = Array.isArray(row.recent) ? row.recent as Array<Record<string, unknown>> : [];
     const top = Array.isArray(row.top_works) ? row.top_works as Array<Record<string, unknown>> : [];
     const series = Array.isArray(row.series_30d) ? row.series_30d as Array<Record<string, unknown>> : [];
+    const gold = Number(row.gold_in_circulation ?? row.gold_liability ?? 0);
+    const diamond = Number(row.diamond_in_circulation ?? row.diamond_outstanding ?? 0);
+    const spend = Number(row.commission_spend ?? 0);
+    const payoutFees = Number(row.commission_payout_fees ?? 0);
     return {
-      gold_liability: Number(row.gold_liability ?? 0),
-      diamond_outstanding: Number(row.diamond_outstanding ?? 0),
+      gold_liability: gold,
+      diamond_outstanding: diamond,
+      gold_in_circulation: gold,
+      diamond_in_circulation: diamond,
+      platform_revenue_total: Number(row.platform_revenue_total ?? spend),
+      commission_spend: spend,
+      commission_payout_fees: payoutFees,
+      commission_withdraw_side: Number(row.commission_withdraw_side ?? spend + payoutFees),
+      lifetime_gmv: Number(row.lifetime_gmv ?? 0),
+      topup_cycles_completed: Number(row.topup_cycles_completed ?? 0),
+      topup_margin_assumed_thb: Number(row.topup_margin_assumed_thb ?? 0),
+      topup_pg_fee_assumed_thb: Number(row.topup_pg_fee_assumed_thb ?? 0),
       topup_today: Number(row.topup_today ?? 0),
       gmv_today: Number(row.gmv_today ?? 0),
       works_published: Number(row.works_published ?? 0),

@@ -4159,9 +4159,29 @@ export const mockDb = {
     const takedowns_open = state.takedownRequests.filter((r) => r.status === 'received' || r.status === 'reviewing').length;
     const payouts_pending = state.payoutRequests.filter((p) => p.status === 'pending').length;
 
+    const commissionSpend = Object.values(state.writerEarnings)
+      .reduce((s, e) => s + (e.platform_fee_coins || 0), 0);
+    const commissionPayoutFees = state.payoutRequests
+      .filter((p) => p.status !== 'rejected')
+      .reduce((s, p) => s + Number((p as { fee_amount?: number }).fee_amount ?? 0), 0);
+    const cycles = Object.values(state.readerEconomy)
+      .reduce((s, e) => s + Number(e.cycles_completed ?? 0), 0);
+    const marginPer = Number(state.topupCycleSettings?.assumed_margin_thb ?? 58);
+    const pgPer = Number(state.topupCycleSettings?.assumed_pg_fee_thb ?? 17);
+
     return {
       gold_liability: goldLiability,
       diamond_outstanding: diamondOutstanding,
+      gold_in_circulation: goldLiability,
+      diamond_in_circulation: diamondOutstanding,
+      platform_revenue_total: commissionSpend + commissionPayoutFees,
+      commission_spend: commissionSpend,
+      commission_payout_fees: commissionPayoutFees,
+      commission_withdraw_side: commissionSpend + commissionPayoutFees,
+      lifetime_gmv: gmvToday,
+      topup_cycles_completed: cycles,
+      topup_margin_assumed_thb: cycles * marginPer,
+      topup_pg_fee_assumed_thb: cycles * pgPer,
       topup_today: topupToday,
       gmv_today: gmvToday,
       works_published: publishedWorks.length,
