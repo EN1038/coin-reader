@@ -755,7 +755,9 @@ alter table public.collection_job_outbox add constraint collection_job_outbox_ki
   'recompute_affinity',
   'recompute_genre_counts',
   'notify_achievement',
-  'evaluate_creator_rewards'
+  'evaluate_creator_rewards',
+  -- Keep evaluate_events if already present from earlier/partial Phase 4 rows
+  'evaluate_events'
 ));
 
 -- Patch process_outbox handler for creator rewards
