@@ -325,15 +325,15 @@ html[data-theme="dark"] .home-v7 .shelf-box{box-shadow:inset 0 18px 26px -12px r
   flex:0 0 100%;width:100%;min-width:100%;box-sizing:border-box;
   scroll-snap-align:start;scroll-snap-stop:always;
   display:grid;grid-template-columns:repeat(3,minmax(0,1fr));
-  grid-template-rows:auto auto;gap:14px 10px;
-  padding:4px 6px 8px;justify-items:center;align-items:end;
+  grid-template-rows:auto auto;gap:16px 12px;
+  padding:4px 8px 12px;justify-items:stretch;align-items:start;
 }
 /* Softer lift inside shelves — flat card */
 .home-v7 .shelf-box-2x3 .vol:hover .book,
 .home-v7 .shelf-box-2x3 .vol:focus-visible .book{
   transform:translateY(-4px) scale(1.02);
 }
-.home-v7 .books.books-page .vol{ width:100%; max-width:112px; min-width:0; }
+.home-v7 .books.books-page .vol{ width:100%; max-width:none; min-width:0; }
 .home-v7 .books.books-page .book{ max-width:100%; width:100%; }
 .home-v7 .vol.is-blank{ cursor:default; pointer-events:none; }
 .home-v7 .vol.is-blank:hover .book,
@@ -397,13 +397,35 @@ html[data-theme="dark"] .home-v7 .book .bcover-blank .blank-label{
 @media (max-width:767px){
   .home-v7 .shelf-rail-nav{display:none}
 }
-.home-v7 .vol{position:relative;display:flex;flex-direction:column;align-items:center;cursor:pointer;outline:none;width:100%}
+.home-v7 .vol{position:relative;display:flex;flex-direction:column;align-items:stretch;cursor:pointer;outline:none;width:100%;gap:8px}
 .home-v7 .book{
-  position:relative;width:100%;max-width:128px;aspect-ratio:3/4;
+  position:relative;width:100%;max-width:none;aspect-ratio:3/4;
   transform:none;transform-origin:50% 100%;
   transition:transform .4s var(--ease),filter .4s var(--ease);
   will-change:transform;
   filter:drop-shadow(0 8px 16px rgba(10,20,40,.28));
+}
+.home-v7 .vol-meta{
+  display:flex;flex-direction:column;gap:3px;min-width:0;width:100%;
+  text-align:left;
+}
+.home-v7 .vol-meta-blank{ min-height:2.6em; visibility:hidden; }
+.home-v7 .vol-title{
+  font-family:var(--font-head);font-weight:700;font-size:.82rem;line-height:1.25;
+  color:var(--text);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;
+  overflow:hidden;word-break:break-word;
+}
+.home-v7 .vol:hover .vol-title,
+.home-v7 .vol:focus-visible .vol-title{ color:var(--primary); }
+.home-v7 .vol-foot{
+  display:flex;align-items:baseline;justify-content:space-between;gap:6px;
+  font-size:.72rem;line-height:1.2;color:var(--muted);min-width:0;
+}
+.home-v7 .vol-cat{
+  min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1 1 auto;
+}
+.home-v7 .vol-views{
+  flex:0 0 auto;font-variant-numeric:tabular-nums;font-weight:600;color:var(--text-muted);
 }
 /* Flat rounded card cover (was 3D book) */
 .home-v7 .book .bcover{
@@ -817,7 +839,6 @@ html[data-theme="dark"] .home-v7 .shelf-box{
 }
 .home-v7 .books:not(.books-page){ overflow:visible; padding-inline:2px; min-width:0; }
 .home-v7 .vol{ overflow:visible; min-width:0; }
-.home-v7 .book{ max-width:118px; }
 .home-v7 .books.books-page .book{ max-width:none; }
 .home-v7 .panel .mini strong,
 .home-v7 .panel .mini .tag{ display:none; }

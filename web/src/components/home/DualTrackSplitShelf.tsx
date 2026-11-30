@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { Work } from '../../lib/types';
 import { COVER_COMING_SOON } from '../../lib/brand';
+import { formatCount } from '../../lib/format';
 import { useSiteAsset } from '../../context/SiteAssetsContext';
 import { BrandMascot } from '../BrandAssets';
 import { AgeRatingBadge } from '../AgeRatingBadge';
@@ -38,6 +39,7 @@ function BlankBook() {
           <span className="blank-label">เร็วๆ นี้</span>
         </span>
       </span>
+      <span className="vol-meta vol-meta-blank" />
     </span>
   );
 }
@@ -258,6 +260,13 @@ function ShelfTrack({
                             <span className="bcover">
                               <img src={w.cover_url?.trim() || fallback} alt="" loading="lazy" />
                               <span className="cover-badges"><AgeRatingBadge work={w} /></span>
+                            </span>
+                          </span>
+                          <span className="vol-meta">
+                            <span className="vol-title">{w.title}</span>
+                            <span className="vol-foot">
+                              <span className="vol-cat">{w.category || 'ทั่วไป'}</span>
+                              <span className="vol-views">{formatCount(w.views)}</span>
                             </span>
                           </span>
                         </Link>
