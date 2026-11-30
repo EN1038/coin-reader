@@ -683,7 +683,7 @@ export function WriterChapterForm() {
                 <pre>{`ตอนที่ 1/\n  1.jpg\n  2.jpg\nตอนที่ 2/\n  1.jpg\n  2.jpg`}</pre>
               </div>
             </div>
-            <p className="wf-zip-note">รองรับ .zip / .rar สูงสุด 100MB · รูปถูกย่ออัตโนมัติ · RAR ที่มีรหัสผ่านยังไม่รองรับ</p>
+            <p className="wf-zip-note">รองรับ .zip / .rar สูงสุด 100MB · รูปถูกย่ออัตโนมัติ · RAR ที่มีรหัสผ่านหรือแยกหลายวอลุ่มยังไม่รองรับ · ถ้า RAR อ่านไม่ได้ลองเซฟเป็น ZIP</p>
             <div
               className={`wf-dropzone${dragOver ? ' drag' : ''}`}
               role="button"
@@ -872,7 +872,7 @@ export function WriterChapterForm() {
               <button type="button" className="btn btn-ghost" onClick={() => zipRef.current?.click()}>
                 เลือก ZIP/RAR
               </button>
-              <span className="muted" style={{ fontSize: 12 }}>สูงสุด 100MB · รูปถูกย่ออัตโนมัติ · เรียงชื่อแบบธรรมชาติ</span>
+              <span className="muted" style={{ fontSize: 12 }}>สูงสุด 100MB · ZIP/RAR · รูปถูกย่ออัตโนมัติ · เรียงชื่อแบบธรรมชาติ</span>
               <input
                 ref={zipRef}
                 type="file"

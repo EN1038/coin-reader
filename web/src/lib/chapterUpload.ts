@@ -3,7 +3,7 @@ import { optimizeImageFile } from './optimizeImage';
 
 const IMAGE_EXT = /\.(jpe?g|png|webp|gif)$/i;
 const ARCHIVE_ACCEPT =
-  '.zip,.rar,application/zip,application/x-zip-compressed,application/vnd.rar,application/x-rar-compressed,application/x-rar';
+  '.zip,.rar,.cbr,application/zip,application/x-zip-compressed,application/vnd.rar,application/x-rar-compressed,application/x-rar';
 
 /** Shared accept= for archive file inputs */
 export const CHAPTER_ARCHIVE_ACCEPT = ARCHIVE_ACCEPT;
@@ -31,6 +31,7 @@ export function isRarArchive(file: File): boolean {
   const n = file.name.toLowerCase();
   return (
     n.endsWith('.rar')
+    || n.endsWith('.cbr')
     || file.type === 'application/vnd.rar'
     || file.type === 'application/x-rar-compressed'
     || file.type === 'application/x-rar'
@@ -85,29 +86,72 @@ function titleFromFolder(folder: string): { title: string; numberHint: number | 
   return { title: name, numberHint: m ? Number(m[1]) : null };
 }
 
-function archiveKindLabel(file: File): string {
-  if (isRarArchive(file)) return 'RAR';
-  return 'ZIP';
+function archiveKindLabel(kind: 'zip' | 'rar'): string {
+  return kind === 'rar' ? 'RAR' : 'ZIP';
 }
 
 function archiveBaseName(file: File): string {
-  return file.name.replace(/\.(zip|rar)$/i, '') || 'ตอน';
+  return file.name.replace(/\.(zip|rar|cbr)$/i, '') || 'ตอน';
+}
+
+/** Detect real format from magic bytes (extension alone is unreliable). */
+export async function sniffArchiveKind(file: File): Promise<'zip' | 'rar' | null> {
+  const buf = new Uint8Array(await file.slice(0, 8).arrayBuffer());
+  if (buf.length >= 2 && buf[0] === 0x50 && buf[1] === 0x4b) return 'zip'; // PK..
+  // RAR4 / RAR5 signature: "Rar!\x1A\x07" (+ \x00 or \x01)
+  if (
+    buf.length >= 6
+    && buf[0] === 0x52 && buf[1] === 0x61 && buf[2] === 0x72 && buf[3] === 0x21
+    && buf[4] === 0x1a && buf[5] === 0x07
+  ) {
+    return 'rar';
+  }
+  return null;
+}
+
+async function resolveArchiveKind(file: File): Promise<'zip' | 'rar'> {
+  const sniffed = await sniffArchiveKind(file);
+  if (sniffed) return sniffed;
+  if (isZipArchive(file)) return 'zip';
+  if (isRarArchive(file)) return 'rar';
+  throw new Error('รองรับเฉพาะไฟล์ .zip หรือ .rar');
 }
 
 async function entriesFromZip(file: File): Promise<Record<string, Uint8Array>> {
   const buf = new Uint8Array(await file.arrayBuffer());
-  return unzipSync(buf) as Record<string, Uint8Array>;
+  try {
+    return unzipSync(buf) as Record<string, Uint8Array>;
+  } catch {
+    throw new Error('อ่าน ZIP ไม่สำเร็จ — ไฟล์อาจเสียหรือไม่ใช่ ZIP');
+  }
 }
 
 let unrarWasmPromise: Promise<ArrayBuffer> | null = null;
 
+function isWasmBinary(buf: ArrayBuffer): boolean {
+  if (buf.byteLength < 4) return false;
+  const head = new Uint8Array(buf, 0, 4);
+  // \0asm
+  return head[0] === 0x00 && head[1] === 0x61 && head[2] === 0x73 && head[3] === 0x6d;
+}
+
 function loadUnrarWasm(): Promise<ArrayBuffer> {
   if (!unrarWasmPromise) {
     unrarWasmPromise = import('node-unrar-js/esm/js/unrar.wasm?url')
-      .then((mod) => fetch((mod as { default: string }).default))
+      .then((mod) => {
+        const url = typeof mod.default === 'string' ? mod.default : String(mod.default ?? '');
+        if (!url) throw new Error('โหลดตัวถอด RAR ไม่สำเร็จ');
+        return fetch(url);
+      })
       .then((res) => {
         if (!res.ok) throw new Error('โหลดตัวถอด RAR ไม่สำเร็จ');
         return res.arrayBuffer();
+      })
+      .then((buf) => {
+        if (!isWasmBinary(buf)) {
+          throw new Error('โหลดตัวถอด RAR ไม่สำเร็จ (ไฟล์ wasm ไม่ถูกต้อง)');
+        }
+        return buf;
       })
       .catch((err) => {
         unrarWasmPromise = null;
@@ -117,44 +161,81 @@ function loadUnrarWasm(): Promise<ArrayBuffer> {
   return unrarWasmPromise;
 }
 
+function rarFailMessage(err: unknown): string {
+  const reason = err && typeof err === 'object' && 'reason' in err
+    ? String((err as { reason?: string }).reason)
+    : '';
+  switch (reason) {
+    case 'ERAR_MISSING_PASSWORD':
+    case 'ERAR_BAD_PASSWORD':
+      return 'ไฟล์ RAR มีรหัสผ่าน — กรุณาเอา password ออกก่อนอัปโหลด';
+    case 'ERAR_BAD_ARCHIVE':
+    case 'ERAR_UNKNOWN_FORMAT':
+      return 'ไฟล์นี้ไม่ใช่ RAR ที่อ่านได้ — ลองบันทึกใหม่เป็น .zip หรือ .rar แบบไม่มีรหัสผ่าน';
+    case 'ERAR_BAD_DATA':
+    case 'ERAR_EREAD':
+      return 'อ่าน RAR ไม่สำเร็จ — ไฟล์อาจเสีย หรือเป็น ZIP ที่เปลี่ยนนามสกุลเป็น .rar (ลองเซฟเป็น .zip จริง)';
+    case 'ERAR_NO_MEMORY':
+      return 'ไฟล์ RAR ใหญ่เกินไปสำหรับเบราว์เซอร์ — ลองแยกเป็นหลายไฟล์หรือใช้ ZIP';
+    default:
+      break;
+  }
+  if (err instanceof Error && err.message && !/^ERAR_/.test(err.message)) {
+    // Prefer our Thai loaders / known messages; pass through short Thai already.
+    if (/[\u0E00-\u0E7F]/.test(err.message)) return err.message;
+  }
+  return 'อ่าน RAR ไม่สำเร็จ — ลองเซฟเป็น ZIP แล้วอัปโหลดอีกครั้ง';
+}
+
 async function entriesFromRar(file: File): Promise<Record<string, Uint8Array>> {
+  // Browser ESM build only — avoids Node `fs` entry of node-unrar-js.
   const [{ createExtractorFromData }, wasmBinary] = await Promise.all([
-    import('node-unrar-js'),
+    import('node-unrar-js/esm/index.esm.js'),
     loadUnrarWasm(),
   ]);
-  const data = await file.arrayBuffer();
+  // Copy into a fresh ArrayBuffer; some browsers detach the original File buffer.
+  const src = new Uint8Array(await file.arrayBuffer());
+  const data = src.buffer.slice(src.byteOffset, src.byteOffset + src.byteLength);
+
   let extractor;
   try {
     extractor = await createExtractorFromData({ data, wasmBinary });
   } catch (err) {
-    const reason = err && typeof err === 'object' && 'reason' in err
-      ? String((err as { reason?: string }).reason)
-      : '';
-    if (reason === 'ERAR_MISSING_PASSWORD' || reason === 'ERAR_BAD_PASSWORD') {
-      throw new Error('ไฟล์ RAR มีรหัสผ่าน — กรุณาเอา password ออกก่อนอัปโหลด');
-    }
-    if (reason === 'ERAR_BAD_ARCHIVE' || reason === 'ERAR_UNKNOWN_FORMAT') {
-      throw new Error('ไฟล์นี้ไม่ใช่ RAR ที่อ่านได้');
-    }
-    throw new Error(err instanceof Error ? err.message : 'อ่าน RAR ไม่สำเร็จ');
+    throw new Error(rarFailMessage(err));
   }
 
-  // Must exhaust iterators or the C++ extractor leaks (node-unrar-js docs).
-  const listed = [...extractor.getFileList().fileHeaders];
-  void listed;
-  const extracted = extractor.extract();
-  const out: Record<string, Uint8Array> = {};
-  for (const item of extracted.files) {
-    if (item.fileHeader.flags.directory || !item.extraction) continue;
-    out[item.fileHeader.name] = item.extraction;
+  try {
+    // Must exhaust iterators or the C++ extractor leaks (node-unrar-js docs).
+    const listed = [...extractor.getFileList().fileHeaders];
+    void listed;
+    const extracted = extractor.extract();
+    const out: Record<string, Uint8Array> = {};
+    for (const item of extracted.files) {
+      if (item.fileHeader.flags.directory || !item.extraction) continue;
+      out[item.fileHeader.name] = item.extraction;
+    }
+    return out;
+  } catch (err) {
+    throw new Error(rarFailMessage(err));
   }
-  return out;
 }
 
-async function entriesFromArchive(file: File): Promise<Record<string, Uint8Array>> {
-  if (isRarArchive(file)) return entriesFromRar(file);
-  if (isZipArchive(file)) return entriesFromZip(file);
-  throw new Error('รองรับเฉพาะไฟล์ .zip หรือ .rar');
+async function entriesFromArchive(file: File): Promise<{ kind: 'zip' | 'rar'; entries: Record<string, Uint8Array> }> {
+  const kind = await resolveArchiveKind(file);
+  if (kind === 'zip') {
+    return { kind, entries: await entriesFromZip(file) };
+  }
+
+  try {
+    return { kind: 'rar', entries: await entriesFromRar(file) };
+  } catch (rarErr) {
+    // Common: ZIP content saved with a .rar extension — try ZIP before surfacing RAR error.
+    try {
+      return { kind: 'zip', entries: await entriesFromZip(file) };
+    } catch {
+      throw rarErr;
+    }
+  }
 }
 
 /**
@@ -167,8 +248,8 @@ export async function chaptersFromZip(file: File): Promise<ZipChapterGroup[]> {
 }
 
 export async function chaptersFromArchive(file: File): Promise<ZipChapterGroup[]> {
-  const kind = archiveKindLabel(file);
-  const entries = await entriesFromArchive(file);
+  const { kind, entries } = await entriesFromArchive(file);
+  const label = archiveKindLabel(kind);
   const imageEntries: { orig: string; norm: string }[] = [];
   for (const orig of Object.keys(entries)) {
     const norm = normalizeArchivePath(orig);
@@ -176,7 +257,7 @@ export async function chaptersFromArchive(file: File): Promise<ZipChapterGroup[]
     imageEntries.push({ orig, norm });
   }
 
-  if (!imageEntries.length) throw new Error(`ไม่พบไฟล์ภาพใน ${kind}`);
+  if (!imageEntries.length) throw new Error(`ไม่พบไฟล์ภาพใน ${label}`);
 
   const stripped = stripSharedRoot(imageEntries.map((e) => e.norm));
   const pairs = imageEntries
@@ -205,7 +286,7 @@ export async function chaptersFromArchive(file: File): Promise<ZipChapterGroup[]
     out.push({ key, folderName, title, numberHint, files });
   }
 
-  if (!out.length) throw new Error(`ไม่พบไฟล์ภาพใน ${kind}`);
+  if (!out.length) throw new Error(`ไม่พบไฟล์ภาพใน ${label}`);
   return out;
 }
 
