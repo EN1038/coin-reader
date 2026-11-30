@@ -4147,7 +4147,23 @@ export const realApi: CoinReaderApi = {
       p_payout: payoutId,
       p_note: note,
     });
-    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    if (error) {
+      const msg = error.message || '';
+      if (msg.includes('NOTE_REQUIRED')) {
+        throw new ApiError(400, 'VALIDATION', 'กรุณาระบุหมายเหตุอย่างน้อย 10 ตัวอักษร');
+      }
+      if (msg.includes('FORBIDDEN')) {
+        throw new ApiError(403, 'FORBIDDEN', 'ต้องเป็นแอดมินฝ่ายการเงินหรือ superadmin');
+      }
+      if (msg.includes('PAYOUT_UNAVAILABLE')) {
+        throw new ApiError(
+          400,
+          'VALIDATION',
+          'บันทึกจ่ายไม่ได้ — ตรวจสถานะคำขอ / Creator / ผลงานถูกระงับ',
+        );
+      }
+      throw new ApiError(400, 'VALIDATION', msg);
+    }
   },
 
   async verifyAuthorBank(documentId, note) {

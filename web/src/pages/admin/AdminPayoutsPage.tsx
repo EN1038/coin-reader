@@ -120,10 +120,20 @@ export function AdminPayoutsPage() {
     setBusy(id + kind);
     try {
       const n = note.trim() || 'แอดมินดำเนินการ';
-      if (kind === 'approve') await api.reviewPayout?.(id, 'approved', n);
-      else if (kind === 'reject') await api.reviewPayout?.(id, 'rejected', n);
-      else if (kind === 'pay') await api.markPayoutPaid?.(id, n);
-      else if (kind === 'verify' && bankDocId) await api.verifyAuthorBank?.(bankDocId, n);
+      if (kind === 'approve') {
+        await api.reviewPayout?.(id, 'approved', n);
+        toast.ok('อนุมัติแล้ว');
+      } else if (kind === 'reject') {
+        await api.reviewPayout?.(id, 'rejected', n);
+        toast.ok('ปฏิเสธแล้ว');
+      } else if (kind === 'pay') {
+        if (!api.markPayoutPaid) throw new Error('API บันทึกจ่ายยังไม่พร้อม');
+        await api.markPayoutPaid(id, n);
+        toast.ok('บันทึกว่าจ่ายแล้ว');
+      } else if (kind === 'verify' && bankDocId) {
+        await api.verifyAuthorBank?.(bankDocId, n);
+        toast.ok('ยืนยันเอกสารบัญชีแล้ว');
+      }
       await load();
     } catch (e) {
       toast.error(errMessage(e));
@@ -245,8 +255,13 @@ export function AdminPayoutsPage() {
               <div>
                 <div style={{ fontWeight: 700 }}>{p.amount.toLocaleString()} Diamond</div>
                 <div className="muted" style={{ fontSize: 12 }}>
-                  {p.author_name || p.author_id} · doc {p.bank_document_id.slice(0, 8)}…
-                  {p.bank_verified ? ' · บัญชียืนยันแล้ว' : ' · บัญชียังไม่ยืนยัน'}
+                  {p.author_name || p.author_id}
+                  {p.bank_document_id
+                    ? ` · doc ${p.bank_document_id.slice(0, 8)}…`
+                    : ' · ไม่มีเอกสารบัญชี'}
+                  {p.bank_document_id
+                    ? (p.bank_verified ? ' · บัญชียืนยันแล้ว' : ' · บัญชียังไม่ยืนยัน')
+                    : ''}
                 </div>
                 {p.admin_notes && <div className="muted" style={{ fontSize: 12 }}>{p.admin_notes}</div>}
                 <div className="muted" style={{ fontSize: 11 }}>{new Date(p.created_at).toLocaleString('th-TH')}</div>
