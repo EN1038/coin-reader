@@ -401,9 +401,9 @@ html[data-theme="dark"] .home-v7 .book .bcover-blank .blank-label{
 .home-v7 .book{
   position:relative;width:100%;max-width:none;aspect-ratio:3/4;
   transform:none;transform-origin:50% 100%;
-  transition:transform .4s var(--ease),filter .4s var(--ease);
+  transition:transform .4s var(--ease);
   will-change:transform;
-  filter:drop-shadow(0 8px 16px rgba(10,20,40,.28));
+  filter:none;
 }
 .home-v7 .vol-meta{
   display:flex;flex-direction:column;gap:3px;min-width:0;width:100%;
@@ -444,7 +444,7 @@ html[data-theme="dark"] .home-v7 .book .bcover-blank .blank-label{
 .home-v7 .vol .fshadow{display:none !important}
 .home-v7 .vol:hover .book, .home-v7 .vol:focus-visible .book{
   transform:translateY(-4px) scale(1.02);
-  filter:drop-shadow(0 14px 22px rgba(10,20,40,.38));
+  filter:none;
 }
 .home-v7 .vol:hover .bcover img, .home-v7 .vol:focus-visible .bcover img{
   transform:scale(1.04);
