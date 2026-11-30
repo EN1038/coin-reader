@@ -3,6 +3,8 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 export type SlidingTabItem = {
   key: string;
   label: ReactNode;
+  /** Spoken name when the visible label is abbreviated */
+  ariaLabel?: string;
 };
 
 export function SlidingTabs({
@@ -53,6 +55,7 @@ export function SlidingTabs({
           type="button"
           role="tab"
           data-k={item.key}
+          aria-label={item.ariaLabel}
           aria-selected={value === item.key}
           onClick={() => onChange(item.key)}
         >

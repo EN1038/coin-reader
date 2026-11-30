@@ -6,6 +6,9 @@ export const LEGAL_ENTITY_NAME = 'Stock Comic Co., Ltd.';
 
 export const BRAND_LOGO = '/brand/logo.webp';
 export const BRAND_LOGO_TOPBAR = '/brand/logo-topbar.webp';
+/** Same mark with a navy "Stock" fill so it stays readable on pale surfaces. */
+export const BRAND_LOGO_LIGHT = '/brand/logo-light.webp';
+export const BRAND_LOGO_TOPBAR_LIGHT = '/brand/logo-topbar-light.webp';
 export const BRAND_MASCOT = '/brand/mascot.png';
 export const BRAND_HERO = '/brand/hero-banner.webp';
 /** ปกเรื่องเริ่มต้นเมื่อยังไม่มีรูป / โหลดรูปไม่ได้ */

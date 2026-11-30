@@ -8,10 +8,10 @@ import { SlidingTabs } from './SlidingTabs';
 
 type TabKey = 'best' | 'fav' | 'mark';
 
-const TABS: { key: TabKey; label: string; moreTo: string }[] = [
-  { key: 'best', label: 'ขายดี ประจำสัปดาห์', moreTo: '/ranking?tab=weekly' },
-  { key: 'fav', label: 'ผู้คนชื่นชอบ ประจำสัปดาห์', moreTo: '/discover?sort=rating' },
-  { key: 'mark', label: 'บุ๊คมาร์ค ประจำสัปดาห์', moreTo: '/discover' },
+const TABS: { key: TabKey; label: string; short: string; moreTo: string }[] = [
+  { key: 'best', label: 'ขายดี ประจำสัปดาห์', short: 'ขายดี', moreTo: '/ranking?tab=weekly' },
+  { key: 'fav', label: 'ผู้คนชื่นชอบ ประจำสัปดาห์', short: 'ชื่นชอบ', moreTo: '/discover?sort=rating' },
+  { key: 'mark', label: 'บุ๊คมาร์ค ประจำสัปดาห์', short: 'บุ๊คมาร์ค', moreTo: '/discover' },
 ];
 
 export function WeeklyCuratedTabs({
@@ -37,7 +37,16 @@ export function WeeklyCuratedTabs({
           ariaLabel="รายการประจำสัปดาห์"
           value={tab}
           onChange={(k) => setTab(k as TabKey)}
-          items={TABS.map((t) => ({ key: t.key, label: t.label }))}
+          items={TABS.map((t) => ({
+            key: t.key,
+            ariaLabel: t.label,
+            label: (
+              <>
+                <span className="tab-full">{t.label}</span>
+                <span className="tab-short">{t.short}</span>
+              </>
+            ),
+          }))}
         />
         <Link to={moreTo} className="link-arrow">
           ดูทั้งหมด

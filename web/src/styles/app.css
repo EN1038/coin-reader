@@ -6,14 +6,7 @@ html,body,#root{
   min-height:100%;
   font-family:var(--font-body);color:var(--text);-webkit-font-smoothing:antialiased;
   background-color:var(--bg);
-  background-image:var(--app-bg-image);
-  background-position:center center;
-  background-size:cover;
-  background-repeat:no-repeat;
-  background-attachment:fixed;
-}
-@media (max-width:860px){
-  html,body,#root{background-attachment:scroll}
+  background-image:none;
 }
 .toast-host{
   position:fixed;z-index:10050;left:50%;bottom:calc(16px + env(safe-area-inset-bottom,0px));
@@ -60,17 +53,18 @@ button{cursor:pointer}
 
 .app-shell{
   min-height:100dvh;width:100%;max-width:100%;margin:0 auto;
-  background-color:transparent;
-  background-image:var(--app-bg-image);
-  background-position:center center;
-  background-size:cover;
-  background-repeat:no-repeat;
-  background-attachment:fixed;
-  display:flex;flex-direction:column;position:relative;
+  background:transparent;
+  display:flex;flex-direction:column;position:relative;z-index:1;
   padding-bottom:env(safe-area-inset-bottom,0px);
 }
-@media (max-width:860px){
-  .app-shell{background-attachment:scroll}
+/* Repeating manga pattern, fixed so it continues behind the whole page */
+.page-bg{
+  position:fixed;inset:0;z-index:-1;pointer-events:none;
+  background-color:var(--bg);
+  background-image:var(--app-bg-image);
+  background-repeat:repeat;
+  background-size:360px 360px;
+  background-position:center top;
 }
 .app-shell > .content{
   width:100%;min-width:0;overflow-x:clip;overflow-y:visible;
@@ -4143,11 +4137,12 @@ html[data-theme='light'] .auth-hero .brand-logo{
 /* Phone uses compact 18+ icon button; desktop keeps labeled switch */
 .adult-nav-compact{display:none}
 .adult-nav-compact-txt{
-  font-family:var(--font-head);font-weight:800;font-size:11px;letter-spacing:.01em;line-height:1;
+  font-family:var(--font-head);font-weight:800;font-size:12px;letter-spacing:.02em;line-height:1;
 }
 .adult-nav-compact.is-on{
-  color:var(--danger);
-  background:color-mix(in srgb, var(--danger) 12%, transparent);
+  color:#fff;
+  background:var(--danger);
+  border-color:var(--danger);
 }
 .header-tools .icon-btn{
   width:36px;height:36px;min-width:36px;min-height:36px;
@@ -5619,7 +5614,17 @@ html[data-theme='dark'] .cm-detail-stars .ic-star-off,
   }
   .site-footer-cols{grid-template-columns:repeat(3,minmax(0,1fr));gap:24px}
 }
-@media (min-width:861px){
+@media (max-width:1023px){
+  .app-shell.has-nav .site-footer{
+    padding-bottom:calc(96px + env(safe-area-inset-bottom,0px));
+  }
+}
+@media (max-width:860px){
+  .app-shell.has-nav .site-footer{
+    padding-bottom:calc(96px + var(--bottomnav) + env(safe-area-inset-bottom,0px));
+  }
+}
+@media (min-width:1024px){
   .app-shell.has-nav .site-footer{
     padding-bottom:calc(40px + env(safe-area-inset-bottom,0px));
   }
@@ -5642,10 +5647,13 @@ html[data-theme='dark'] .cm-detail-stars .ic-star-off,
   .header-search-btn{
     width:40px;height:40px;min-width:40px;min-height:40px;
   }
+  .header-tools .adult-nav-compact{
+    width:auto;height:auto;min-width:44px;min-height:36px;padding:0 10px;
+  }
   /* Bottom nav already has Profile — drop header avatar on phone */
   .site-header .avatar-btn{display:none}
   .adult-nav-wide{display:none}
-  .adult-nav-compact{display:grid;place-items:center}
+  .adult-nav-compact{display:inline-flex;align-items:center;justify-content:center}
   .header-coin-card{min-height:32px;padding:1px}
   .header-coin-card .coin-pill{
     padding:4px 6px 4px 8px;font-size:12px;gap:4px;
@@ -5653,6 +5661,35 @@ html[data-theme='dark'] .cm-detail-stars .ic-star-off,
   .header-coin-topup{width:24px;height:24px;margin-right:0}
   .header-coin-topup svg{width:13px;height:13px}
   .coin-pill-img{width:14px;height:14px}
+}
+@media (max-width:1023px){
+  .adult-nav-wide{display:none}
+  .header-tools .adult-nav-compact{
+    display:inline-flex;align-items:center;justify-content:center;
+    width:auto;height:auto;min-width:44px;min-height:36px;padding:0 10px;
+    border-radius:999px;
+    border:1.5px solid #94a3b8;
+    background:#fff;
+    color:#334155;
+    box-shadow:none;
+  }
+  .header-tools .adult-nav-compact:hover{
+    background:#f8fafc;color:#0f172a;
+  }
+  .header-tools .adult-nav-compact.is-on,
+  .header-tools .adult-nav-compact.is-on:hover{
+    background:var(--danger);border-color:var(--danger);color:#fff;
+  }
+  html[data-theme='dark'] .header-tools .adult-nav-compact{
+    background:#121B2E;border-color:#22304A;color:#cbd5e1;
+  }
+  html[data-theme='dark'] .header-tools .adult-nav-compact:hover{
+    background:#162138;color:#e2e8f0;
+  }
+  html[data-theme='dark'] .header-tools .adult-nav-compact.is-on,
+  html[data-theme='dark'] .header-tools .adult-nav-compact.is-on:hover{
+    background:var(--danger);border-color:var(--danger);color:#fff;
+  }
 }
 @media (max-width:479px){
   .brand-name{display:none}

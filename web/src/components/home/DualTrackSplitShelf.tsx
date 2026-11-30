@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import type { Work } from '../../lib/types';
 import { useSiteAsset } from '../../context/SiteAssetsContext';
@@ -15,7 +16,7 @@ function ShelfTrack({
   emptyCta,
 }: {
   title: string;
-  subtitle: string;
+  subtitle: ReactNode;
   moreTo: string;
   works: Work[];
   grape?: boolean;
@@ -105,18 +106,28 @@ export function DualTrackSplitShelf({
     <section className="hv7-split" aria-label="ชั้นวางหนังสือแนะนำ">
       <ShelfTrack
         title="งานแปล"
-        subtitle="คัดสรรเรื่องแปลคุณภาพ อ่านต่อเนื่องทุกสัปดาห์"
+        subtitle={(
+          <>
+            <span className="shelf-line">คัดสรรเรื่องแปลคุณภาพ</span>
+            <span className="shelf-line keep">อ่านต่อเนื่องทุกสัปดาห์</span>
+          </>
+        )}
         moreTo="/discover?origin=translation"
         works={translated}
-        emptyLabel="เร็วๆ นี้ — กำลังเตรียมเรื่องแปลบนชั้นวาง"
+        emptyLabel="กำลังเตรียมเรื่องแปลขึ้นชั้นนี้"
       />
       <ShelfTrack
         title="Canvas ต้นฉบับ"
-        subtitle="ผลงานต้นฉบับจาก Creator บน Stock Comic"
+        subtitle={(
+          <>
+            <span className="shelf-line">ผลงานต้นฉบับจาก Creator</span>
+            <span className="shelf-line">บน Stock Comic</span>
+          </>
+        )}
         moreTo="/discover?origin=original"
         works={canvas}
         grape
-        emptyLabel="ยังว่างบนชั้นวาง Canvas"
+        emptyLabel="Canvas ยังไม่มีเรื่องบนชั้นนี้"
         emptyCta={{ to: '/writer/register', label: 'ส่งผลงาน Canvas เรื่องแรก' }}
       />
     </section>

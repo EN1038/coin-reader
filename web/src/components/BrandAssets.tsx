@@ -1,5 +1,12 @@
-import { PRODUCT_NAME } from '../lib/brand';
+import {
+  BRAND_LOGO,
+  BRAND_LOGO_LIGHT,
+  BRAND_LOGO_TOPBAR,
+  BRAND_LOGO_TOPBAR_LIGHT,
+  PRODUCT_NAME,
+} from '../lib/brand';
 import { useSiteAsset } from '../context/SiteAssetsContext';
+import { useTheme } from '../context/ThemeContext';
 
 type Size = 'sm' | 'md' | 'lg' | 'xl';
 
@@ -17,11 +24,16 @@ export function BrandLogo({
   alt?: string;
   variant?: 'default' | 'topbar';
 }) {
+  const { theme } = useTheme();
   const logo = useSiteAsset('logo');
   const logoTopbar = useSiteAsset('logo_topbar');
+  const light = theme === 'light';
+  const src = variant === 'topbar'
+    ? (light && logoTopbar === BRAND_LOGO_TOPBAR ? BRAND_LOGO_TOPBAR_LIGHT : logoTopbar)
+    : (light && logo === BRAND_LOGO ? BRAND_LOGO_LIGHT : logo);
   return (
     <img
-      src={variant === 'topbar' ? logoTopbar : logo}
+      src={src}
       alt={alt}
       className={`brand-logo brand-logo-${size}${variant === 'topbar' ? ' brand-logo-topbar' : ''}${className ? ` ${className}` : ''}`}
       style={{ height: LOGO_H[size] }}

@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { Work } from '../../lib/types';
-import { AgeRatingBadge } from '../AgeRatingBadge';
 import { BrandMascot } from '../BrandAssets';
 import { IconChevronRight } from '../icons';
 import { HomeBookCover, OriginTag, StarScore } from './HomeBookCover';
@@ -62,17 +61,16 @@ export function PopularityRankingCard({
                 <Link to={`/works/${w.slug}`} className="rank-row lift">
                   <span className={`rank-num ${rank <= 3 ? 'r1' : 'muted'}`}>{rank}</span>
                   <span className="rank-cover">
-                    <HomeBookCover title={w.title} coverUrl={w.cover_url} />
+                    <HomeBookCover title={w.title} coverUrl={w.cover_url} work={w} />
                   </span>
                   <span className="rank-meta">
                     <span className="rank-main">
                       <strong className="rank-title">{w.title}</strong>
-                      <span className="rank-chapters muted">{w.chapter_count} ตอน</span>
+                      <span className="rank-chapters muted">
+                        <OriginTag origin={w.origin} />
+                        <span>{w.chapter_count} ตอน</span>
+                      </span>
                       <StarScore score={w.score} />
-                    </span>
-                    <span className="rank-tags">
-                      <OriginTag origin={w.origin} />
-                      <AgeRatingBadge work={w} />
                     </span>
                   </span>
                 </Link>

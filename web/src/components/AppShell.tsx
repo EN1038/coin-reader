@@ -106,6 +106,7 @@ export function AppShell() {
 
   return (
     <div className={shellClass}>
+      <div className="page-bg" aria-hidden />
       {!hideMainHeader && <ReaderHeader />}
       <div className="content" ref={contentRef}>
         <div key={pathname} className="page-motion">
