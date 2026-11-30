@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointer
 import { Link, useNavigate } from 'react-router-dom';
 import { useSiteAsset } from '../../context/SiteAssetsContext';
 import { BrandMascot } from '../BrandAssets';
+import { IconChevronLeft, IconChevronRight } from '../icons';
 
 export interface HeroComicItem {
   id: string;
@@ -89,6 +90,11 @@ export function HeroAccordion({ items, loading }: { items: HeroComicItem[]; load
 
   const openItem = (item: HeroComicItem) => {
     if (item.href) navigate(item.href);
+  };
+
+  const step = (dir: number) => {
+    setActive((i) => (i + dir + count) % count);
+    setRunKey((k) => k + 1);
   };
 
   return (
@@ -216,7 +222,15 @@ export function HeroAccordion({ items, loading }: { items: HeroComicItem[]; load
         })}
       </div>
 
-      <div className="hv7-mobile-only">
+      <div
+        className="hv7-mobile-only"
+        onPointerEnter={() => setPaused(true)}
+        onPointerLeave={() => setPaused(false)}
+        onFocusCapture={() => setPaused(true)}
+        onBlurCapture={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node)) setPaused(false);
+        }}
+      >
         <div
           className="mhero-card"
           role="link"
@@ -238,19 +252,22 @@ export function HeroAccordion({ items, loading }: { items: HeroComicItem[]; load
           onTouchStart={(e) => {
             const t = e.changedTouches[0];
             touchRef.current = { x: t.clientX, y: t.clientY };
+            setPaused(true);
           }}
           onTouchEnd={(e) => {
             const start = touchRef.current;
             touchRef.current = null;
+            setPaused(false);
             if (!start || count < 2) return;
             const t = e.changedTouches[0];
             const dx = t.clientX - start.x;
             if (Math.abs(dx) < 40) return;
             swipedRef.current = true;
-            setActive((i) => (dx < 0 ? (i + 1) % count : (i - 1 + count) % count));
+            step(dx < 0 ? 1 : -1);
           }}
         >
           <img
+            key={current.id}
             src={current.imageUrl || heroFallback}
             alt=""
             onError={(e) => {
@@ -279,33 +296,50 @@ export function HeroAccordion({ items, loading }: { items: HeroComicItem[]; load
               </div>
             </>
           ) : null}
-        </div>
-        {!single && (
-          <div className="mhero-slots">
-            {items.map((item, index) => (
+          {!single && (
+            <>
               <button
-                key={item.id}
                 type="button"
-                className={`mslot${index === active ? ' active' : ''}`}
-                aria-label={itemAria(item)}
-                aria-pressed={index === active}
-                onClick={() => setActive(index)}
+                className="mhero-arrow is-prev"
+                aria-label="แบนเนอร์ก่อนหน้า"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  step(-1);
+                }}
               >
-                <img
-                  src={item.thumbUrl || item.imageUrl || heroFallback}
-                  alt=""
-                  onError={(e) => {
-                    const el = e.currentTarget;
-                    if (el.dataset.fallback === '1') return;
-                    el.dataset.fallback = '1';
-                    el.src = heroFallback;
-                  }}
-                />
-                <span className="chip-num">{index + 1}/{count}</span>
+                <IconChevronLeft size={18} />
               </button>
-            ))}
-          </div>
-        )}
+              <button
+                type="button"
+                className="mhero-arrow is-next"
+                aria-label="แบนเนอร์ถัดไป"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  step(1);
+                }}
+              >
+                <IconChevronRight size={18} />
+              </button>
+              <div className="mhero-dots" role="tablist" aria-label="เลือกแบนเนอร์">
+                {items.map((item, index) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="tab"
+                    className={index === active ? 'on' : undefined}
+                    aria-label={itemAria(item)}
+                    aria-selected={index === active}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setActive(index);
+                      setRunKey((k) => k + 1);
+                    }}
+                  />
+                ))}
+              </div>
+            </>
+          )}
+        </div>
       </div>
     </section>
   );

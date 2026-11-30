@@ -154,8 +154,33 @@ html[data-theme="dark"] .home-v7 .sw .home-v7 .track{background:#334155}
 .home-v7 .spark{position:absolute;z-index:4;width:6px;height:6px;border-radius:50%;background:#fff;box-shadow:0 0 12px 4px rgba(255,255,255,.8);opacity:0;animation:twinkle 3.2s ease-in-out infinite}
 .home-v7 .panel:not(.active) .spark{display:none}
 @keyframes twinkle{0%,100%{opacity:0;transform:scale(.4)}50%{opacity:.9;transform:scale(1)}}
-.home-v7 .mhero-card{position:relative;border-radius:18px;overflow:hidden;aspect-ratio:1600/533;width:100%;box-shadow:0 18px 40px -20px rgba(29,99,237,.7);background:radial-gradient(120% 90% at 72% 42%, #3b8cff 0%, #1563d8 58%, #0d4eb8 100%);cursor:pointer}
-.home-v7 .mhero-card>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center;transition:opacity .5s var(--ease)}
+.home-v7 .mhero-card{position:relative;border-radius:18px;overflow:hidden;aspect-ratio:16/9;min-height:190px;width:100%;box-shadow:0 18px 40px -20px rgba(29,99,237,.45);background:#1563d8;cursor:pointer}
+.home-v7 .mhero-card>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center;animation:mhero-in .45s var(--ease)}
+@keyframes mhero-in{from{opacity:.45}to{opacity:1}}
+@media (prefers-reduced-motion:reduce){
+  .home-v7 .mhero-card>img{animation:none}
+}
+.home-v7 .mhero-arrow{
+  position:absolute;top:50%;transform:translateY(-50%);z-index:4;
+  width:36px;height:36px;border:0;border-radius:999px;padding:0;
+  display:grid;place-items:center;color:#fff;cursor:pointer;
+  background:rgba(6,22,66,.38);
+}
+.home-v7 .mhero-arrow.is-prev{left:10px}
+.home-v7 .mhero-arrow.is-next{right:10px}
+.home-v7 .mhero-dots{
+  position:absolute;left:0;right:0;bottom:8px;z-index:4;
+  display:flex;justify-content:center;align-items:center;gap:2px;
+}
+.home-v7 .mhero-dots button{
+  width:28px;height:28px;border:0;padding:0;background:transparent;cursor:pointer;
+  display:grid;place-items:center;
+}
+.home-v7 .mhero-dots button::before{
+  content:"";width:8px;height:8px;border-radius:999px;background:rgba(255,255,255,.62);
+  box-shadow:0 1px 2px rgba(0,0,0,.25);transition:width .25s var(--ease),background .25s;
+}
+.home-v7 .mhero-dots button.on::before{width:18px;background:#fff}
 .home-v7 .mhero-card>img.out{opacity:0;transform:scale(1.06)}
 .home-v7 .mhero-slots{display:flex;gap:8px;margin-top:10px;width:100%;min-width:0}
 .home-v7 .mslot{position:relative;flex:1 1 0;min-width:0;border:0;padding:0;background:#1563d8;border-radius:12px;overflow:hidden;aspect-ratio:1600/533;box-shadow:0 0 0 2px transparent;transition:box-shadow .35s,transform .35s var(--ease);cursor:pointer}
@@ -364,6 +389,12 @@ html[data-theme="dark"] .home-v7 .link-arrow{color:#8DB4FF}
 .home-v7 .shelf-head-copy{ min-width:0; }
 .home-v7 .shelf-head-copy h3{ margin:0 0 4px; font-family:var(--font-head); font-weight:700; font-size:1.05rem; }
 .home-v7 .shelf-head-copy p{ margin:0; font-size:.82rem; color:var(--muted); line-height:1.45; text-wrap:balance; }
+@media (max-width:1023px){
+  .home-v7 .shelf-head{ align-items:center; }
+  .home-v7 .shelf-head-main{ align-items:center; }
+  .home-v7 .shelf-head-copy h3{ margin:0; }
+  .home-v7 .shelf-head-copy p{ display:none; }
+}
 .home-v7 .shelf-line{ display:block; }
 .home-v7 .keep{ white-space:nowrap; }
 .home-v7 .hv7-empty p{ text-wrap:balance; max-width:28ch; }
@@ -471,7 +502,7 @@ html[data-theme="dark"] .home-v7 .stars .off{ color:#334155; }
 }
 .home-v7 .mhero-card .full{
   display:flex; flex-direction:column; justify-content:flex-end; gap:6px;
-  padding:14px 16px 16px; width:auto; max-width:100%; box-sizing:border-box; pointer-events:none;
+  padding:14px 16px 40px; width:auto; max-width:100%; box-sizing:border-box; pointer-events:none;
   background:linear-gradient(180deg, transparent, rgba(6,22,66,.88));
 }
 .home-v7 .mhero-card .full a{ pointer-events:auto; align-self:flex-start; min-height:40px; }
@@ -570,6 +601,8 @@ html[data-theme="dark"] .app-shell:has(.home-v7) .site-footer{
   border-top-color:#22304A;
 }
 html[data-theme="dark"] .app-shell:has(.home-v7) .site-header{
-  background:rgba(18, 27, 46, 0.88);
-  border-bottom-color:#22304A;
+  background:rgba(11, 17, 32, 0.94);
+  border-bottom-color:rgba(148, 163, 184, 0.22);
+  backdrop-filter:blur(20px) saturate(1.5);
+  -webkit-backdrop-filter:blur(20px) saturate(1.5);
 }

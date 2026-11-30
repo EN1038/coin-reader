@@ -3524,15 +3524,21 @@ html[data-theme='light'] .writer-register-panel .writer-form-back{
 /* Reader chrome — coin-site layout, Stock Comic palette */
 .site-header{
   --site-header-h:64px;
-  position:fixed;top:0;left:0;right:0;z-index:30;width:100%;
-  background:var(--glass-bg);
-  backdrop-filter:var(--glass-blur);
-  -webkit-backdrop-filter:var(--glass-blur);
-  border-bottom:1px solid var(--glass-border);
-  box-shadow:var(--glass-shadow);
+  position:fixed;top:0;left:0;right:0;z-index:50;width:100%;
+  background:rgba(255,255,255,.94);
+  backdrop-filter:blur(20px) saturate(1.5);
+  -webkit-backdrop-filter:blur(20px) saturate(1.5);
+  border-bottom:1px solid rgba(15,31,77,.08);
+  box-shadow:0 8px 24px rgba(11,31,77,.08);
   transform:translate3d(0,0,0);
   transition:transform .34s var(--ease), box-shadow .34s var(--ease);
   will-change:transform;
+}
+html[data-theme='dark'] .site-header,
+[data-theme='dark'] .site-header{
+  background:rgba(11,17,32,.94);
+  border-bottom-color:rgba(148,163,184,.22);
+  box-shadow:0 8px 24px rgba(0,0,0,.4);
 }
 .app-shell.has-site-header > .content{
   padding-top:var(--site-header-h, 64px);
