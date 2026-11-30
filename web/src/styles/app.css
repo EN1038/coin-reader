@@ -464,7 +464,7 @@ button{cursor:pointer}
 
 .bottomnav{
   /* Floating glass dock — clear of home indicator / gesture bar */
-  --bottomnav-gap:12px;
+  --bottomnav-gap:10px;
   --bottomnav-safe:max(16px, calc(env(safe-area-inset-bottom, 0px) + 10px));
   position:fixed;z-index:40;
   left:max(var(--bottomnav-gap), env(safe-area-inset-left, 0px));
@@ -475,7 +475,7 @@ button{cursor:pointer}
   min-height:var(--bottomnav);
   height:auto;
   box-sizing:border-box;
-  padding:8px 4px 8px;
+  padding:8px 2px;
   border-radius:22px;
   border:1px solid color-mix(in srgb, var(--primary) 22%, rgba(255,255,255,.55));
   background:
@@ -487,7 +487,7 @@ button{cursor:pointer}
     0 18px 40px rgba(15, 82, 186, 0.16),
     0 2px 8px rgba(11, 31, 77, 0.06),
     inset 0 1px 0 rgba(255,255,255,.75);
-  overflow:visible;
+  overflow:hidden;
   isolation:isolate;
   flex-shrink:0;
   transform:translate3d(0,0,0);
@@ -508,15 +508,15 @@ html[data-theme='dark'] .bottomnav,
 .bottomnav a{
   position:relative;z-index:1;
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
-  min-width:0;min-height:52px;
-  padding:4px 2px;
-  font-size:11px;line-height:1.15;color:var(--text-muted);font-family:var(--font-head);font-weight:500;
+  min-width:0;width:100%;max-width:100%;min-height:52px;
+  padding:4px 1px;
+  font-size:10px;line-height:1.15;color:var(--text-muted);font-family:var(--font-head);font-weight:500;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
   transition:color var(--dur-1) var(--ease);
 }
 .bottomnav a.on{color:var(--primary);font-weight:700}
 .bottomnav .ic{
-  width:40px;height:28px;display:grid;place-items:center;border-radius:999px;flex-shrink:0;
+  width:min(40px,100%);height:28px;display:grid;place-items:center;border-radius:999px;flex-shrink:0;
   transition:background var(--dur-1) var(--ease), color var(--dur-1) var(--ease), box-shadow var(--dur-1) var(--ease);
 }
 .bottomnav a.on .ic{
@@ -4499,12 +4499,13 @@ a.topup-link:not(.header-login){
 .cm-poster:focus-visible .cm-poster-title{color:var(--primary)}
 .cat-pills{
   display:flex;flex-wrap:wrap;gap:4px;align-items:center;
-  min-width:0;max-width:100%;
+  min-width:0;max-width:100%;width:100%;
   max-height:calc(2 * (11px * 1.2 + 8px));
-  overflow:hidden;
+  overflow:hidden;box-sizing:border-box;
 }
 .cat-pill{
   display:inline-flex;align-items:center;max-width:100%;
+  box-sizing:border-box;
   font-size:11px;font-weight:650;line-height:1.2;letter-spacing:.01em;
   padding:2px 7px;border-radius:6px;
   color:var(--primary);
