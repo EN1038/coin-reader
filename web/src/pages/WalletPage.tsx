@@ -4,6 +4,7 @@ import { api } from '../lib/supabase';
 import type { LedgerEntry, LedgerKind, TopupCycleStatusInfo } from '../lib/types';
 import { useApp, errMessage } from '../context/AppContext';
 import { CoinAmount } from '../components/CoinAmount';
+import { PageLoading } from '../components/PageLoading';
 import { Topbar } from '../components/Topbar';
 import { TopupCycleBar } from '../components/TopupCycleBar';
 import { useSiteAsset } from '../context/SiteAssetsContext';
@@ -39,7 +40,7 @@ function formatWhen(iso: string): string {
 }
 
 export function WalletPage() {
-  const { user, gold, refresh } = useApp();
+  const { user, gold, refresh, loading: authLoading } = useApp();
   const goldIcon = useSiteAsset('currency_gold');
   const nav = useNavigate();
   const [ledger, setLedger] = useState<LedgerEntry[]>([]);
@@ -48,6 +49,7 @@ export function WalletPage() {
   const [promoBusy, setPromoBusy] = useState(false);
 
   useEffect(() => {
+    if (authLoading) return;
     if (!user) {
       nav('/auth/login?next=/wallet');
       return;
@@ -68,8 +70,9 @@ export function WalletPage() {
       setCycle(null);
     }
     return () => { cancelled = true; };
-  }, [user, nav, gold]);
+  }, [user, nav, gold, authLoading]);
 
+  if (authLoading) return <PageLoading variant="full" label="กำลังตรวจสอบเซสชัน…" />;
   if (!user) return null;
 
   const backTo = profilePathFor(user);

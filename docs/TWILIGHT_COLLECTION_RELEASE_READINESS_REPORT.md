@@ -16,7 +16,7 @@
 | Identity / Creator / Admin UI + PNG module | **COMPLETE** (code); logged-in browser matrix incomplete |
 | Privacy draft | Updated with real soft-close behavior |
 | Finance TD-FIN-001 | Reproduced; **Separate Fix Plan** (not applied) |
-| Auth TD-AUTH-001 | Root-cause plan (not applied) |
+| Auth TD-AUTH-001 | Fixed after this report in `web/` (hydration gate + transient session fallback). Device enforcement unchanged. |
 
 ---
 
@@ -59,7 +59,7 @@ reading_wrapped_enabled=false
 
 1. Legal: publish Privacy Addendum (or revised full policy)  
 2. Engineering: approve & apply TD-FIN-001 naming fix + regression  
-3. Engineering: approve & apply TD-AUTH-001 session restore fix + tests  
+3. Engineering: TD-AUTH-001 session restore is applied in `web/`; re-test hard refresh on Test before production  
 4. Ops: approve worker host (PM2/Docker/OS) per Runbook  
 5. QA: complete logged-in UI matrix + PNG export file-dimension proof  
 6. DBA: inspect Production migration history; apply only missing additive migrations  

@@ -6,7 +6,7 @@
 | ID | Area | Status | Notes / Fix plan |
 |----|------|--------|------------------|
 | TD-FIN-001 | Mock Top-up progress ambiguity | FIXED in migration `0100` | `apply_reader_topup_cycle` locals that collided with table columns were renamed (`v_progress`, `v_mid_awarded`, `v_bonus_total`, `v_awards`, `v_bonus_tx`). Bonus math unchanged. Regression: `backend/tests/td_fin_001_topup_cycle.mjs`. |
-| TD-AUTH-001 | Session drop on hard navigation | OPEN — root cause analyzed | Missing `onAuthStateChange` + device touch on every `getSession`. See `TWILIGHT_COLLECTION_AUTH_FIX_PLAN.md`. **Do not apply without approval.** |
+| TD-AUTH-001 | Session drop on hard navigation | FIXED | Hydration gate + auth listener + transient `getUser` fallback. Device revocation still signs out. See `TWILIGHT_COLLECTION_AUTH_FIX_PLAN.md`. |
 | TD-AUTH-002 | GoTrue synthetic user compatibility | MITIGATED | Empty token strings required (not null). Collection suites use this pattern. |
 | TD-STOR-001 | Storage API Permission | OPEN / PARTIAL | collection-assets policies verified in phase6-storage (8 policies). Broader Storage audit outside Collection still open. |
 | TD-STOR-002 | Server-side Image Validation | FIXED (Collection) | Evidence: `phase6-storage-security-suite.json` PASS 12. |
@@ -27,5 +27,5 @@
 ## Separate Fix Plans (await approval)
 
 1. **Finance:** TD-FIN-001 fixed in migration `0100` (naming only). Still apply it on Test, then Production.  
-2. **Auth:** TD-AUTH-001 hard-nav session drop  
+2. **Auth:** TD-AUTH-001 hard-nav session drop — fixed in `web/` (do not weaken device limits)  
 3. **Ops:** Worker process supervision on approved infrastructure only

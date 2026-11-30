@@ -18,7 +18,7 @@ type HistoryRow = {
 };
 
 export function LibraryPage() {
-  const { user } = useApp();
+  const { user, loading: authLoading } = useApp();
   const nav = useNavigate();
   const [sp, setSp] = useSearchParams();
   const tab = sp.get('tab') === 'history' ? 'history' : 'followed';
@@ -27,6 +27,7 @@ export function LibraryPage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    if (authLoading) return;
     if (!user) {
       nav('/auth/login?next=/library');
       return;
@@ -66,7 +67,9 @@ export function LibraryPage() {
     return () => {
       alive = false;
     };
-  }, [user, nav]);
+  }, [user, nav, authLoading]);
+
+  if (authLoading) return <PageLoading variant="full" label="กำลังตรวจสอบเซสชัน…" />;
 
   return (
     <div className="library-page">

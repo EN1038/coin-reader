@@ -69,7 +69,7 @@ Legend: **COMPLETE** | **PARTIAL** | **MISSING** | **PASS** | **FAIL** | **NOT R
 | Feature flag integration | phase6-flag PASS 10 / FAIL 1 (discover sig) | PARTIAL |
 | Privacy draft | addendum updated | COMPLETE (draft) / BLOCKED publish |
 | TD-FIN-001 | repro ambiguous progress | FAIL (finance) → Separate Fix Plan |
-| TD-AUTH-001 | analysis AppContext/getSession/device | OPEN → Separate Fix Plan |
+| TD-AUTH-001 | analysis AppContext/getSession/device | FIXED in `web/` after this matrix |
 | Full viewport matrix 375–1440 | partial screenshots only | NOT RUN |
 | Full app regression | not executed end-to-end | NOT RUN |
 | Production deploy | forbidden | BLOCKED |

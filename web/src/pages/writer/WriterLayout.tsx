@@ -131,7 +131,7 @@ function creatorCrumbs(pathname: string): { to: string; label: string }[] {
 }
 
 export function WriterLayout() {
-  const { user, gold, diamond, isMock, logout } = useApp();
+  const { user, gold, diamond, isMock, logout, loading: authLoading } = useApp();
   const loc = useLocation();
   const navigate = useNavigate();
   const [author, setAuthor] = useState<AuthorRecord | null | undefined>(undefined);
@@ -211,6 +211,8 @@ export function WriterLayout() {
   };
 
   const crumbs = useMemo(() => creatorCrumbs(loc.pathname), [loc.pathname]);
+
+  if (authLoading) return <PageLoading variant="full" label="กำลังตรวจสอบเซสชัน…" />;
 
   // Register uses auth-screen layout (same as login) — no desk chrome
   if (isRegister) {
