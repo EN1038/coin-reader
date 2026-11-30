@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { PageLoading } from './components/PageLoading';
 import { AppProvider, useApp } from './context/AppContext';
 import { AdultCatalogProvider } from './context/AdultCatalogContext';
@@ -19,6 +19,7 @@ import { PayResultPage } from './pages/PayResultPage';
 import { WalletPage } from './pages/WalletPage';
 import { LibraryPage } from './pages/LibraryPage';
 import { HistoryPage } from './pages/HistoryPage';
+import { NotificationsPage } from './pages/NotificationsPage';
 import { RankingPage } from './pages/RankingPage';
 import { MePage } from './pages/MePage';
 import { ProfilePage } from './pages/ProfilePage';
@@ -101,6 +102,12 @@ function AuthHydrationGate({ children }: { children: ReactNode }) {
   return children;
 }
 
+/** Preserve ?next= and other query params when aliasing short auth paths. */
+function RedirectKeepSearch({ to }: { to: string }) {
+  const { search } = useLocation();
+  return <Navigate to={`${to}${search}`} replace />;
+}
+
 export default function App() {
   return (
     <ThemeProvider>
@@ -121,6 +128,8 @@ export default function App() {
             <Route path="works/:slug" element={<SeriesPage />} />
             <Route path="read/novel/:workId/:chapterId" element={<ReadNovelPage />} />
             <Route path="read/manga/:workId/:chapterId" element={<ReadMangaPage />} />
+            <Route path="login" element={<RedirectKeepSearch to="/auth/login" />} />
+            <Route path="signup" element={<RedirectKeepSearch to="/auth/signup" />} />
             <Route path="auth/login" element={<LoginPage />} />
             <Route path="auth/signup" element={<SignupPage />} />
             <Route path="auth/verify" element={<VerifyEmailPage />} />
@@ -131,6 +140,7 @@ export default function App() {
             <Route path="wallet/pay/:status" element={<PayResultPage />} />
             <Route path="library" element={<LibraryPage />} />
             <Route path="history" element={<HistoryPage />} />
+            <Route path="notifications" element={<NotificationsPage />} />
             <Route path="me" element={<MePage />} />
             <Route path="u/:slug" element={<ProfilePage />} />
             <Route path="me/collection" element={<MyCollectionPage />} />

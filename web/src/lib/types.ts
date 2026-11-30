@@ -703,14 +703,27 @@ export interface TopupCycleUserRow {
   updated_at: string;
 }
 
+export type AppNotificationKind =
+  | 'admin_chapter'
+  | 'system'
+  | 'payout'
+  | 'author'
+  | 'achievement'
+  | 'collection'
+  | 'creator_reward'
+  | 'new_chapter';
+
 export interface AppNotification {
   id: string;
   user_id: string;
-  kind: 'admin_chapter' | 'system' | 'payout' | 'author';
+  kind: AppNotificationKind;
   title: string;
   body: string;
   work_id?: string | null;
   chapter_id?: string | null;
+  work_slug?: string | null;
+  work_kind?: 'manga' | 'novel' | null;
+  chapter_number?: number | null;
   created_at: string;
   read: boolean;
 }

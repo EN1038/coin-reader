@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { LEGAL_ENTITY_NAME, PRODUCT_NAME } from '../lib/brand';
-import { BrandLogo, BrandMascot } from './BrandAssets';
+import { BrandLogo } from './BrandAssets';
 
 export function SiteFooter() {
   return (
@@ -8,7 +8,6 @@ export function SiteFooter() {
       <div className="site-footer-inner">
         <div className="site-footer-brand">
           <Link to="/" className="site-footer-logo" aria-label={PRODUCT_NAME}>
-            <BrandMascot size="sm" className="footer-mascot" />
             <BrandLogo variant="topbar" size="md" className="site-footer-logo-img" />
           </Link>
           <p className="site-footer-tagline">

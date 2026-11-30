@@ -10,7 +10,7 @@ import { devicesFromLimitError } from '../lib/device';
 import { MockBanner } from '../components/MockBanner';
 import { BrandLogo } from '../components/BrandAssets';
 import { PasswordInput } from '../components/PasswordInput';
-import { IconGoogle, IconLine, IconLogIn } from '../components/icons';
+import { IconLogIn } from '../components/icons';
 import { toast } from '../components/Toast';
 import { api } from '../lib/supabase';
 
@@ -153,18 +153,8 @@ export function LoginPage() {
             )}
           </button>
         </form>
-        <div className="stack mt-4 auth-oauth">
-          <button type="button" className="btn btn-ghost btn-block auth-oauth-btn" onClick={() => alert('ยังไม่เชื่อมต่อ Google ใน MVP mock')}>
-            <IconGoogle size={20} className="auth-oauth-ic" />
-            <span>ดำเนินการต่อด้วย Google</span>
-          </button>
-          <button type="button" className="btn btn-ghost btn-block auth-oauth-btn" onClick={() => alert('ยังไม่เชื่อมต่อ LINE ใน MVP mock')}>
-            <IconLine size={20} className="auth-oauth-ic" />
-            <span>ดำเนินการต่อด้วย LINE</span>
-          </button>
-        </div>
-        <p className="center muted mt-4" style={{ fontSize: 14 }}>
-          ยังไม่มีบัญชี? <Link to={`/auth/signup?next=${encodeURIComponent(next)}`} style={{ fontWeight: 600 }}>สมัคร</Link>
+        <p className="auth-footer muted">
+          ยังไม่มีบัญชี? <Link to={`/auth/signup?next=${encodeURIComponent(next)}`}>สมัคร</Link>
         </p>
       </div>
 

@@ -220,11 +220,14 @@ export interface ActivityLogEntry {
 export interface AppNotification {
   id: string;
   user_id: string;
-  kind: 'admin_chapter' | 'system' | 'payout' | 'author';
+  kind: import('../types').AppNotificationKind;
   title: string;
   body: string;
   work_id?: string;
   chapter_id?: string;
+  work_slug?: string | null;
+  work_kind?: 'manga' | 'novel' | null;
+  chapter_number?: number | null;
   created_at: string;
   read: boolean;
 }
@@ -2202,6 +2205,9 @@ export const mockDb = {
         is_example_data: true,
       };
       state.writerChapters[i] = next;
+      if (next.status === 'published' && prev.status !== 'published') {
+        mockDb.notifyBookshelfNewChapter(next.id);
+      }
       mockDb.pushActivityLog({
         actor_id: actorId,
         actor_name: actorName,
@@ -2250,6 +2256,7 @@ export const mockDb = {
     });
     save(state);
     mockDb.syncReaderCatalog();
+    if (row.status === 'published') mockDb.notifyBookshelfNewChapter(row.id);
     return row;
   },
 
@@ -2413,12 +2420,15 @@ export const mockDb = {
     if (i < 0) throw new Error('NOT_FOUND');
     const prev = state.writerWorks[i];
     const now = nowIso();
+    const newlyPublished: string[] = [];
     if (status === 'published') {
-      state.writerChapters = state.writerChapters.map((c) => (
-        c.work_id === workId && c.status === 'pending_review'
-          ? { ...c, status: 'published' as const, updated_at: now }
-          : c
-      ));
+      state.writerChapters = state.writerChapters.map((c) => {
+        if (c.work_id === workId && c.status === 'pending_review') {
+          newlyPublished.push(c.id);
+          return { ...c, status: 'published' as const, updated_at: now };
+        }
+        return c;
+      });
     }
     if (status === 'draft' && prev.status === 'pending_review') {
       state.writerChapters = state.writerChapters.map((c) => (
@@ -2451,6 +2461,9 @@ export const mockDb = {
     });
     save(state);
     mockDb.syncReaderCatalog();
+    for (const chapterId of newlyPublished) {
+      mockDb.notifyBookshelfNewChapter(chapterId);
+    }
     return state.writerWorks[i];
   },
 
@@ -2794,6 +2807,16 @@ export const mockDb = {
     if (changed) save(state);
   },
 
+  markNotificationRead(userId: string, id: string): boolean {
+    const i = state.notifications.findIndex((n) => n.id === id && n.user_id === userId);
+    if (i < 0) return false;
+    if (!state.notifications[i].read) {
+      state.notifications[i] = { ...state.notifications[i], read: true };
+      save(state);
+    }
+    return true;
+  },
+
   notifyUser(input: {
     user_id: string;
     kind: AppNotification['kind'];
@@ -2801,6 +2824,9 @@ export const mockDb = {
     body: string;
     work_id?: string;
     chapter_id?: string;
+    work_slug?: string | null;
+    work_kind?: 'manga' | 'novel' | null;
+    chapter_number?: number | null;
   }): AppNotification {
     const row: AppNotification = {
       id: uid('ntf'),
@@ -2810,12 +2836,50 @@ export const mockDb = {
       body: input.body.trim(),
       work_id: input.work_id,
       chapter_id: input.chapter_id,
+      work_slug: input.work_slug ?? null,
+      work_kind: input.work_kind ?? null,
+      chapter_number: input.chapter_number ?? null,
       created_at: nowIso(),
       read: false,
     };
     state.notifications = [row, ...state.notifications];
     save(state);
     return row;
+  },
+
+  /** Notify bookshelf followers when a chapter becomes published (mock mirror of DB trigger). */
+  notifyBookshelfNewChapter(chapterId: string) {
+    const chapter =
+      state.writerChapters.find((c) => c.id === chapterId)
+      ?? mockDb.chapters.find((c) => c.id === chapterId);
+    if (!chapter || chapter.status !== 'published') return;
+    const work =
+      state.writerWorks.find((w) => w.id === chapter.work_id)
+      ?? mockDb.works.find((w) => w.id === chapter.work_id);
+    if (!work || (work as { status?: string }).status === 'draft') return;
+    const author = state.authorsRegistry.find((a) => a.id === (work as { author_id?: string }).author_id);
+    const followers = state.bookshelf.filter((b) => b.work_id === chapter.work_id);
+    const title = `ตอนใหม่ · ${(work as { title?: string }).title ?? 'เรื่อง'}`;
+    const body = chapter.title?.trim()
+      ? `ตอนที่ ${chapter.number} · ${chapter.title}`
+      : `อัปเดตตอนที่ ${chapter.number} แล้ว — แตะเพื่ออ่าน`;
+    for (const b of followers) {
+      if (author?.user_id && b.user_id === author.user_id) continue;
+      if (state.notifications.some((n) => n.user_id === b.user_id && n.chapter_id === chapter.id && n.kind === 'new_chapter')) {
+        continue;
+      }
+      mockDb.notifyUser({
+        user_id: b.user_id,
+        kind: 'new_chapter',
+        title,
+        body,
+        work_id: chapter.work_id,
+        chapter_id: chapter.id,
+        work_slug: (work as { slug?: string }).slug ?? null,
+        work_kind: (work as { kind?: 'manga' | 'novel' }).kind ?? 'manga',
+        chapter_number: chapter.number,
+      });
+    }
   },
 
   /** แอดมินแจ้ง Creator ว่าตอนมีปัญหา */

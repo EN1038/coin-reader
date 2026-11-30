@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { Work } from '../../lib/types';
 import { BrandMascot } from '../BrandAssets';
-import { IconChevronRight } from '../icons';
+import { IconChevronLeft, IconChevronRight } from '../icons';
 import { HomeBookCover, StarScore } from './HomeBookCover';
 import { SlidingTabs } from './SlidingTabs';
 
@@ -13,6 +13,40 @@ const TABS: { key: TabKey; label: string; short: string; moreTo: string }[] = [
   { key: 'fav', label: 'ผู้คนชื่นชอบ ประจำสัปดาห์', short: 'ชื่นชอบ', moreTo: '/discover?sort=rating' },
   { key: 'mark', label: 'บุ๊คมาร์ค ประจำสัปดาห์', short: 'บุ๊คมาร์ค', moreTo: '/discover' },
 ];
+
+const WEEKLY_SIZE = 10;
+/** Continuous drift speed (px / second) via GPU transform. */
+const AUTO_SPEED = 24;
+
+function WeeklyCard({
+  work,
+  copy,
+}: {
+  work: Work;
+  copy: number;
+}) {
+  return (
+    <Link
+      to={`/works/${work.slug}`}
+      className="lift weekly-card"
+      style={{ textDecoration: 'none' }}
+      tabIndex={copy > 0 ? -1 : undefined}
+      aria-hidden={copy > 0}
+    >
+      <HomeBookCover
+        title={work.title}
+        coverUrl={work.cover_url}
+        work={work}
+        badge={work.is_new ? <span className="badge-new">ใหม่</span> : undefined}
+      />
+      <strong className="weekly-card-title">{work.title}</strong>
+      <div className="weekly-card-meta">
+        <span className="weekly-card-author muted">{work.author_name || '—'}</span>
+        <StarScore score={work.score} />
+      </div>
+    </Link>
+  );
+}
 
 export function WeeklyCuratedTabs({
   best,
@@ -26,9 +60,56 @@ export function WeeklyCuratedTabs({
   loading?: boolean;
 }) {
   const [tab, setTab] = useState<TabKey>('best');
+  const [paused, setPaused] = useState(false);
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const trackRef = useRef<HTMLDivElement>(null);
+  const offsetRef = useRef(0);
   const map: Record<TabKey, Work[]> = { best, fav: loved, mark: bookmarks };
-  const works = map[tab].slice(0, 5);
+  const works = map[tab].slice(0, WEEKLY_SIZE);
   const moreTo = TABS.find((t) => t.key === tab)?.moreTo || '/discover';
+  const canLoop = works.length >= 4;
+  const reduced = useMemo(
+    () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+    [],
+  );
+
+  const applyOffset = (next: number) => {
+    const track = trackRef.current;
+    if (!track) return;
+    const half = canLoop ? track.scrollWidth / 2 : 0;
+    let x = next;
+    if (canLoop && half > 0) {
+      while (x >= half) x -= half;
+      while (x < 0) x += half;
+    }
+    offsetRef.current = x;
+    track.style.transform = `translate3d(${-x}px, 0, 0)`;
+  };
+
+  const nudge = (dir: -1 | 1) => {
+    const viewport = viewportRef.current;
+    if (!viewport) return;
+    applyOffset(offsetRef.current + Math.max(viewport.clientWidth * 0.7, 140) * dir);
+  };
+
+  useEffect(() => {
+    offsetRef.current = 0;
+    if (trackRef.current) trackRef.current.style.transform = 'translate3d(0,0,0)';
+  }, [tab]);
+
+  useEffect(() => {
+    if (reduced || paused || !canLoop || loading) return undefined;
+    let raf = 0;
+    let last = performance.now();
+    const tick = (now: number) => {
+      const dt = Math.min(48, now - last);
+      last = now;
+      applyOffset(offsetRef.current + (AUTO_SPEED * dt) / 1000);
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(raf);
+  }, [paused, canLoop, reduced, loading, tab, works.length]);
 
   return (
     <section className="card hv7-card-pad reveal" aria-label="รายการประจำสัปดาห์">
@@ -55,8 +136,8 @@ export function WeeklyCuratedTabs({
       </div>
 
       {loading ? (
-        <div className="weekly-grid" aria-hidden>
-          {Array.from({ length: 5 }).map((_, i) => (
+        <div className="weekly-grid weekly-rail" aria-hidden>
+          {Array.from({ length: 6 }).map((_, i) => (
             <div key={i} className="hv7-skel" style={{ aspectRatio: '5/7' }} />
           ))}
         </div>
@@ -66,24 +147,51 @@ export function WeeklyCuratedTabs({
           <p>ยังไม่มีรายการในแท็บนี้</p>
         </div>
       ) : (
-        <div className="weekly-grid noscroll fx-in" key={tab}>
-          {works.map((w) => (
-            <Link key={w.id} to={`/works/${w.slug}`} className="lift weekly-card" style={{ textDecoration: 'none' }}>
-              <HomeBookCover
-                title={w.title}
-                coverUrl={w.cover_url}
-                work={w}
-                badge={w.is_new ? <span className="badge-new">ใหม่</span> : undefined}
-              />
-              <strong className="weekly-card-title">
-                {w.title}
-              </strong>
-              <div className="weekly-card-meta">
-                <span className="weekly-card-author muted">{w.author_name || '—'}</span>
-                <StarScore score={w.score} />
-              </div>
-            </Link>
-          ))}
+        <div
+          className={`weekly-rail-wrap${paused ? ' is-paused' : ''}`}
+          onMouseEnter={() => setPaused(true)}
+          onMouseLeave={() => setPaused(false)}
+          onFocusCapture={() => setPaused(true)}
+          onBlurCapture={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node)) setPaused(false);
+          }}
+        >
+          {works.length > 5 ? (
+            <>
+              <button
+                type="button"
+                className="weekly-rail-nav is-prev"
+                aria-label="เลื่อนไปทางซ้าย"
+                onClick={() => nudge(-1)}
+              >
+                <IconChevronLeft size={18} />
+              </button>
+              <button
+                type="button"
+                className="weekly-rail-nav is-next"
+                aria-label="เลื่อนไปทางขวา"
+                onClick={() => nudge(1)}
+              >
+                <IconChevronRight size={18} />
+              </button>
+            </>
+          ) : null}
+          <div className="weekly-marquee-viewport" ref={viewportRef}>
+            <div
+              className={`weekly-marquee-track${canLoop ? ' is-looping' : ''}`}
+              ref={trackRef}
+              key={tab}
+            >
+              {works.map((w) => (
+                <WeeklyCard key={`a-${w.id}`} work={w} copy={0} />
+              ))}
+              {canLoop
+                ? works.map((w) => (
+                    <WeeklyCard key={`b-${w.id}`} work={w} copy={1} />
+                  ))
+                : null}
+            </div>
+          </div>
         </div>
       )}
     </section>

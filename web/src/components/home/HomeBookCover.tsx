@@ -4,7 +4,7 @@ import { Cover } from '../CoverCard';
 import { IconStar } from '../icons';
 import { AgeRatingBadge } from '../AgeRatingBadge';
 
-/** Homepage / rails book cover — same book frame as global `Cover`. */
+/** Homepage / rails cover — same rounded card frame as global `Cover`. */
 export function HomeBookCover({
   title,
   coverUrl,

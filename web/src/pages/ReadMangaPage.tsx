@@ -87,22 +87,8 @@ export function ReadMangaPage() {
           }
         }
 
-        const known = Number(c.page_count ?? 0);
-        const urls: MangaPageUrl[] = [];
-        const limit = known > 0 ? known : 500;
-        const [, chs] = await Promise.all([
-          (async () => {
-            for (let i = 1; i <= limit; i++) {
-              try {
-                urls.push(await api.getMangaPageUrl(chapterId, i));
-              } catch (err) {
-                if (known > 0 || i === 1) {
-                  if (i === 1) throw err instanceof Error ? err : new Error('no pages');
-                }
-                break;
-              }
-            }
-          })(),
+        const [urls, chs] = await Promise.all([
+          api.getMangaPageUrls(chapterId),
           api.listChapters(workId).catch(() => [] as Chapter[]),
         ]);
         if (cancelled) return;

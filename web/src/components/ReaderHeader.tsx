@@ -1,10 +1,8 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Link, NavLink, useLocation } from 'react-router-dom';
+import { useEffect, useState, type ReactNode } from 'react';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { CoinPill } from './CoinPill';
 import {
-  CategoryIcon,
   IconBell,
-  IconChevronDown,
   IconFolder,
   IconHome,
   IconPlus,
@@ -17,11 +15,11 @@ import { BrandLogo } from './BrandAssets';
 import { AdultNavToggle } from './AdultNavToggle';
 import { ThemeToggle } from './ThemeToggle';
 import { UserAvatar } from './UserAvatar';
-import { useAdultCatalog } from '../context/AdultCatalogContext';
 import { useApp } from '../context/AppContext';
 import { relativeTime } from '../lib/format';
+import { notificationHref } from '../lib/notifications';
 import { api } from '../lib/supabase';
-import type { AppNotification, Category } from '../lib/types';
+import type { AppNotification } from '../lib/types';
 
 type NavItem = {
   to: string;
@@ -41,13 +39,10 @@ const LINKS: NavItem[] = [
 
 export function ReaderHeader() {
   const location = useLocation();
+  const nav = useNavigate();
   const { user } = useApp();
-  const { revision: adultRevision } = useAdultCatalog();
   const [notifyOpen, setNotifyOpen] = useState(false);
-  const [catsOpen, setCatsOpen] = useState(false);
-  const [categories, setCategories] = useState<Category[]>([]);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
-  const catsRef = useRef<HTMLDivElement>(null);
   const unread = notifications.filter((n) => !n.read).length;
 
   useEffect(() => {
@@ -64,38 +59,26 @@ export function ReaderHeader() {
         if (!cancelled) setNotifications([]);
       });
     return () => { cancelled = true; };
-  }, [user]);
-
-  const catParam = new URLSearchParams(location.search).get('category') || '';
-  const catsActive = location.pathname.startsWith('/discover');
+  }, [user, location.pathname]);
 
   useEffect(() => {
-    let alive = true;
-    api.listCategories(true)
-      .then((list) => {
-        if (alive) setCategories(list);
-      })
-      .catch(() => {
-        if (alive) setCategories([]);
-      });
-    return () => {
-      alive = false;
-    };
-  }, [adultRevision]);
-
-  useEffect(() => {
-    setCatsOpen(false);
     setNotifyOpen(false);
   }, [location.pathname, location.search]);
 
-  useEffect(() => {
-    if (!catsOpen) return;
-    function onDoc(e: MouseEvent) {
-      if (!catsRef.current?.contains(e.target as Node)) setCatsOpen(false);
+  async function openNotification(n: AppNotification) {
+    setNotifyOpen(false);
+    const href = notificationHref(n);
+    if (!n.read && api.markNotificationRead) {
+      try {
+        await api.markNotificationRead(n.id);
+        setNotifications((prev) => prev.map((row) => (row.id === n.id ? { ...row, read: true } : row)));
+      } catch {
+        /* still navigate */
+      }
     }
-    document.addEventListener('mousedown', onDoc);
-    return () => document.removeEventListener('mousedown', onDoc);
-  }, [catsOpen]);
+    if (href) nav(href);
+    else nav('/notifications');
+  }
 
   return (
     <header className="site-header">
@@ -114,47 +97,14 @@ export function ReaderHeader() {
             <span>หน้าแรก</span>
           </NavLink>
 
-          <div className={`desk-nav-dd${catsOpen ? ' open' : ''}`} ref={catsRef}>
-            <button
-              type="button"
-              className={`desk-nav-trigger${catsActive ? ' on' : ''}`}
-              aria-expanded={catsOpen}
-              aria-haspopup="menu"
-              onClick={() => {
-                setNotifyOpen(false);
-                setCatsOpen((v) => !v);
-              }}
-            >
-              <IconFolder size={16} className="desk-nav-ic" />
-              <span>หมวดหมู่</span>
-              <IconChevronDown size={14} className="desk-nav-chevron" />
-            </button>
-            {catsOpen && (
-              <div className="desk-nav-menu" role="menu" aria-label="หมวดหมู่">
-                <Link
-                  to="/discover"
-                  role="menuitem"
-                  className={!catParam ? 'on' : undefined}
-                  onClick={() => setCatsOpen(false)}
-                >
-                  <IconFolder size={15} className="desk-nav-menu-ic" />
-                  ทั้งหมด
-                </Link>
-                {categories.map((cat) => (
-                  <Link
-                    key={cat.id}
-                    to={`/discover?category=${encodeURIComponent(cat.name)}`}
-                    role="menuitem"
-                    className={catParam === cat.name ? 'on' : undefined}
-                    onClick={() => setCatsOpen(false)}
-                  >
-                    <CategoryIcon name={cat.icon_key} size={15} className="desk-nav-menu-ic" />
-                    {cat.name}
-                  </Link>
-                ))}
-              </div>
-            )}
-          </div>
+          <NavLink
+            to="/discover"
+            className={({ isActive }) => (isActive ? 'on' : undefined)}
+            onClick={() => setNotifyOpen(false)}
+          >
+            <IconFolder size={16} className="desk-nav-ic" />
+            <span>หมวดหมู่</span>
+          </NavLink>
 
           {LINKS.map((l) => (
             <NavLink
@@ -179,10 +129,7 @@ export function ReaderHeader() {
             to="/discover"
             className="icon-btn header-search-btn"
             aria-label="ค้นหา"
-            onClick={() => {
-              setCatsOpen(false);
-              setNotifyOpen(false);
-            }}
+            onClick={() => setNotifyOpen(false)}
           >
             <IconSearch size={20} />
           </Link>
@@ -191,20 +138,9 @@ export function ReaderHeader() {
               <button
                 type="button"
                 className="icon-btn header-tool-btn"
-                aria-label="การแจ้งเตือน"
+                aria-label={unread ? `การแจ้งเตือน ${unread} ยังไม่อ่าน` : 'การแจ้งเตือน'}
                 aria-expanded={notifyOpen}
-                onClick={() => {
-                  setCatsOpen(false);
-                  const next = !notifyOpen;
-                  setNotifyOpen(next);
-                  if (next && api.markNotificationsRead) {
-                    void api.markNotificationsRead()
-                      .then(() => {
-                        setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
-                      })
-                      .catch(() => undefined);
-                  }
-                }}
+                onClick={() => setNotifyOpen((v) => !v)}
               >
                 <IconBell size={20} />
                 {unread > 0 && <span className="notify-dot" aria-hidden>{unread > 9 ? '9+' : unread}</span>}
@@ -215,16 +151,22 @@ export function ReaderHeader() {
                     <ul className="notify-list">
                       {notifications.slice(0, 8).map((n) => (
                         <li key={n.id}>
-                          <strong>{n.title}</strong>
-                          <p>{n.body}</p>
-                          <span>{relativeTime(n.created_at)}</span>
+                          <button
+                            type="button"
+                            className={`notify-list-btn${n.read ? '' : ' is-unread'}`}
+                            onClick={() => void openNotification(n)}
+                          >
+                            <strong>{n.title}</strong>
+                            <p>{n.body}</p>
+                            <span>{relativeTime(n.created_at)}</span>
+                          </button>
                         </li>
                       ))}
                     </ul>
                   ) : (
                     <p>ยังไม่มีการแจ้งเตือนใหม่</p>
                   )}
-                  <Link to="/discover" onClick={() => setNotifyOpen(false)}>ไปค้นพบเรื่อง</Link>
+                  <Link to="/notifications" onClick={() => setNotifyOpen(false)}>ดูทั้งหมด</Link>
                 </div>
               )}
             </div>

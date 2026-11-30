@@ -22,12 +22,23 @@ export interface HeroComicItem {
 }
 
 const AUTO_MS = 6500;
+/** Max side depth shown in the turbine (center ±2). */
+const MAX_SLOT = 2;
+
+/** Shortest signed circular distance from active → index, clamped for turbine slots. */
+function turbineSlot(index: number, active: number, count: number): number | null {
+  if (count <= 1) return 0;
+  let d = ((index - active) % count + count) % count;
+  if (d > count / 2) d -= count;
+  if (Math.abs(d) > MAX_SLOT) return null;
+  return d;
+}
 
 export function HeroAccordion({ items, loading }: { items: HeroComicItem[]; loading?: boolean }) {
   const navigate = useNavigate();
   const heroFallback = useSiteAsset('hero_fallback');
   const count = items.length;
-  const defaultActive = count >= 3 ? Math.min(2, count - 1) : 0;
+  const defaultActive = 0;
   const [active, setActive] = useState(defaultActive);
   const [paused, setPaused] = useState(false);
   const [runKey, setRunKey] = useState(0);
@@ -97,10 +108,15 @@ export function HeroAccordion({ items, loading }: { items: HeroComicItem[]; load
     setRunKey((k) => k + 1);
   };
 
+  const goTo = (index: number) => {
+    setActive(index);
+    setRunKey((k) => k + 1);
+  };
+
   return (
     <section aria-label="แบนเนอร์โปรโมท">
       <div
-        className={`acc hv7-desktop-only${paused ? ' paused' : ''}${single ? ' is-single' : ''}`}
+        className={`acc turbine hv7-desktop-only${paused ? ' paused' : ''}${single ? ' is-single' : ''}`}
         onMouseEnter={() => setPaused(true)}
         onMouseLeave={() => setPaused(false)}
         onFocusCapture={() => setPaused(true)}
@@ -108,118 +124,145 @@ export function HeroAccordion({ items, loading }: { items: HeroComicItem[]; load
           if (!e.currentTarget.contains(e.relatedTarget as Node)) setPaused(false);
         }}
       >
-        {items.map((item, index) => {
-          const isActive = index === active || single;
-          const art = item.imageUrl || heroFallback;
-          const badge = item.badge?.trim() || '';
-          const title = item.title?.trim() || '';
-          const synopsis = item.synopsis?.trim() || '';
-          const cta = item.ctaLabel?.trim() || '';
-          const hasOverlay = Boolean(badge || title || synopsis || cta);
-          return (
-            <article
-              key={item.id}
-              className={`panel${isActive ? ' active run' : ''}`}
-              style={single ? { flexGrow: 1 } : undefined}
-              tabIndex={0}
-              role="button"
-              aria-pressed={isActive}
-              aria-label={itemAria(item)}
-              onClick={(e) => {
-                if ((e.target as HTMLElement).closest('a')) return;
-                if (!isActive && !single) {
-                  setActive(index);
-                  setRunKey((k) => k + 1);
-                  return;
-                }
-                openItem(item);
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  if (!isActive && !single) {
-                    setActive(index);
-                    setRunKey((k) => k + 1);
-                  } else {
-                    openItem(item);
+        <div className="turbine-stage">
+          {items.map((item, index) => {
+            const slot = turbineSlot(index, active, count);
+            if (slot === null && !single) return null;
+            const isActive = index === active || single;
+            const art = item.imageUrl || heroFallback;
+            const badge = item.badge?.trim() || '';
+            const title = item.title?.trim() || '';
+            const synopsis = item.synopsis?.trim() || '';
+            const cta = item.ctaLabel?.trim() || '';
+            const hasOverlay = Boolean(badge || title || synopsis || cta);
+            const slotAttr = single ? 0 : (slot ?? 0);
+            return (
+              <article
+                key={item.id}
+                className={`panel${isActive ? ' active run' : ''}`}
+                data-slot={slotAttr}
+                tabIndex={0}
+                role="button"
+                aria-pressed={isActive}
+                aria-label={itemAria(item)}
+                onClick={(e) => {
+                  if ((e.target as HTMLElement).closest('a,button')) return;
+                  if (!isActive) {
+                    goTo(index);
+                    return;
                   }
-                }
-                if (e.key === 'ArrowRight') {
-                  e.preventDefault();
-                  setActive((i) => (i + 1) % count);
-                  setRunKey((k) => k + 1);
-                }
-                if (e.key === 'ArrowLeft') {
-                  e.preventDefault();
-                  setActive((i) => (i - 1 + count) % count);
-                  setRunKey((k) => k + 1);
-                }
-              }}
-              onPointerMove={(e) => onParallax(e, isActive)}
-            >
-              <img
-                className="art"
-                src={art}
-                alt=""
-                draggable={false}
-                onError={(e) => {
-                  const el = e.currentTarget;
-                  if (el.dataset.fallback === '1') return;
-                  el.dataset.fallback = '1';
-                  el.src = heroFallback;
+                  openItem(item);
                 }}
-              />
-              <div className="shade" aria-hidden />
-              {hasOverlay ? <div className="shade-active" aria-hidden /> : null}
-              {!single && (
-                <div className="mini">
-                  <span className="chip-num">{index + 1}/{count}</span>
-                  {badge ? (
-                    <div style={{ marginTop: 8 }}>
-                      <span className="tag tag-promo">{badge}</span>
-                    </div>
-                  ) : null}
-                  {title ? (
-                    <strong className="clamp2" style={{ color: '#fff', marginTop: 8, display: 'block', textShadow: '0 2px 10px rgba(0,0,0,.55)' }}>
-                      {title}
-                    </strong>
-                  ) : null}
-                </div>
-              )}
-              {hasOverlay ? (
-                <div className="full">
-                  {badge ? (
-                    <div className="stg">
-                      <span className="tag tag-promo">{badge}</span>
-                    </div>
-                  ) : null}
-                  {title ? (
-                    <h2 className="stg hero-title" style={{ margin: badge ? '8px 0 6px' : '0 0 6px' }}>
-                      {title}
-                    </h2>
-                  ) : null}
-                  {synopsis ? (
-                    <p className="stg clamp2" style={{ color: 'rgba(255,255,255,.88)', margin: '0 0 14px', fontSize: '.95rem' }}>
-                      {synopsis}
-                    </p>
-                  ) : null}
-                  {cta ? (
-                    <div className="stg" style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
-                      <Link
-                        to={item.href}
-                        className="btn-cobalt"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        {cta}
-                      </Link>
-                    </div>
-                  ) : null}
-                </div>
-              ) : null}
-              {!reduced && <div className="progress" aria-hidden><i key={runKey} /></div>}
-            </article>
-          );
-        })}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    if (!isActive) goTo(index);
+                    else openItem(item);
+                  }
+                  if (e.key === 'ArrowRight') {
+                    e.preventDefault();
+                    step(1);
+                  }
+                  if (e.key === 'ArrowLeft') {
+                    e.preventDefault();
+                    step(-1);
+                  }
+                }}
+                onPointerMove={(e) => onParallax(e, isActive)}
+              >
+                <img
+                  className="art"
+                  src={art}
+                  alt=""
+                  draggable={false}
+                  onError={(e) => {
+                    const el = e.currentTarget;
+                    if (el.dataset.fallback === '1') return;
+                    el.dataset.fallback = '1';
+                    el.src = heroFallback;
+                  }}
+                />
+                <div className="shade" aria-hidden />
+                {hasOverlay && isActive ? <div className="shade-active" aria-hidden /> : null}
+                {hasOverlay && isActive ? (
+                  <div className="full">
+                    {badge ? (
+                      <div className="stg">
+                        <span className="tag tag-promo">{badge}</span>
+                      </div>
+                    ) : null}
+                    {title ? (
+                      <h2 className="stg hero-title" style={{ margin: badge ? '8px 0 6px' : '0 0 6px' }}>
+                        {title}
+                      </h2>
+                    ) : null}
+                    {synopsis ? (
+                      <p className="stg clamp2" style={{ color: 'rgba(255,255,255,.88)', margin: '0 0 14px', fontSize: '.95rem' }}>
+                        {synopsis}
+                      </p>
+                    ) : null}
+                    {cta ? (
+                      <div className="stg" style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+                        <Link
+                          to={item.href}
+                          className="btn-cobalt"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          {cta}
+                        </Link>
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
+                {isActive && !reduced ? (
+                  <div className="progress" aria-hidden><i key={runKey} /></div>
+                ) : null}
+              </article>
+            );
+          })}
+        </div>
+        {!single && (
+          <>
+            <button
+              type="button"
+              className="acc-nav is-prev"
+              aria-label="แบนเนอร์ก่อนหน้า"
+              onClick={(e) => {
+                e.stopPropagation();
+                step(-1);
+              }}
+            >
+              <IconChevronLeft size={18} />
+            </button>
+            <button
+              type="button"
+              className="acc-nav is-next"
+              aria-label="แบนเนอร์ถัดไป"
+              onClick={(e) => {
+                e.stopPropagation();
+                step(1);
+              }}
+            >
+              <IconChevronRight size={18} />
+            </button>
+            <div className="acc-dots" role="tablist" aria-label="เลือกแบนเนอร์">
+              {items.map((item, index) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="tab"
+                  className={index === active ? 'on' : undefined}
+                  aria-label={itemAria(item)}
+                  aria-selected={index === active}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    goTo(index);
+                  }}
+                />
+              ))}
+            </div>
+          </>
+        )}
       </div>
 
       <div
@@ -331,8 +374,7 @@ export function HeroAccordion({ items, loading }: { items: HeroComicItem[]; load
                     aria-selected={index === active}
                     onClick={(e) => {
                       e.stopPropagation();
-                      setActive(index);
-                      setRunKey((k) => k + 1);
+                      goTo(index);
                     }}
                   />
                 ))}

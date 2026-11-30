@@ -25,7 +25,7 @@ export function Cover({
       src={src}
       alt={work.title}
       width={240}
-      height={336}
+      height={320}
       sizes="(max-width: 720px) 42vw, 160px"
       loading="lazy"
       decoding="async"

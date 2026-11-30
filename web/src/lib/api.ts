@@ -80,6 +80,8 @@ export interface CoinReaderApi {
     expected_price: number;
   }): Promise<UnlockResult>;
   getMangaPageUrl(chapterId: string, pageNumber: number): Promise<MangaPageUrl>;
+  /** Batch-sign every page for a chapter (one unlock check + one pages query + createSignedUrls). */
+  getMangaPageUrls(chapterId: string): Promise<MangaPageUrl[]>;
   listBookshelf(): Promise<BookshelfItem[]>;
   toggleBookshelf(workId: string): Promise<boolean>;
   inBookshelf(workId: string): Promise<boolean>;
@@ -489,6 +491,7 @@ export interface CoinReaderApi {
   }): Promise<import('./types').AppNotification>;
   listNotifications?(limit?: number): Promise<import('./types').AppNotification[]>;
   markNotificationsRead?(): Promise<number>;
+  markNotificationRead?(id: string): Promise<boolean>;
   adminCategoryWorkCounts?(): Promise<Record<string, number>>;
   adminSetWriterTier?(authorId: string, tierId: string, reason: string, lockMonths?: number | null): Promise<unknown>;
   listWriterTierDefs?(): Promise<WriterTierDefRow[]>;

@@ -16,9 +16,15 @@ import { LatestUpdatesSection } from '../components/home/LatestUpdatesSection';
 import { PopularityRankingCard } from '../components/home/PopularityRankingCard';
 import { WeeklyCuratedTabs } from '../components/home/WeeklyCuratedTabs';
 
-const RAIL_SIZE = 12;
-const UPDATES_SIZE = 20;
+const RAIL_SIZE = 10;
+const UPDATES_FETCH = 40;
+const UPDATES_POOL = 80;
 const HERO_SIZE = 5;
+const SHELF_SIZE = 30;
+
+function byLatestUpdate(a: Work, b: Work) {
+  return +new Date(b.latest_at) - +new Date(a.latest_at);
+}
 
 function isTranslated(w: Work) {
   return w.origin === 'translation';
@@ -127,7 +133,7 @@ export function HomePage() {
   useEffect(() => {
     let alive = true;
     setUpdatesLoading(true);
-    api.listRecentUpdates(UPDATES_SIZE)
+    api.listRecentUpdates(UPDATES_FETCH)
       .then((rows) => {
         if (alive) setUpdates(rows);
       })
@@ -204,12 +210,12 @@ export function HomePage() {
   );
 
   const translatedShelf = useMemo(
-    () => works.filter(isTranslated).slice(0, 3),
+    () => works.filter(isTranslated).sort(byLatestUpdate).slice(0, SHELF_SIZE),
     [works],
   );
 
   const canvasShelf = useMemo(
-    () => works.filter((w) => !isTranslated(w)).slice(0, 3),
+    () => works.filter((w) => w.origin === 'original').sort(byLatestUpdate).slice(0, SHELF_SIZE),
     [works],
   );
 
@@ -242,11 +248,10 @@ export function HomePage() {
   );
 
   const fallbackUpdates = useMemo(() => {
-    if (updates.length > 0) return updates;
-    return [...works]
-      .sort((a, b) => +new Date(b.latest_at) - +new Date(a.latest_at))
-      .slice(0, UPDATES_SIZE)
-      .map((work) => ({ work, episodes: [] as SeriesUpdate['episodes'] }));
+    const byId = new Map(updates.map((row) => [row.work.id, row]));
+    const sorted = [...works].sort(byLatestUpdate).slice(0, UPDATES_POOL);
+    if (sorted.length === 0) return updates.slice(0, UPDATES_POOL);
+    return sorted.map((work) => byId.get(work.id) ?? { work, episodes: [] as SeriesUpdate['episodes'] });
   }, [updates, works]);
 
   return (
@@ -260,12 +265,6 @@ export function HomePage() {
         />
         <div className="hv7-main-grid">
           <div className="hv7-main-col">
-            <WeeklyCuratedTabs
-              best={weeklyBest}
-              loved={weeklyLoved}
-              bookmarks={weeklyBookmarks}
-              loading={loading}
-            />
             <LatestUpdatesSection
               updates={fallbackUpdates}
               loading={updatesLoading && loading}
@@ -281,6 +280,12 @@ export function HomePage() {
             />
           </aside>
         </div>
+        <WeeklyCuratedTabs
+          best={weeklyBest}
+          loved={weeklyLoved}
+          bookmarks={weeklyBookmarks}
+          loading={loading}
+        />
       </div>
       <SiteFooter />
     </div>

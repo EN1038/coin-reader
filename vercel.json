@@ -3,5 +3,59 @@
   "buildCommand": "npm run build --prefix web",
   "outputDirectory": "web/dist",
   "framework": "vite",
-  "rewrites": [{ "source": "/((?!assets/).*)", "destination": "/index.html" }]
+  "redirects": [
+    {
+      "source": "/login",
+      "destination": "/auth/login",
+      "permanent": false
+    },
+    {
+      "source": "/signup",
+      "destination": "/auth/signup",
+      "permanent": false
+    }
+  ],
+  "rewrites": [
+    {
+      "source": "/works/:slug",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(facebookexternalhit|Facebot|Twitterbot|LinkedInBot|Slackbot|Discordbot|TelegramBot|LineBot|Linespider|WhatsApp|Pinterest|vkShare|redditbot|Applebot|Googlebot|bingbot|Baiduspider|DuckDuckBot|Slurp|Embedly|Iframely|OpenGraph|meta-externalagent|SkypeUriPreview).*"
+        }
+      ],
+      "destination": "/api/og-work?slug=:slug"
+    },
+    {
+      "source": "/read/manga/:workId/:chapterId",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(facebookexternalhit|Facebot|Twitterbot|LinkedInBot|Slackbot|Discordbot|TelegramBot|LineBot|Linespider|WhatsApp|Pinterest|vkShare|redditbot|Applebot|Googlebot|bingbot|Baiduspider|DuckDuckBot|Slurp|Embedly|Iframely|OpenGraph|meta-externalagent|SkypeUriPreview).*"
+        }
+      ],
+      "destination": "/api/og-work?workId=:workId"
+    },
+    {
+      "source": "/read/novel/:workId/:chapterId",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(facebookexternalhit|Facebot|Twitterbot|LinkedInBot|Slackbot|Discordbot|TelegramBot|LineBot|Linespider|WhatsApp|Pinterest|vkShare|redditbot|Applebot|Googlebot|bingbot|Baiduspider|DuckDuckBot|Slurp|Embedly|Iframely|OpenGraph|meta-externalagent|SkypeUriPreview).*"
+        }
+      ],
+      "destination": "/api/og-work?workId=:workId"
+    },
+    {
+      "source": "/sitemap.xml",
+      "destination": "/api/sitemap"
+    },
+    {
+      "source": "/((?!api/|assets/|robots\\.txt$|sitemap\\.xml$|favicon\\.|manifest\\.).*)",
+      "destination": "/index.html"
+    }
+  ]
 }

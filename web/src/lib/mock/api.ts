@@ -717,22 +717,31 @@ export const mockApi: CoinReaderApi = {
   },
 
   async getMangaPageUrl(chapterId, pageNumber) {
+    const pages = await this.getMangaPageUrls(chapterId);
+    const hit = pages.find((p) => p.page_number === pageNumber);
+    if (!hit) throw new ApiError(404, 'NOT_FOUND');
+    return hit;
+  },
+
+  async getMangaPageUrls(chapterId) {
     const chapter = mockDb.chapters.find((c) => c.id === chapterId);
     if (!chapter) throw new ApiError(404, 'NOT_FOUND');
     const user = mockDb.getState().user;
     if (!canReadChapter(user?.id, chapter)) {
       throw new ApiError(403, 'UNAUTHORIZED', 'ยังไม่ได้ปลดล็อกตอนนี้');
     }
-    const page = mockDb.pages.find((p) => p.chapter_id === chapterId && p.page_number === pageNumber);
-    if (!page) throw new ApiError(404, 'NOT_FOUND');
     const work = mockDb.works.find((w) => w.id === chapter.work_id);
     const wm = user?.watermark_id ?? 'guest';
-    return {
-      page_number: pageNumber,
-      url: placeholderPageUrl(`${work?.title ?? ''} · ตอน ${chapter.number}`, pageNumber, wm),
+    const pages = mockDb.pages
+      .filter((p) => p.chapter_id === chapterId)
+      .sort((a, b) => a.page_number - b.page_number);
+    if (!pages.length) throw new ApiError(404, 'NOT_FOUND');
+    return pages.map((page) => ({
+      page_number: page.page_number,
+      url: placeholderPageUrl(`${work?.title ?? ''} · ตอน ${chapter.number}`, page.page_number, wm),
       expires_in: 120,
       watermarked: false,
-    };
+    }));
   },
 
   async listBookshelf() {
@@ -1354,6 +1363,11 @@ export const mockApi: CoinReaderApi = {
     const before = mockDb.unreadNotificationCount(u.id);
     mockDb.markNotificationsRead(u.id);
     return before;
+  },
+
+  async markNotificationRead(id: string) {
+    const u = requireUser();
+    return mockDb.markNotificationRead(u.id, id);
   },
 
   async adminCategoryWorkCounts() {

@@ -291,8 +291,8 @@ export function SignupPage() {
             )}
           </button>
         </form>
-        <p className="center muted mt-4" style={{ fontSize: 14 }}>
-          มีบัญชีแล้ว? <Link to="/auth/login" style={{ fontWeight: 600 }}>เข้าสู่ระบบ</Link>
+        <p className="auth-footer muted">
+          มีบัญชีแล้ว? <Link to="/auth/login">เข้าสู่ระบบ</Link>
         </p>
       </div>
     </div>

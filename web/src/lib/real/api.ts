@@ -7,7 +7,7 @@ import type {
   HeroBanner, WriterWork, WriterChapter, WorkOrigin, ReaderComment, UserDevice,
   LegalPageDoc, LegalPageId, CollectionItem, CollectionOwnershipRow,
   CollectionEquipmentInfo, CollectionGrantHistoryRow, CollectionSettingsInfo, QualifiedReadResult,
-  CollectionPublicEquipment, AgeRating,
+  CollectionPublicEquipment, AgeRating, MangaPageUrl,
 } from '../types';
 import { COVER_DEFAULT } from '../brand';
 import { normalizeAgeRating } from '../ageRating';
@@ -1331,32 +1331,67 @@ export const realApi: CoinReaderApi = {
   },
 
   async getMangaPageUrl(chapterId, pageNumber) {
+    const pages = await this.getMangaPageUrls(chapterId);
+    const hit = pages.find((p) => p.page_number === pageNumber);
+    if (!hit) throw new ApiError(404, 'NOT_FOUND');
+    return hit;
+  },
+
+  async getMangaPageUrls(chapterId) {
     const allowed = await this.isChapterUnlocked(chapterId);
     if (!allowed) throw new ApiError(403, 'UNAUTHORIZED', 'ยังไม่ได้ปลดล็อกตอนนี้');
-    const { data: page, error } = await sb()
+
+    const { data: pageRows, error } = await sb()
       .from('chapter_pages')
       .select('storage_path,page_number')
       .eq('chapter_id', chapterId)
-      .eq('page_number', pageNumber)
-      .maybeSingle();
+      .order('page_number', { ascending: true });
     if (error) throw new ApiError(500, 'UNKNOWN', error.message);
-    if (!page?.storage_path) throw new ApiError(404, 'NOT_FOUND');
-    const { data: signed, error: signErr } = await sb()
-      .storage.from('manga-pages')
-      .createSignedUrl(String(page.storage_path), 300);
-    if (signErr || !signed?.signedUrl) {
-      throw new ApiError(
-        500,
-        'UNKNOWN',
-        signErr?.message || 'sign failed — storage ไม่ให้เซ็น URL (ตรวจ reader_select_readable_manga_pages)',
-      );
+    if (!pageRows?.length) throw new ApiError(404, 'NOT_FOUND');
+
+    const SIGN_TTL = 300;
+    const CHUNK = 100;
+    const signedByPath = new Map<string, string>();
+    const paths = pageRows.map((p) => String(p.storage_path)).filter(Boolean);
+
+    for (let i = 0; i < paths.length; i += CHUNK) {
+      const chunk = paths.slice(i, i + CHUNK);
+      const { data: signed, error: signErr } = await sb()
+        .storage.from('manga-pages')
+        .createSignedUrls(chunk, SIGN_TTL);
+      if (signErr) {
+        throw new ApiError(
+          500,
+          'UNKNOWN',
+          signErr.message || 'sign failed — storage ไม่ให้เซ็น URL (ตรวจ reader_select_readable_manga_pages)',
+        );
+      }
+      for (const row of signed ?? []) {
+        if (row.path && row.signedUrl && !row.error) {
+          signedByPath.set(String(row.path), row.signedUrl);
+        }
+      }
     }
-    return {
-      page_number: pageNumber,
-      url: signed.signedUrl,
-      expires_in: 300,
-      watermarked: false,
-    };
+
+    const out: MangaPageUrl[] = [];
+    for (const row of pageRows) {
+      const path = String(row.storage_path);
+      const url = signedByPath.get(path);
+      if (!url) {
+        throw new ApiError(
+          500,
+          'UNKNOWN',
+          `sign failed for page ${row.page_number} — storage ไม่ให้เซ็น URL (ตรวจ reader_select_readable_manga_pages)`,
+        );
+      }
+      out.push({
+        page_number: Number(row.page_number),
+        url,
+        expires_in: SIGN_TTL,
+        watermarked: false,
+      });
+    }
+    return out;
   },
 
   async listBookshelf() {
@@ -3802,25 +3837,40 @@ export const realApi: CoinReaderApi = {
     const { data, error } = await sb().rpc('list_my_notifications', { p_limit: limit });
     if (error) throw rpcErr(error.message);
     const rows = Array.isArray(data) ? (data as Array<Record<string, unknown>>) : [];
-    return rows.map((r) => ({
-      id: String(r.id ?? ''),
-      user_id: String(r.user_id ?? ''),
-      kind: (['admin_chapter', 'system', 'payout', 'author'].includes(String(r.kind))
-        ? String(r.kind)
-        : 'system') as 'admin_chapter' | 'system' | 'payout' | 'author',
-      title: String(r.title ?? ''),
-      body: String(r.body ?? ''),
-      work_id: r.work_id ? String(r.work_id) : null,
-      chapter_id: r.chapter_id ? String(r.chapter_id) : null,
-      created_at: String(r.created_at ?? ''),
-      read: Boolean(r.read),
-    }));
+    const kinds = new Set([
+      'admin_chapter', 'system', 'payout', 'author',
+      'achievement', 'collection', 'creator_reward', 'new_chapter',
+    ]);
+    return rows.map((r) => {
+      const kindRaw = String(r.kind ?? 'system');
+      const workKind = r.work_kind === 'novel' || r.work_kind === 'manga' ? r.work_kind : null;
+      return {
+        id: String(r.id ?? ''),
+        user_id: String(r.user_id ?? ''),
+        kind: (kinds.has(kindRaw) ? kindRaw : 'system') as import('../types').AppNotificationKind,
+        title: String(r.title ?? ''),
+        body: String(r.body ?? ''),
+        work_id: r.work_id ? String(r.work_id) : null,
+        chapter_id: r.chapter_id ? String(r.chapter_id) : null,
+        work_slug: r.work_slug ? String(r.work_slug) : null,
+        work_kind: workKind,
+        chapter_number: r.chapter_number != null ? Number(r.chapter_number) : null,
+        created_at: String(r.created_at ?? ''),
+        read: Boolean(r.read),
+      };
+    });
   },
 
   async markNotificationsRead() {
     const { data, error } = await sb().rpc('mark_my_notifications_read');
     if (error) throw rpcErr(error.message);
     return Number(data ?? 0);
+  },
+
+  async markNotificationRead(id: string) {
+    const { data, error } = await sb().rpc('mark_my_notification_read', { p_id: id });
+    if (error) throw rpcErr(error.message);
+    return Boolean(data);
   },
 
   async adminCategoryWorkCounts() {
