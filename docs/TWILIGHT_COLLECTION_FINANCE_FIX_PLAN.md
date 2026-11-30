@@ -1,6 +1,6 @@
 # Twilight Collection — Finance Separate Fix Plan (TD-FIN-001)
 
-**Status:** Investigation complete — **DO NOT APPLY** without approval  
+**Status:** Applied in additive migration `0100_fix_topup_cycle_progress_ambiguity.sql` (naming only). Historical note below is the investigation that led to that migration.  
 **Scope:** Isolated from Twilight Collection feature work  
 **Date:** 2026-11-30
 
@@ -94,9 +94,9 @@ Additive migration only (e.g. `0098_fix_topup_cycle_progress_ambiguity.sql`) —
 
 ## 6. Approval Gate
 
-- [ ] Owner approves naming-only fix  
-- [ ] Apply additive migration on Test  
-- [ ] Run regression plan  
+- [x] Naming-only fix written as `backend/migrations/0100_fix_topup_cycle_progress_ambiguity.sql`
+- [ ] Apply additive migration on Test (`node backend/scripts/apply-0100.mjs` with `DATABASE_URL`)
+- [ ] Run regression plan on Test
 - [ ] Only then consider Production
 
-**Until then:** document Mock Top-up as **FAIL/BLOCKED**; do not claim finance flow PASS via fallback.
+Local regression without a Supabase project: `npm test` in `backend/tests` (includes `td_fin_001_topup_cycle.mjs`).

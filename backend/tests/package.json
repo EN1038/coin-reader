@@ -1,1 +1,1 @@
-{"private":true,"type":"module","scripts":{"test":"node smoke.mjs"},"devDependencies":{"@electric-sql/pglite":"0.3.14"}}
+{"private":true,"type":"module","scripts":{"test":"node smoke.mjs && node td_fin_001_topup_cycle.mjs"},"devDependencies":{"@electric-sql/pglite":"0.3.14"}}
