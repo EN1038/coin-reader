@@ -22,7 +22,7 @@ export function CoverBadges({ work }: { work: Work }) {
 
 /**
  * Shared work poster card — home / discover / library / author / related.
- * Layout: cover → title (1 line) → author → stars → stats icons
+ * Layout: cover → title → category → author → stars → stats icons
  */
 export function SeriesCard({ work, showNew }: { work: Work; showNew?: boolean }) {
   const badgeWork = showNew ? { ...work, is_new: true } : work;
@@ -33,6 +33,7 @@ export function SeriesCard({ work, showNew }: { work: Work; showNew?: boolean })
       </div>
       <div className="cm-poster-body">
         <div className="cm-poster-title">{work.title}</div>
+        <div className="cm-poster-cat muted">{work.category || 'ทั่วไป'}</div>
         <div className="cm-poster-author muted">{work.author_name || '—'}</div>
         <StarScore score={work.score} />
         <div className="cm-poster-meta">

@@ -4497,6 +4497,11 @@ a.topup-link:not(.header-login){
 }
 .cm-poster:hover .cm-poster-title,
 .cm-poster:focus-visible .cm-poster-title{color:var(--primary)}
+.cm-poster-cat{
+  font-size:12px;line-height:1.25;min-width:0;
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;
+  overflow:hidden;white-space:normal;word-break:break-word;
+}
 .cm-poster-author{
   font-size:12px;line-height:1.25;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;
