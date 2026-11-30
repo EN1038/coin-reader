@@ -14,6 +14,12 @@ import { normalizeAgeRating } from '../ageRating';
 import { getShowAdultCatalog, workIsAdult } from '../adultCatalog';
 import { isAdultFromBirthDate, validateSignupBirthDate } from '../age';
 import { deviceRegisterPayload, getDeviceKey, MAX_USER_DEVICES } from '../device';
+import {
+  decideAuthRead,
+  isTransientAuthFailure,
+  sessionUserFromAuthUser,
+  TransientAuthError,
+} from '../authSession';
 
 function actionLabelTh(action: string): string {
   const map: Record<string, string> = {
@@ -513,10 +519,60 @@ function mapWriterDealRow(row: Record<string, unknown>) {
   };
 }
 
+/** Touch this browser after the session is already restored. Revocation still signs out. */
+function enforceDeviceInBackground(userId: string): void {
+  void touchCurrentDevice().then(undefined, async (e: unknown) => {
+    if (!(e instanceof ApiError) || e.code !== 'DEVICE_REVOKED') return;
+    const { data } = await sb().auth.getSession().catch(() => ({ data: { session: null } }));
+    if (data.session?.user?.id !== userId) return;
+    await sb().auth.signOut().catch(() => undefined);
+  });
+}
+
 async function mapUser(opts?: { allowInactive?: boolean }): Promise<SessionUser | null> {
   const client = sb();
-  const { data } = await client.auth.getUser();
-  if (!data.user) return null;
+  const { data: sessionData, error: sessionError } = await client.auth.getSession();
+  const session = sessionData.session;
+  if (!session?.access_token) {
+    if (sessionError && isTransientAuthFailure(sessionError)) {
+      throw new TransientAuthError(sessionError.message);
+    }
+    return null;
+  }
+
+  let verified: { id: string; email?: string | null; user_metadata?: Record<string, unknown> | null } | null = null;
+  let userError: unknown = null;
+  try {
+    const res = await client.auth.getUser();
+    verified = res.data.user
+      ? {
+          id: res.data.user.id,
+          email: res.data.user.email,
+          user_metadata: (res.data.user.user_metadata ?? null) as Record<string, unknown> | null,
+        }
+      : null;
+    userError = res.error;
+  } catch (e) {
+    userError = e;
+  }
+
+  const decision = decideAuthRead({
+    hasSession: true,
+    hasVerifiedUser: Boolean(verified),
+    sessionTransient: false,
+    userTransient: isTransientAuthFailure(userError),
+  });
+  if (decision === 'provisional') {
+    if (!session.user?.id) throw new TransientAuthError();
+    return sessionUserFromAuthUser({
+      id: session.user.id,
+      email: session.user.email,
+      user_metadata: (session.user.user_metadata ?? null) as Record<string, unknown> | null,
+    });
+  }
+  if (decision !== 'verified' || !verified) return null;
+
+  const data = { user: verified };
 
   type ProfileRow = {
     display_name?: string;
@@ -585,31 +641,26 @@ export const realApi: CoinReaderApi = {
   isMock: false,
 
   async getSession() {
-    try {
-      const u = await mapUser();
-      if (!u) return null;
+    const read = async () => {
       try {
-        await touchCurrentDevice();
+        const u = await mapUser();
+        // Device check must not block restore. DEVICE_REVOKED still signs out;
+        // DEVICE_LIMIT and a missing migration leave the session in place.
+        if (u) enforceDeviceInBackground(u.id);
+        return u;
       } catch (e) {
-        if (e instanceof ApiError && e.code === 'DEVICE_REVOKED') {
-          await sb().auth.signOut().catch(() => undefined);
+        if (e instanceof ApiError && (e.code === 'ACCOUNT_SUSPENDED' || e.code === 'ACCOUNT_BANNED')) {
           return null;
         }
-        // DEVICE_LIMIT during touch = slot not claimed yet (picker open) — keep session
-        if (e instanceof ApiError && e.code === 'DEVICE_LIMIT') {
-          return u;
-        }
-        // Soft-fail if migration not applied yet
-        if (e instanceof ApiError && /function|schema|does not exist|PGRST/i.test(e.message)) {
-          return u;
-        }
+        throw e;
       }
-      return u;
+    };
+    try {
+      return await read();
     } catch (e) {
-      if (e instanceof ApiError && (e.code === 'ACCOUNT_SUSPENDED' || e.code === 'ACCOUNT_BANNED')) {
-        return null;
-      }
-      throw e;
+      if (!isTransientAuthFailure(e)) throw e;
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      return await read();
     }
   },
 

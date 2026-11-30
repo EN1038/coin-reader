@@ -26,7 +26,7 @@ import { useQualifiedReadReporter } from '../hooks/useQualifiedReadReporter';
 export function ReadMangaPage() {
   const { workId, chapterId } = useParams();
   const nav = useNavigate();
-  const { user } = useApp();
+  const { user, loading: authLoading } = useApp();
   const { theme, toggleTheme } = useTheme();
   const readerClass = theme === 'dark' ? 'theme-reader-dark' : 'theme-reader-light';
   const [work, setWork] = useState<Work | null>(null);
@@ -45,7 +45,7 @@ export function ReadMangaPage() {
   useQualifiedReadReporter(chapterId, !!user && pages.length > 0 && !gate, 0.7);
 
   useEffect(() => {
-    if (!workId || !chapterId) return;
+    if (authLoading || !workId || !chapterId) return;
     let cancelled = false;
     setLoading(true);
     setGate(null);
@@ -129,7 +129,7 @@ export function ReadMangaPage() {
     return () => {
       cancelled = true;
     };
-  }, [workId, chapterId, user]);
+  }, [workId, chapterId, user, authLoading]);
 
   useEffect(() => {
     if (gate || loading) return;

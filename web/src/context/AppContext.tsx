@@ -1,7 +1,8 @@
 import {
-  createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode,
+  createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode,
 } from 'react';
-import { api, isMockMode } from '../lib/supabase';
+import { authBootstrapAction, isProvisionalSessionUser, isTransientAuthFailure } from '../lib/authSession';
+import { api, getSupabase, isMockMode } from '../lib/supabase';
 import type { SessionUser } from '../lib/types';
 import { ApiError } from '../lib/types';
 
@@ -38,6 +39,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const balance = gold;
   const setBalance = setGold;
+  const userRef = useRef<SessionUser | null>(null);
+  /** Invalidates a session read that loses a race with login, logout, or a newer read. */
+  const sessionGen = useRef(0);
+  const provisionalRetries = useRef(0);
+  const hydrateRef = useRef<() => Promise<void>>(async () => {});
+
+  const commitUser = useCallback((next: SessionUser | null) => {
+    userRef.current = next;
+    setUser(next);
+  }, []);
 
   const applyWallet = useCallback((w: { gold?: number; diamond?: number; balance?: number }) => {
     const g = w.gold ?? w.balance ?? 0;
@@ -45,31 +56,101 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setDiamond(w.diamond ?? 0);
   }, []);
 
-  const refresh = useCallback(async () => {
-    const s = await api.getSession();
-    setUser(s);
-    if (s) {
-      try {
-        applyWallet(await api.myWallet());
-      } catch {
-        setGold(0);
-        setDiamond(0);
+  const clearWallet = useCallback(() => {
+    setGold(0);
+    setDiamond(0);
+  }, []);
+
+  const hydrateSession = useCallback(async () => {
+    const ticket = ++sessionGen.current;
+    try {
+      const s = await api.getSession();
+      if (ticket !== sessionGen.current) return;
+      commitUser(s);
+      if (s) {
+        try {
+          const w = await api.myWallet();
+          if (ticket !== sessionGen.current) return;
+          applyWallet(w);
+        } catch {
+          if (ticket !== sessionGen.current) return;
+          clearWallet();
+        }
+        if (isProvisionalSessionUser(s) && provisionalRetries.current < 2 && ticket === sessionGen.current) {
+          provisionalRetries.current += 1;
+          globalThis.setTimeout(() => {
+            if (ticket !== sessionGen.current) return;
+            void hydrateRef.current().catch(() => undefined);
+          }, 800);
+        } else if (!isProvisionalSessionUser(s)) {
+          provisionalRetries.current = 0;
+        }
+      } else {
+        clearWallet();
+        provisionalRetries.current = 0;
       }
-    } else {
-      setGold(0);
-      setDiamond(0);
+    } catch (e) {
+      if (ticket !== sessionGen.current) return;
+      // A blip while refreshing the access token must not wipe a stored session.
+      if (!isTransientAuthFailure(e)) {
+        commitUser(null);
+        clearWallet();
+      }
+      throw e;
+    } finally {
+      if (ticket === sessionGen.current) setLoading(false);
     }
-  }, [applyWallet]);
+  }, [applyWallet, clearWallet, commitUser]);
+
+  const refresh = hydrateSession;
 
   useEffect(() => {
-    refresh().finally(() => setLoading(false));
-  }, [refresh]);
+    hydrateRef.current = hydrateSession;
+    let cancelled = false;
+    let unsubscribe = () => {};
+
+    if (!isMockMode) {
+      const client = getSupabase();
+      if (client) {
+        const { data: { subscription } } = client.auth.onAuthStateChange((event, session) => {
+          window.setTimeout(() => {
+            if (cancelled) return;
+            const action = authBootstrapAction({
+              event,
+              sessionUserId: session?.user?.id ?? null,
+              currentUserId: userRef.current?.id ?? null,
+            });
+            if (action === 'clear') {
+              sessionGen.current += 1;
+              commitUser(null);
+              clearWallet();
+              setLoading(false);
+              return;
+            }
+            if (action === 'hydrate') {
+              void hydrateSession().catch(() => undefined);
+            }
+          }, 0);
+        });
+        unsubscribe = () => subscription.unsubscribe();
+      }
+    }
+
+    void hydrateSession().catch(() => undefined);
+
+    return () => {
+      cancelled = true;
+      sessionGen.current += 1;
+      unsubscribe();
+    };
+  }, [clearWallet, commitUser, hydrateSession]);
 
   const login = useCallback(async (email: string, password: string) => {
     const u = await api.login(email, password);
-    setUser(u);
+    commitUser(u);
+    sessionGen.current += 1;
     applyWallet(await api.myWallet());
-  }, [applyWallet]);
+  }, [applyWallet, commitUser]);
 
   const signup = useCallback(async (
     email: string,
@@ -78,26 +159,27 @@ export function AppProvider({ children }: { children: ReactNode }) {
     birthDate?: string,
   ) => {
     const u = await api.signup(email, password, name, birthDate);
-    setUser(u);
+    commitUser(u);
+    sessionGen.current += 1;
     applyWallet(await api.myWallet());
-  }, [applyWallet]);
+  }, [applyWallet, commitUser]);
 
   const applySession = useCallback(async (u: SessionUser) => {
-    setUser(u);
+    commitUser(u);
+    sessionGen.current += 1;
     try {
       applyWallet(await api.myWallet());
     } catch {
-      setGold(0);
-      setDiamond(0);
+      clearWallet();
     }
-  }, [applyWallet]);
+  }, [applyWallet, clearWallet, commitUser]);
 
   const logout = useCallback(async () => {
     await api.logout();
-    setUser(null);
-    setGold(0);
-    setDiamond(0);
-  }, []);
+    commitUser(null);
+    clearWallet();
+    sessionGen.current += 1;
+  }, [clearWallet, commitUser]);
 
   const value = useMemo(
     () => ({

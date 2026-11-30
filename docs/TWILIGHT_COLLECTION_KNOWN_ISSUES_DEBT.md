@@ -6,7 +6,7 @@
 | ID | Issue | Observed cause (investigation only) | Scope |
 |----|-------|-------------------------------------|-------|
 | TD-FIN-001 | `soft_mock_topup_pack`: column reference `"progress"` is ambiguous | Pre-existing top-up cycle SQL path joins tables that both expose `progress`; invoked under mock top-up. Finance/unlock regression in Phase 1 used `admin_adjust_wallet` fallback instead. | Finance — **do not patch in Phase 2** |
-| TD-AUTH-001 | Session drop on hard navigation / refresh | Auth/session persistence outside Collection scope; hard nav loses client session in some flows. | Auth — **do not patch Auth in Phase 2 by fiat** |
+| TD-AUTH-001 | Session drop on hard navigation / refresh | **Fixed.** Guards redirected on the pre-hydration `user === null`, and `getUser()` errors were treated as logout. Device revocation still signs out. | Auth — applied in `web/` (`authSession.ts`, `AppContext`, route guards) |
 | TD-AUTH-002 | Synthetic Reader GoTrue sign-in error (`Database error querying schema`) | Root cause: null token columns vs empty strings expected by GoTrue. **Mitigated in test harness** by aligning `confirmation_token`/`recovery_token`/etc. to `''`. Keep monitoring for new users created outside harness. | Auth / GoTrue schema |
 | TD-STOR-001 | Storage API denial test not completed via HTTP API | Blocked by TD-AUTH-002; SQL-level denial covered. | Storage test debt |
 | TD-STOR-002 | Server-side image validation incomplete | Collection asset upload relies on client prepare + path checks; full MIME/dimension server validation not complete. | Storage / assets |

@@ -1,5 +1,7 @@
+import type { ReactNode } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
-import { AppProvider } from './context/AppContext';
+import { PageLoading } from './components/PageLoading';
+import { AppProvider, useApp } from './context/AppContext';
 import { AdultCatalogProvider } from './context/AdultCatalogContext';
 import { SiteAssetsProvider } from './context/SiteAssetsContext';
 import { ThemeProvider } from './context/ThemeContext';
@@ -89,6 +91,16 @@ import { AdminCreatorRewardsPage } from './pages/admin/AdminCreatorRewardsPage';
 import { AdminEventsPage } from './pages/admin/AdminEventsPage';
 import { AdminIdentityPage } from './pages/admin/AdminIdentityPage';
 
+/**
+ * Keep every route unmounted until the first session read finishes.
+ * Otherwise guards see `user === null` and send a still-signed-in reader to login.
+ */
+function AuthHydrationGate({ children }: { children: ReactNode }) {
+  const { loading } = useApp();
+  if (loading) return <PageLoading variant="full" label="กำลังตรวจสอบเซสชัน…" />;
+  return children;
+}
+
 export default function App() {
   return (
     <ThemeProvider>
@@ -96,6 +108,7 @@ export default function App() {
     <SiteAssetsProvider>
     <ToastProvider>
       <BrowserRouter>
+        <AuthHydrationGate>
         <AdultCatalogProvider>
         <Routes>
           <Route element={<AppShell />}>
@@ -197,6 +210,7 @@ export default function App() {
           </Route>
         </Routes>
         </AdultCatalogProvider>
+        </AuthHydrationGate>
       </BrowserRouter>
     </ToastProvider>
     </SiteAssetsProvider>

@@ -1,8 +1,16 @@
 # Twilight Collection — Authentication Separate Fix Plan (TD-AUTH-001)
 
-**Status:** Investigation complete — **DO NOT APPLY** without approval  
+**Status:** Applied in the web app (TD-AUTH-001)  
 **Date:** 2026-11-30  
 **Constraint:** Do not disable Device Enforcement or weaken session security to make tests pass
+
+## Verification note (applied)
+
+Checked against `@supabase/auth-js` 2.119 (the version `web/` installs). `getSession()` / `getUser()` already await client `initialize()`, so the first read does not run before localStorage hydration. The drop on hard navigation came from three confirmed behaviors:
+
+1. Route guards (`/library`, `/wallet`, `/wallet/topup`, reader gates, writer/admin shells) treated the initial `user === null` as logged-out before `loading` flipped, and some called `navigate('/auth/login')`.
+2. `mapUser()` ignored `getUser()` errors, so a transient auth failure rendered as signed-out even when the stored session was still valid. `INITIAL_SESSION` can also arrive with a null session on a retryable refresh while storage is kept.
+3. `getSession()` awaited `touch_user_device` before revealing the user. Revoked devices still sign out, but that check no longer blocks restore. There is still no raise of the device limit and no skip of `register_user_device` on login.
 
 ---
 

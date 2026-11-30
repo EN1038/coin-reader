@@ -8,6 +8,7 @@ import { mockDb } from '../../lib/mock/store';
 import { profilePathFor } from '../../lib/profileSlug';
 import { api } from '../../lib/supabase';
 import { ThemeToggle } from '../../components/ThemeToggle';
+import { PageLoading } from '../../components/PageLoading';
 import { Topbar } from '../../components/Topbar';
 import {
   IconBack,
@@ -87,7 +88,7 @@ const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
 ];
 
 export function AdminLayout() {
-  const { user, isMock } = useApp();
+  const { user, isMock, loading: authLoading } = useApp();
   const loc = useLocation();
   const [adminOk, setAdminOk] = useState<boolean | null>(isMock ? true : null);
   const [pendingAuthors, setPendingAuthors] = useState(0);
@@ -137,6 +138,8 @@ export function AdminLayout() {
     reports: reportsOpen,
     takedowns: takedownsOpen,
   };
+
+  if (authLoading) return <PageLoading variant="full" label="กำลังตรวจสอบเซสชัน…" />;
 
   if (!user) {
     return (

@@ -4,6 +4,7 @@ import { api, isMockMode, newIdempotencyKey } from '../lib/supabase';
 import type { CoinPack, TopupCycleStatusInfo } from '../lib/types';
 import { CoinAmount } from '../components/CoinAmount';
 import { MockBanner } from '../components/MockBanner';
+import { PageLoading } from '../components/PageLoading';
 import { Topbar } from '../components/Topbar';
 import { TopupCycleBar } from '../components/TopupCycleBar';
 import { useApp, errMessage } from '../context/AppContext';
@@ -34,7 +35,7 @@ function fakeQr(seed: string): string {
 }
 
 export function TopupPage() {
-  const { user, balance, setBalance, isMock } = useApp();
+  const { user, balance, setBalance, isMock, loading: authLoading } = useApp();
   const goldIcon = useSiteAsset('currency_gold');
   const nav = useNavigate();
   const [packs, setPacks] = useState<CoinPack[]>([]);
@@ -61,6 +62,7 @@ export function TopupPage() {
   }
 
   useEffect(() => {
+    if (authLoading) return;
     if (!user) {
       nav('/auth/login?next=/wallet/topup');
       return;
@@ -81,7 +83,7 @@ export function TopupPage() {
     })();
 
     return () => { cancelled = true; };
-  }, [user, nav, softLaunch]);
+  }, [user, nav, softLaunch, authLoading]);
 
   const pack = packs.find((p) => p.id === selected);
   const qr = useMemo(() => (pack ? fakeQr(`${ref}-${pack.amount_thb}`) : ''), [pack, ref]);
@@ -115,6 +117,9 @@ export function TopupPage() {
       setBusy(false);
     }
   }
+
+  if (authLoading) return <PageLoading variant="full" label="กำลังตรวจสอบเซสชัน…" />;
+  if (!user) return null;
 
   return (
     <div className="topup-page">
