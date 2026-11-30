@@ -14,6 +14,7 @@ import {
   IconUserPlus,
 } from '../components/icons';
 import { Cover } from '../components/CoverCard';
+import { CategoryPills } from '../components/CategoryPills';
 import { RailSeriesCard, SeriesCard } from '../components/SeriesCard';
 import { SearchInput } from '../components/TextInput';
 import { UserAvatar } from '../components/UserAvatar';
@@ -413,7 +414,7 @@ export function AuthorPage() {
                                   <span className="cm-rank-thumb"><Cover work={w} /></span>
                                   <span className="cm-rank-copy author-rank-meta-stack">
                                     <strong>{w.title}</strong>
-                                    <span>{w.category || 'ทั่วไป'}</span>
+                                    <CategoryPills category={w.category} />
                                     <span>{formatCount(w.views)} ยอดอ่าน</span>
                                     <span>{formatCount(buys)} ยอดคนซื้ออ่านตอน</span>
                                   </span>

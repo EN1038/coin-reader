@@ -6,6 +6,7 @@ import { formatCount } from '../../lib/format';
 import { useSiteAsset } from '../../context/SiteAssetsContext';
 import { BrandMascot } from '../BrandAssets';
 import { AgeRatingBadge } from '../AgeRatingBadge';
+import { CategoryPills } from '../CategoryPills';
 import { IconBook, IconChevronLeft, IconChevronRight, IconSparkles } from '../icons';
 
 const SHELF_CAP = 30;
@@ -176,7 +177,6 @@ function ShelfTrack({
 
   return (
     <div className={`card shelf-card reveal`}>
-      <div className="bar" style={{ background: grape ? '#7C3AED' : '#1D63ED' }} />
       <div className="shelf-head">
         <div className="shelf-head-main">
           <span className={`shelf-icon${grape ? ' is-grape' : ''}`} aria-hidden>
@@ -265,7 +265,7 @@ function ShelfTrack({
                           <span className="vol-meta">
                             <span className="vol-title">{w.title}</span>
                             <span className="vol-foot">
-                              <span className="vol-cat">{w.category || 'ทั่วไป'}</span>
+                              <CategoryPills category={w.category} />
                               <span className="vol-views">{formatCount(w.views)}</span>
                             </span>
                           </span>

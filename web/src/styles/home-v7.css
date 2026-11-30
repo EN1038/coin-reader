@@ -290,7 +290,6 @@ html[data-theme="dark"] .home-v7 .acc-dots button.on::before{background:#fff}
 .home-v7 .mslot span{position:absolute;left:4px;top:4px}
 /* SHELF */
 .home-v7 .shelf-card{position:relative;overflow:hidden}
-.home-v7 .shelf-card .bar{height:6px}
 .home-v7 .shelf-box{
   position:relative;margin:0 12px 14px;border-radius:12px;
   background:linear-gradient(180deg,var(--shelf-b),var(--shelf-a) 30%);
@@ -417,14 +416,14 @@ html[data-theme="dark"] .home-v7 .book .bcover-blank .blank-label{
 .home-v7 .vol:hover .vol-title,
 .home-v7 .vol:focus-visible .vol-title{ color:var(--primary); }
 .home-v7 .vol-foot{
-  display:flex;align-items:baseline;justify-content:space-between;gap:6px;
+  display:flex;align-items:flex-start;justify-content:space-between;gap:6px;
   font-size:.72rem;line-height:1.2;color:var(--muted);min-width:0;
 }
-.home-v7 .vol-cat{
-  min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1 1 auto;
-}
+.home-v7 .vol-foot .cat-pills{ flex:1 1 auto; min-width:0; }
+.home-v7 .vol-foot .cat-pill{ font-size:10px; padding:1px 6px; }
 .home-v7 .vol-views{
   flex:0 0 auto;font-variant-numeric:tabular-nums;font-weight:600;color:var(--text-muted);
+  padding-top:2px;
 }
 /* Flat rounded card cover (was 3D book) */
 .home-v7 .book .bcover{
@@ -669,7 +668,7 @@ html[data-theme="dark"] .home-v7 .link-arrow{color:#8DB4FF}
   .home-v7 .upd-grid{ grid-template-columns:minmax(0,1fr); }
 }
 .home-v7 .bk-frame{ aspect-ratio:3/4; width:100%; }
-.home-v7 .shelf-head{ padding:14px 16px 8px; display:flex; gap:12px; align-items:center; justify-content:space-between; }
+.home-v7 .shelf-head{ padding:16px 16px 10px; display:flex; gap:12px; align-items:center; justify-content:space-between; }
 .home-v7 .shelf-head-main{ display:flex; gap:12px; min-width:0; flex:1 1 auto; align-items:center; }
 .home-v7 .shelf-head-copy{ min-width:0; display:flex; align-items:center; }
 .home-v7 .shelf-head-copy h3{ margin:0; font-family:var(--font-head); font-weight:700; font-size:1.05rem; line-height:1.2; }
@@ -743,12 +742,6 @@ html[data-theme="dark"] .home-v7 .stars .off{ color:#334155; }
   overflow:hidden; -webkit-box-orient:vertical; -webkit-line-clamp:2;
   white-space:normal; word-break:break-word;
 }
-.home-v7 .upd-cat{
-  display:-webkit-box; min-width:0; max-width:100%;
-  font-size:.78rem; line-height:1.25;
-  overflow:hidden; -webkit-box-orient:vertical; -webkit-line-clamp:2;
-  white-space:normal; word-break:break-word;
-}
 .home-v7 .upd-author,
 .home-v7 .upd-chapter{
   display:block; min-width:0; max-width:100%;
@@ -813,7 +806,6 @@ html[data-theme="dark"] .home-v7 .stars .off{ color:#334155; }
 .home-v7 .card.shelf-card{
   padding:0;
   border-radius:18px;
-  /* Clip the top color bar to the card radius; shelf books stay inside */
   overflow:hidden;
 }
 .home-v7 .shelf-box{
@@ -832,10 +824,6 @@ html[data-theme="dark"] .home-v7 .shelf-box{
 .home-v7 .continue-row:hover,
 .home-v7 .rank-row:hover{
   background:color-mix(in srgb, var(--glass-bg) 65%, transparent);
-}
-.home-v7 .shelf-card .bar{
-  height:6px;
-  border-radius:18px 18px 0 0;
 }
 @media (min-width:768px){
   .home-v7 .hv7-split{ align-items:stretch; }

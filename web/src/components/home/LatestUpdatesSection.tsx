@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import type { SeriesUpdate } from '../../lib/types';
 import { relativeTime } from '../../lib/format';
 import { BrandMascot } from '../BrandAssets';
+import { CategoryPills } from '../CategoryPills';
 import { IconChevronLeft, IconChevronRight } from '../icons';
 import { HomeBookCover, OriginTag, StarScore } from './HomeBookCover';
 
@@ -102,7 +103,7 @@ export function LatestUpdatesSection({
                       <OriginTag origin={row.work.origin} />
                     </span>
                     <strong className="upd-title">{row.work.title}</strong>
-                    <span className="upd-cat muted">{row.work.category || 'ทั่วไป'}</span>
+                    <CategoryPills category={row.work.category} />
                     <span className="upd-author muted">{row.work.author_name || '—'}</span>
                     <span className="upd-chapter">{chapterLabel}</span>
                     <span className="upd-foot">

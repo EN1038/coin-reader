@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import type { Work } from '../lib/types';
 import { Cover } from './CoverCard';
 import { AgeRatingBadge } from './AgeRatingBadge';
+import { CategoryPills } from './CategoryPills';
 import { formatCount, kindLabel, relativeTime } from '../lib/format';
 import { IconEye, IconHeart, IconShelf, IconStar } from './icons';
 import { UserAvatar } from './UserAvatar';
@@ -33,7 +34,7 @@ export function SeriesCard({ work, showNew }: { work: Work; showNew?: boolean })
       </div>
       <div className="cm-poster-body">
         <div className="cm-poster-title">{work.title}</div>
-        <div className="cm-poster-cat muted">{work.category || 'ทั่วไป'}</div>
+        <CategoryPills category={work.category} />
         <div className="cm-poster-author muted">{work.author_name || '—'}</div>
         <StarScore score={work.score} />
         <div className="cm-poster-meta">
