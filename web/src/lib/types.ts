@@ -504,7 +504,7 @@ export interface ReaderAchievementInfo {
 export type TopupDealKind = 'special' | 'standard';
 
 /** CMS legal documents (admin-editable) */
-export type LegalPageId = 'tos' | 'privacy' | 'coins';
+export type LegalPageId = 'tos' | 'privacy' | 'coins' | 'writer';
 
 export interface LegalPageDoc {
   id: LegalPageId;

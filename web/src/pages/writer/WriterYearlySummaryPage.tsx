@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useOutletContext } from 'react-router-dom';
 import { Badge } from '../../components/Badge';
 import { Select } from '../../components/Select';
-import { Topbar } from '../../components/Topbar';
 import { toast } from '../../components/Toast';
 import { IconCalendar, IconInfo, IconRefresh } from '../../components/icons';
 import { errMessage } from '../../context/AppContext';
@@ -99,14 +98,7 @@ export function WriterYearlySummaryPage() {
   const monthly = list(data?.monthly);
 
   return (
-    <>
-      <Topbar title="สรุปรายปี Creator" back="/writer" showCoin={false} />
-      <div className="pad collection-page">
-        <div className="card pad muted">
-          สรุปจากข้อมูลจริง (Qualified Reading / ผลงาน / ผู้ติดตาม) ตามเวลา Asia/Bangkok · ไม่ใช้ตัวเลขประมาณการ ·
-          ไม่แสดงรายได้หรือข้อมูลรายบุคคลของนักอ่าน
-        </div>
-
+    <div className="pad collection-page">
         <div className="card pad">
           <div className="collection-actions">
             <label className="field" style={{ margin: 0, minWidth: 220 }}>
@@ -151,7 +143,7 @@ export function WriterYearlySummaryPage() {
                   ยังไม่มีการเผยแพร่ผลงาน/ตอน ผู้ติดตามใหม่ หรือผู้อ่านที่เข้าเงื่อนไข Qualified Reading ในช่วงนี้
                   จึงไม่สร้างสรุปที่เป็นตัวเลขสมมติ
                 </p>
-                <Link to="/writer/stats" className="btn btn-ghost">ดูสถิติ Creator ปัจจุบัน</Link>
+                <Link to="/writer" className="btn btn-ghost">กลับแดชบอร์ด</Link>
               </div>
             ) : (
               <>
@@ -224,11 +216,6 @@ export function WriterYearlySummaryPage() {
           </>
         )}
 
-        <div className="collection-actions" style={{ justifyContent: 'flex-start' }}>
-          <Link to="/writer/identity" className="btn btn-ghost">Creator Identity Card</Link>
-          <Link to="/writer/stats" className="btn btn-ghost">สถิติ Creator</Link>
-        </div>
-      </div>
-    </>
+    </div>
   );
 }

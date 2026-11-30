@@ -20,6 +20,7 @@ import {
   sessionUserFromAuthUser,
   TransientAuthError,
 } from '../authSession';
+import { filterVisibleNotifications } from '../notifications';
 
 function actionLabelTh(action: string): string {
   const map: Record<string, string> = {
@@ -3834,14 +3835,16 @@ export const realApi: CoinReaderApi = {
   },
 
   async listNotifications(limit = 30) {
-    const { data, error } = await sb().rpc('list_my_notifications', { p_limit: limit });
+    // Fetch extra so hidden achievement rows don't leave the list short.
+    const fetchLimit = Math.min(Math.max(limit * 3, limit + 20), 100);
+    const { data, error } = await sb().rpc('list_my_notifications', { p_limit: fetchLimit });
     if (error) throw rpcErr(error.message);
     const rows = Array.isArray(data) ? (data as Array<Record<string, unknown>>) : [];
     const kinds = new Set([
       'admin_chapter', 'system', 'payout', 'author',
       'achievement', 'collection', 'creator_reward', 'new_chapter',
     ]);
-    return rows.map((r) => {
+    const mapped = rows.map((r): import('../types').AppNotification => {
       const kindRaw = String(r.kind ?? 'system');
       const workKind = r.work_kind === 'novel' || r.work_kind === 'manga' ? r.work_kind : null;
       return {
@@ -3859,6 +3862,7 @@ export const realApi: CoinReaderApi = {
         read: Boolean(r.read),
       };
     });
+    return filterVisibleNotifications(mapped).slice(0, limit);
   },
 
   async markNotificationsRead() {
@@ -4779,7 +4783,10 @@ function mapAdminLedgerRow(row: Record<string, unknown>) {
 
 function mapLegalPage(row: Record<string, unknown>): LegalPageDoc {
   const idRaw = String(row.id ?? 'tos');
-  const id: LegalPageId = idRaw === 'privacy' || idRaw === 'coins' || idRaw === 'tos' ? idRaw : 'tos';
+  const id: LegalPageId =
+    idRaw === 'privacy' || idRaw === 'coins' || idRaw === 'tos' || idRaw === 'writer'
+      ? idRaw
+      : 'tos';
   return {
     id,
     title: String(row.title ?? ''),

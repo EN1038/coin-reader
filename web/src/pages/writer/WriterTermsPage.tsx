@@ -1,16 +1,53 @@
+import { useEffect, useState } from 'react';
 import { Link, useOutletContext } from 'react-router-dom';
 import { IconScales } from '../../components/icons';
 import { PRODUCT_NAME } from '../../lib/brand';
-import {
-  WRITER_POLICY_SECTIONS,
-  WRITER_POLICY_VERSION,
-} from '../../lib/writerPolicy';
-import type { AuthorRecord } from '../../lib/types';
+import { LEGAL_PAGE_DEFAULTS, isPlaceholderLegalBody } from '../../lib/legalDefaults';
+import { sanitizeRichHtml } from '../../lib/richText';
+import { api } from '../../lib/supabase';
+import type { AuthorRecord, LegalPageDoc } from '../../lib/types';
 import { requireApprovedAuthor } from './WriterLayout';
+
+function resolveWriterDoc(row: LegalPageDoc | null | undefined): LegalPageDoc {
+  const fallback = LEGAL_PAGE_DEFAULTS.writer;
+  if (!row) return fallback;
+  if (isPlaceholderLegalBody(row.body_html)) {
+    return {
+      ...fallback,
+      title: row.title || fallback.title,
+      version: row.version || fallback.version,
+      effective_label: row.effective_label || fallback.effective_label,
+      updated_at: row.updated_at,
+    };
+  }
+  return row;
+}
 
 export function WriterTermsPage() {
   const { author } = useOutletContext<{ author?: AuthorRecord }>();
   const gate = requireApprovedAuthor(author);
+  const [doc, setDoc] = useState<LegalPageDoc>(() => LEGAL_PAGE_DEFAULTS.writer);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    if (gate) return;
+    let cancelled = false;
+    setLoading(true);
+    void (async () => {
+      try {
+        const row = await api.getLegalPage?.('writer');
+        if (!cancelled) setDoc(resolveWriterDoc(row ?? null));
+      } catch {
+        if (!cancelled) setDoc(LEGAL_PAGE_DEFAULTS.writer);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [gate]);
+
   if (gate) return gate;
 
   return (
@@ -20,9 +57,10 @@ export function WriterTermsPage() {
           <IconScales size={36} />
         </div>
         <div>
-          <h1 className="writer-page-title">ข้อกำหนดการใช้งาน</h1>
+          <h1 className="writer-page-title">{doc.title || 'ข้อกำหนดการใช้งาน'}</h1>
           <p className="muted" style={{ margin: '6px 0 0', fontSize: 14, lineHeight: 1.5 }}>
             กรุณาอ่านและทำความเข้าใจก่อนใช้งานโซน Creator {PRODUCT_NAME}
+            {loading ? ' · กำลังโหลด…' : ''}
           </p>
         </div>
       </section>
@@ -30,22 +68,14 @@ export function WriterTermsPage() {
       <article className="creator-terms-doc">
         <div className="creator-terms-meta">
           <span className="creator-terms-tag">ข้อกำหนด</span>
-          <span className="muted">เวอร์ชัน {WRITER_POLICY_VERSION}</span>
+          {doc.version ? <span className="muted">เวอร์ชัน {doc.version}</span> : null}
           <Link to="/legal/tos" className="writer-text-link">ข้อกำหนดแพลตฟอร์ม</Link>
         </div>
 
-        {WRITER_POLICY_SECTIONS.map((sec, i) => (
-          <div key={i} className="creator-terms-block">
-            {sec.title ? <h2>{sec.title}</h2> : null}
-            {sec.body ? <p className="creator-terms-body">{sec.body}</p> : null}
-            {sec.items?.map((item) => (
-              <div key={item.title} className="creator-terms-item">
-                <h3>{item.title}</h3>
-                <p>{item.body}</p>
-              </div>
-            ))}
-          </div>
-        ))}
+        <div
+          className="creator-terms-html"
+          dangerouslySetInnerHTML={{ __html: sanitizeRichHtml(doc.body_html) }}
+        />
       </article>
     </div>
   );

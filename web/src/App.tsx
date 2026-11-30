@@ -72,8 +72,6 @@ import { AdminTiersPage } from './pages/admin/AdminTiersPage';
 import { AdminReaderRanksPage } from './pages/admin/AdminReaderRanksPage';
 import { AdminTopupCyclePage } from './pages/admin/AdminTopupCyclePage';
 import { AdminLegalPagesPage } from './pages/admin/AdminLegalPagesPage';
-import { AdminCollectionPage } from './pages/admin/AdminCollectionPage';
-import { AdminAchievementsPage } from './pages/admin/AdminAchievementsPage';
 import { MyCollectionPage } from './pages/collection/MyCollectionPage';
 import { ProfileCollectionPickerPage } from './pages/collection/ProfileCollectionPickerPage';
 import { ReaderStatsPage } from './pages/collection/ReaderStatsPage';
@@ -84,13 +82,7 @@ import { ReadingWrappedPage } from './pages/collection/ReadingWrappedPage';
 import { PublicIdentitySharePage } from './pages/collection/PublicIdentitySharePage';
 import { EventsPage } from './pages/EventsPage';
 import { EventDetailPage } from './pages/EventDetailPage';
-import { WriterCollectionStatsPage } from './pages/writer/WriterCollectionStatsPage';
-import { WriterRewardsPage } from './pages/writer/WriterRewardsPage';
-import { WriterIdentityPage } from './pages/writer/WriterIdentityPage';
 import { WriterYearlySummaryPage } from './pages/writer/WriterYearlySummaryPage';
-import { AdminCreatorRewardsPage } from './pages/admin/AdminCreatorRewardsPage';
-import { AdminEventsPage } from './pages/admin/AdminEventsPage';
-import { AdminIdentityPage } from './pages/admin/AdminIdentityPage';
 
 /**
  * Keep every route unmounted until the first session read finishes.
@@ -176,9 +168,9 @@ export default function App() {
               <Route path="commission" element={<WriterCommissionPage />} />
               <Route path="reports" element={<WriterReportsPage />} />
               <Route path="comments" element={<WriterCommentsPage />} />
-              <Route path="stats" element={<WriterCollectionStatsPage />} />
-              <Route path="rewards" element={<WriterRewardsPage />} />
-              <Route path="identity" element={<WriterIdentityPage />} />
+              <Route path="stats" element={<Navigate to="/writer" replace />} />
+              <Route path="rewards" element={<Navigate to="/writer" replace />} />
+              <Route path="identity" element={<Navigate to="/writer" replace />} />
               <Route path="yearly" element={<WriterYearlySummaryPage />} />
               <Route path="notifications" element={<WriterNotificationsPage />} />
               <Route path="terms" element={<WriterTermsPage />} />
@@ -209,11 +201,11 @@ export default function App() {
               <Route path="payouts" element={<AdminPayoutsPage />} />
               <Route path="refunds" element={<AdminRefundsPage />} />
               <Route path="legal" element={<AdminLegalPagesPage />} />
-              <Route path="collection" element={<AdminCollectionPage />} />
-              <Route path="achievements" element={<AdminAchievementsPage />} />
-              <Route path="creator-rewards" element={<AdminCreatorRewardsPage />} />
-              <Route path="events" element={<AdminEventsPage />} />
-              <Route path="identity" element={<AdminIdentityPage />} />
+              <Route path="collection" element={<Navigate to="/admin" replace />} />
+              <Route path="achievements" element={<Navigate to="/admin" replace />} />
+              <Route path="creator-rewards" element={<Navigate to="/admin" replace />} />
+              <Route path="events" element={<Navigate to="/admin" replace />} />
+              <Route path="identity" element={<Navigate to="/admin" replace />} />
             </Route>
 
             <Route path="*" element={<Navigate to="/" replace />} />

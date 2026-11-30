@@ -6,6 +6,7 @@ import { deviceRegisterPayload, getDeviceKey, MAX_USER_DEVICES } from '../device
 import { mockDb } from './store';
 import { mockCollection } from './collection';
 import type { CoinReaderApi } from '../api';
+import { filterVisibleNotifications } from '../notifications';
 
 function requireUser(): SessionUser {
   const u = mockDb.getState().user;
@@ -1355,7 +1356,7 @@ export const mockApi: CoinReaderApi = {
 
   async listNotifications(limit = 30) {
     const u = requireUser();
-    return mockDb.listNotifications(u.id).slice(0, limit);
+    return filterVisibleNotifications(mockDb.listNotifications(u.id)).slice(0, limit);
   },
 
   async markNotificationsRead() {

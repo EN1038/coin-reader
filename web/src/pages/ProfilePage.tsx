@@ -21,11 +21,13 @@ import {
   IconDevices,
   IconExternalLink,
   IconEye,
+  IconImage,
   IconLogout,
   IconSearch,
   IconShelf,
   IconUser,
 } from '../components/icons';
+import { ProfileLookPickerModal } from '../components/ProfileLookPickerModal';
 import { UserAvatar } from '../components/UserAvatar';
 import { PageLoading } from '../components/PageLoading';
 
@@ -110,6 +112,7 @@ export function ProfilePage() {
   const [bio, setBio] = useState('');
   const [bioBusy, setBioBusy] = useState(false);
   const [collectionLook, setCollectionLook] = useState<CollectionPublicEquipment | null>(null);
+  const [lookPickerOpen, setLookPickerOpen] = useState(false);
 
   const viewed = useMemo(() => {
     if (user && slugsMatch(profileSlugFor(user), slug)) return user;
@@ -153,6 +156,17 @@ export function ProfilePage() {
     if (author?.status === 'approved') setBio(author.bio ?? '');
     else setBio('');
   }, [author?.id, author?.status, author?.bio]);
+
+  function reloadCollectionLook() {
+    const id = viewed?.id;
+    if (!id || !api.collectionGetPublicEquipment) {
+      setCollectionLook(null);
+      return;
+    }
+    api.collectionGetPublicEquipment(id)
+      .then((eq) => setCollectionLook(eq))
+      .catch(() => setCollectionLook(null));
+  }
 
   useEffect(() => {
     const id = viewed?.id;
@@ -436,12 +450,24 @@ export function ProfilePage() {
         disabled={bioBusy}
         placeholder="แนะนำตัวสั้น ๆ บนหน้า Creator"
       />
-      <p className="profile-card-edit-note">รูปโปรไฟล์ กรอบ และพื้นหลังการ์ดกำหนดโดยแอดมินหรือรางวัลกิจกรรม</p>
+      <button
+        type="button"
+        className="btn btn-ghost profile-card-look-btn"
+        onClick={() => setLookPickerOpen(true)}
+      >
+        <IconImage size={18} />
+        <span>เลือกรูป / ของตกแต่ง</span>
+      </button>
     </div>
   ) : null;
 
   return (
     <div className="profile-page">
+      <ProfileLookPickerModal
+        open={lookPickerOpen}
+        onClose={() => setLookPickerOpen(false)}
+        onSaved={reloadCollectionLook}
+      />
       <div className="profile-frame">
         <aside className="profile-rail">
           <div
@@ -554,18 +580,6 @@ export function ProfilePage() {
                         <ProfileLink to="/admin" icon={<IconUser size={18} />} label="แอดมิน" hint="CMS · คิวอนุมัติ" />
                       )}
                     </nav>
-                  </section>
-
-                  <section className="profile-section profile-legal">
-                    <h2 className="profile-section-title">กฎหมาย</h2>
-                    <div className="profile-legal-card">
-                      <div className="profile-legal-links">
-                        <Link to="/legal/tos">ข้อกำหนด</Link>
-                        <Link to="/legal/privacy">ความเป็นส่วนตัว</Link>
-                        <Link to="/legal/coins">นโยบายเหรียญ</Link>
-                        <Link to="/legal/takedown">แจ้งละเมิด</Link>
-                      </div>
-                    </div>
                   </section>
                 </div>
 

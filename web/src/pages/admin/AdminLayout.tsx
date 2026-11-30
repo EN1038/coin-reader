@@ -22,7 +22,6 @@ import {
   IconScales,
   IconSearch,
   IconThumbsUp,
-  IconTrophy,
   IconUser,
 } from '../../components/icons';
 
@@ -51,11 +50,12 @@ const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
       { to: '/admin/banners', label: 'แบนเนอร์', icon: <IconThumbsUp size={16} /> },
       { to: '/admin/assets', label: 'ภาพเริ่มต้น', icon: <IconSearch size={16} /> },
       { to: '/admin/legal', label: 'นโยบาย / Legal', icon: <IconScales size={16} /> },
-      { to: '/admin/collection', label: 'Twilight Collection', icon: <IconFolder size={16} /> },
-      { to: '/admin/achievements', label: 'ความสำเร็จ', icon: <IconTrophy size={16} /> },
-      { to: '/admin/creator-rewards', label: 'Creator Rewards', icon: <IconTrophy size={16} /> },
-      { to: '/admin/events', label: 'Events', icon: <IconTrophy size={16} /> },
-      { to: '/admin/identity', label: 'Identity & Wrapped', icon: <IconUser size={16} /> },
+      // Hidden for now — Twilight Collection suite not ready for ops use
+      // { to: '/admin/collection', label: 'Twilight Collection', icon: <IconFolder size={16} /> },
+      // { to: '/admin/achievements', label: 'ความสำเร็จ', icon: <IconTrophy size={16} /> },
+      // { to: '/admin/creator-rewards', label: 'Creator Rewards', icon: <IconTrophy size={16} /> },
+      // { to: '/admin/events', label: 'Events', icon: <IconTrophy size={16} /> },
+      // { to: '/admin/identity', label: 'Identity & Wrapped', icon: <IconUser size={16} /> },
     ],
   },
   {

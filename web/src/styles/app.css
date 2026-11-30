@@ -2211,6 +2211,24 @@ button.author-stat:hover span{color:var(--primary)}
   color:var(--text-muted);
 }
 .profile-card-edit-note a{color:var(--primary);font-weight:600}
+.profile-card-look-btn{
+  margin-top:10px;width:100%;justify-content:center;gap:8px;min-height:40px;
+  color:var(--on-hero)!important;
+  border-color:color-mix(in srgb, var(--on-hero) 28%, transparent)!important;
+  background:color-mix(in srgb, var(--on-hero) 10%, transparent)!important;
+}
+.profile-card-look-btn:hover{
+  background:color-mix(in srgb, var(--on-hero) 18%, transparent)!important;
+}
+.profile-sheet-top-mobile .profile-card-look-btn{
+  color:var(--text)!important;
+  border-color:var(--line)!important;
+  background:var(--surface-2)!important;
+}
+.profile-look-picker{display:grid;gap:14px}
+.profile-look-picker .collection-profile-preview{
+  border-radius:14px;overflow:hidden;min-height:160px;
+}
 .profile-sheet-top-row{
   display:flex;align-items:center;justify-content:space-between;gap:10px;
 }
@@ -4716,6 +4734,7 @@ html[data-theme='light'] .cm-rank-tabs{
   position:absolute;right:0;top:calc(100% + 8px);width:280px;padding:12px;border-radius:12px;
   background:var(--surface);border:1px solid var(--line);box-shadow:var(--sh-2);z-index:40;
   font-size:13px;color:var(--text-muted);
+  backdrop-filter:none;-webkit-backdrop-filter:none;
 }
 .notify-pop a{display:inline-block;margin-top:8px;color:var(--primary);font-weight:600}
 .hero{padding:12px 12px 0}
@@ -7206,6 +7225,23 @@ a.ww-ov-buyer:focus-visible{
   margin:0 0 4px;font-size:14px;font-weight:700;color:var(--danger, #dc2626);line-height:1.4;
 }
 .creator-terms-item p{margin:0;font-size:14px;line-height:1.6;color:var(--text)}
+.creator-terms-html h2{
+  margin:18px 0 12px;font-size:16px;font-family:var(--font-head);font-weight:700;line-height:1.35;
+}
+.creator-terms-html h2:first-child{margin-top:0}
+.creator-terms-html h3{
+  margin:14px 0 4px;font-size:14px;font-weight:700;color:var(--danger, #dc2626);line-height:1.4;
+}
+.creator-terms-html p{margin:0 0 10px;font-size:14px;line-height:1.6;color:var(--text)}
+.writer-policy-html h2{
+  margin:0 0 12px;font-family:var(--font-head);font-size:16px;font-weight:700;line-height:1.45;
+}
+.writer-policy-html h3{
+  margin:14px 0 4px;font-size:14px;font-weight:700;font-family:var(--font-head);
+}
+.writer-policy-html p{
+  margin:0 0 12px;color:var(--text-muted);font-size:14px;line-height:1.65;
+}
 @media (min-width:861px){
   .creator-body{padding:20px 28px 40px}
   .creator-top{padding:14px 28px}
@@ -7742,7 +7778,6 @@ a.ww-ov-buyer:focus-visible{
 .manga-reader-end-card,
 .series-buy,
 .cm-detail-buy,
-.notify-pop,
 .pack,
 .help-links a,
 .help-link,
@@ -7922,7 +7957,6 @@ a.ww-ov-buyer:focus-visible{
   .manga-reader-end-card,
   .series-buy,
   .cm-detail-buy,
-  .notify-pop,
   .pack,
   .help-links a,
   .help-link,

@@ -64,6 +64,7 @@ export function WeeklyCuratedTabs({
   const viewportRef = useRef<HTMLDivElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
   const offsetRef = useRef(0);
+  const nudgeRafRef = useRef(0);
   const map: Record<TabKey, Work[]> = { best, fav: loved, mark: bookmarks };
   const works = map[tab].slice(0, WEEKLY_SIZE);
   const moreTo = TABS.find((t) => t.key === tab)?.moreTo || '/discover';
@@ -89,19 +90,48 @@ export function WeeklyCuratedTabs({
   const nudge = (dir: -1 | 1) => {
     const viewport = viewportRef.current;
     if (!viewport) return;
-    applyOffset(offsetRef.current + Math.max(viewport.clientWidth * 0.7, 140) * dir);
+    const delta = Math.max(viewport.clientWidth * 0.7, 140) * dir;
+    if (reduced) {
+      applyOffset(offsetRef.current + delta);
+      return;
+    }
+    if (nudgeRafRef.current) window.cancelAnimationFrame(nudgeRafRef.current);
+    const from = offsetRef.current;
+    const to = from + delta;
+    const duration = 420;
+    const start = performance.now();
+    const easeOutCubic = (t: number) => 1 - (1 - t) ** 3;
+    const step = (now: number) => {
+      const t = Math.min(1, (now - start) / duration);
+      applyOffset(from + (to - from) * easeOutCubic(t));
+      if (t < 1) nudgeRafRef.current = requestAnimationFrame(step);
+      else nudgeRafRef.current = 0;
+    };
+    nudgeRafRef.current = requestAnimationFrame(step);
   };
 
   useEffect(() => {
     offsetRef.current = 0;
+    if (nudgeRafRef.current) {
+      window.cancelAnimationFrame(nudgeRafRef.current);
+      nudgeRafRef.current = 0;
+    }
     if (trackRef.current) trackRef.current.style.transform = 'translate3d(0,0,0)';
   }, [tab]);
 
+  useEffect(() => () => {
+    if (nudgeRafRef.current) window.cancelAnimationFrame(nudgeRafRef.current);
+  }, []);
+
   useEffect(() => {
-    if (reduced || paused || !canLoop || loading) return undefined;
+    if (reduced || paused || !canLoop || loading || nudgeRafRef.current) return undefined;
     let raf = 0;
     let last = performance.now();
     const tick = (now: number) => {
+      if (nudgeRafRef.current) {
+        raf = requestAnimationFrame(tick);
+        return;
+      }
       const dt = Math.min(48, now - last);
       last = now;
       applyOffset(offsetRef.current + (AUTO_SPEED * dt) / 1000);

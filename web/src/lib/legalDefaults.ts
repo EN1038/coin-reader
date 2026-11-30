@@ -2,6 +2,11 @@ import { LEGAL_ENTITY_NAME, PRODUCT_NAME } from './brand';
 import { LEGAL_PRIVACY_INTRO, LEGAL_PRIVACY_SECTIONS } from './legalPrivacy';
 import { LEGAL_TOS_EFFECTIVE, LEGAL_TOS_SECTIONS, LEGAL_TOS_VERSION } from './legalTos';
 import type { LegalPageId, LegalPageDoc } from './types';
+import {
+  WRITER_POLICY_DEFAULT_TITLE,
+  WRITER_POLICY_DEFAULT_VERSION,
+  buildWriterPolicyHtml,
+} from './writerPolicyHtml';
 
 function esc(s: string): string {
   return s
@@ -84,6 +89,13 @@ export const LEGAL_PAGE_DEFAULTS: Record<LegalPageId, LegalPageDoc> = {
     version: 'coins-v1',
     effective_label: '15 พ.ย. 2569',
     body_html: COINS_HTML,
+  },
+  writer: {
+    id: 'writer',
+    title: WRITER_POLICY_DEFAULT_TITLE,
+    version: WRITER_POLICY_DEFAULT_VERSION,
+    effective_label: '',
+    body_html: buildWriterPolicyHtml(),
   },
 };
 

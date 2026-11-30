@@ -10,10 +10,11 @@ import { useApp, errMessage } from '../../context/AppContext';
 import { PRODUCT_NAME } from '../../lib/brand';
 import { profilePathFor } from '../../lib/profileSlug';
 import { api } from '../../lib/supabase';
-import type { AuthorRecord } from '../../lib/types';
+import { LEGAL_PAGE_DEFAULTS, isPlaceholderLegalBody } from '../../lib/legalDefaults';
+import { sanitizeRichHtml } from '../../lib/richText';
+import type { AuthorRecord, LegalPageDoc } from '../../lib/types';
 import { validateLightApply } from '../../lib/writerApply';
 import {
-  WRITER_POLICY_SECTIONS,
   hasAcceptedWriterPolicy,
   markWriterPolicyAccepted,
 } from '../../lib/writerPolicy';
@@ -52,7 +53,9 @@ export function WriterRegisterPage() {
   const [done, setDone] = useState(false);
   const [successOpen, setSuccessOpen] = useState(false);
   const [scrolledEnd, setScrolledEnd] = useState(false);
+  const [policyDoc, setPolicyDoc] = useState<LegalPageDoc>(() => LEGAL_PAGE_DEFAULTS.writer);
   const policyRef = useRef<HTMLDivElement>(null);
+  const policyVersion = policyDoc.version || LEGAL_PAGE_DEFAULTS.writer.version;
 
   const mePath = user ? profilePathFor(user) : '/me';
   const profileUrl = useMemo(() => {
@@ -61,12 +64,43 @@ export function WriterRegisterPage() {
   }, [user]);
 
   useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const row = await api.getLegalPage?.('writer');
+        if (cancelled) return;
+        const fallback = LEGAL_PAGE_DEFAULTS.writer;
+        if (!row) {
+          setPolicyDoc(fallback);
+          return;
+        }
+        if (isPlaceholderLegalBody(row.body_html)) {
+          setPolicyDoc({
+            ...fallback,
+            title: row.title || fallback.title,
+            version: row.version || fallback.version,
+            effective_label: row.effective_label || fallback.effective_label,
+            updated_at: row.updated_at,
+          });
+        } else {
+          setPolicyDoc(row);
+        }
+      } catch {
+        if (!cancelled) setPolicyDoc(LEGAL_PAGE_DEFAULTS.writer);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
     if (author?.status === 'rejected') {
       setStep('policy');
       return;
     }
-    if (!author && hasAcceptedWriterPolicy()) setStep('form');
-  }, [author?.status, author?.id]);
+    if (!author && hasAcceptedWriterPolicy(policyVersion)) setStep('form');
+  }, [author?.status, author?.id, policyVersion]);
 
   useEffect(() => {
     const el = policyRef.current;
@@ -85,7 +119,7 @@ export function WriterRegisterPage() {
       el.removeEventListener('scroll', check);
       window.removeEventListener('resize', check);
     };
-  }, [step]);
+  }, [step, policyDoc.body_html]);
 
   useEffect(() => {
     if (!successOpen || !user) return;
@@ -150,7 +184,7 @@ export function WriterRegisterPage() {
       : `เผยแพร่ผลงานบน ${PRODUCT_NAME} · รับส่วนแบ่งจาก Gold`;
 
   function acceptPolicy() {
-    markWriterPolicyAccepted();
+    markWriterPolicyAccepted(policyVersion);
     setStep('form');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
@@ -226,18 +260,10 @@ export function WriterRegisterPage() {
         {showPolicy && (
           <section className="writer-policy">
             <div className="writer-policy-scroll" ref={policyRef}>
-              {WRITER_POLICY_SECTIONS.map((sec, i) => (
-                <div key={i} className="writer-policy-block">
-                  {sec.title ? <h2>{sec.title}</h2> : null}
-                  {sec.body ? <p>{sec.body}</p> : null}
-                  {sec.items?.map((item) => (
-                    <div key={item.title} className="writer-policy-item">
-                      <h3>{item.title}</h3>
-                      <p>{item.body}</p>
-                    </div>
-                  ))}
-                </div>
-              ))}
+              <div
+                className="writer-policy-html"
+                dangerouslySetInnerHTML={{ __html: sanitizeRichHtml(policyDoc.body_html) }}
+              />
             </div>
             <div className="writer-policy-footer">
               {!scrolledEnd && (

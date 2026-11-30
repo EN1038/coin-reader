@@ -19,6 +19,7 @@ const TABS: { id: LegalPageId; label: string; path: string }[] = [
   { id: 'tos', label: 'ข้อกำหนดการใช้', path: '/legal/tos' },
   { id: 'privacy', label: 'ความเป็นส่วนตัว', path: '/legal/privacy' },
   { id: 'coins', label: 'นโยบายเหรียญ', path: '/legal/coins' },
+  { id: 'writer', label: 'ข้อกำหนด Creator', path: '/writer/terms' },
 ];
 
 type FormState = {
@@ -123,7 +124,7 @@ export function AdminLegalPagesPage() {
     <div className="admin-page">
       <AdminPageHeader
         title="นโยบาย / Legal"
-        desc="แก้ไขข้อกำหนด · ความเป็นส่วนตัว · นโยบายเหรียญ · ผู้รับแจ้งละเมิดลิขสิทธิ์"
+        desc="แก้ไขข้อกำหนด · ความเป็นส่วนตัว · นโยบายเหรียญ · ข้อกำหนด Creator · ผู้รับแจ้งละเมิดลิขสิทธิ์"
         action={
           <Link className="btn btn-ghost" to={meta.path} target="_blank" rel="noreferrer">
             เปิดหน้าสาธารณะ

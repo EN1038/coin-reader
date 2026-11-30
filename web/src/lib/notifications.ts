@@ -1,5 +1,18 @@
 import { readPathFor } from './access';
-import type { AppNotification } from './types';
+import type { AppNotification, AppNotificationKind } from './types';
+
+/** Hidden for now — Twilight achievement unlock spam. */
+const HIDDEN_NOTIFICATION_KINDS = new Set<AppNotificationKind>(['achievement']);
+
+export function isNotificationVisible(n: Pick<AppNotification, 'kind' | 'title'>): boolean {
+  if (HIDDEN_NOTIFICATION_KINDS.has(n.kind)) return false;
+  if (/ปลดล็อกความสำเร็จ/i.test(n.title)) return false;
+  return true;
+}
+
+export function filterVisibleNotifications<T extends Pick<AppNotification, 'kind' | 'title'>>(rows: T[]): T[] {
+  return rows.filter(isNotificationVisible);
+}
 
 /** Deep-link for a notification — chapter read path when possible. */
 export function notificationHref(n: AppNotification): string | null {

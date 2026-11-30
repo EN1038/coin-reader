@@ -574,7 +574,7 @@ export function WriterRewardsPage() {
             </ul>
           )}
         </div>
-        <Link to="/writer/stats" className="btn btn-ghost">กลับสถิติ</Link>
+        <Link to="/writer" className="btn btn-ghost">กลับแดชบอร์ด</Link>
       </div>
     </>
   );

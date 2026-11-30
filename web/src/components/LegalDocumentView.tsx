@@ -46,6 +46,13 @@ const FOOTER: Record<LegalPageId, ReactNode> = {
       ศูนย์ช่วยเหลือ: <Link to="/help">/help</Link>
     </p>
   ),
+  writer: (
+    <p style={{ marginTop: 20 }}>
+      ข้อกำหนดแพลตฟอร์ม: <Link to="/legal/tos">/legal/tos</Link>
+      {' · '}
+      ศูนย์ช่วยเหลือ: <Link to="/help">/help</Link>
+    </p>
+  ),
 };
 
 export function LegalDocumentView({ id }: { id: LegalPageId }) {
