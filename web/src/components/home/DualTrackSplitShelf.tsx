@@ -29,7 +29,7 @@ function ShelfTrack({
     <div className={`card shelf-card reveal`}>
       <div className="bar" style={{ background: grape ? '#7C3AED' : '#1D63ED' }} />
       <div className="shelf-head">
-        <div style={{ display: 'flex', gap: 12, minWidth: 0 }}>
+        <div className="shelf-head-main">
           <span className={`shelf-icon${grape ? ' is-grape' : ''}`} aria-hidden>
             {grape ? <IconSparkles size={20} /> : <IconBook size={20} />}
           </span>
@@ -38,7 +38,7 @@ function ShelfTrack({
             <p>{subtitle}</p>
           </div>
         </div>
-        <Link to={moreTo} className="link-arrow shrink-0">
+        <Link to={moreTo} className="link-arrow">
           ดูทั้งหมด
           <IconChevronRight size={16} />
         </Link>

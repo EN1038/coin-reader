@@ -19,14 +19,19 @@ export function SlidingTabs({
   className?: string;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
-  const [ind, setInd] = useState({ left: 0, width: 0 });
+  const [ind, setInd] = useState({ left: 0, width: 0, top: 4, height: 0 });
 
   const move = () => {
     const root = rootRef.current;
     if (!root) return;
     const btn = root.querySelector<HTMLButtonElement>(`button[data-k="${CSS.escape(value)}"]`);
     if (!btn) return;
-    setInd({ left: btn.offsetLeft, width: btn.offsetWidth });
+    setInd({
+      left: btn.offsetLeft,
+      width: btn.offsetWidth,
+      top: btn.offsetTop,
+      height: btn.offsetHeight,
+    });
   };
 
   useLayoutEffect(() => {
@@ -41,7 +46,7 @@ export function SlidingTabs({
 
   return (
     <div ref={rootRef} className={`tabs ${className}`.trim()} role="tablist" aria-label={ariaLabel}>
-      <span className="ind" style={{ left: ind.left, width: ind.width }} aria-hidden />
+      <span className="ind" style={{ left: ind.left, width: ind.width, top: ind.top, height: ind.height || undefined }} aria-hidden />
       {items.map((item) => (
         <button
           key={item.key}

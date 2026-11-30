@@ -5586,6 +5586,9 @@ html[data-theme='dark'] .cm-detail-stars .ic-star-off,
   display:grid;gap:20px;
   grid-template-columns:repeat(2,minmax(0,1fr));
 }
+@media (max-width:719px){
+  .site-footer-col:last-child:nth-child(odd){grid-column:1 / -1}
+}
 .site-footer-col{display:grid;gap:8px;align-content:start}
 .site-footer-col h3{
   margin:0 0 2px;font-family:var(--font-head);font-size:13px;font-weight:700;color:var(--text);
@@ -5634,10 +5637,10 @@ html[data-theme='dark'] .cm-detail-stars .ic-star-off,
     height:30px!important;
     max-width:min(112px,34vw)!important;
   }
-  .header-tools{gap:2px}
+  .header-tools{gap:4px}
   .header-tools .icon-btn,
   .header-search-btn{
-    width:32px;height:32px;min-width:32px;min-height:32px;
+    width:40px;height:40px;min-width:40px;min-height:40px;
   }
   /* Bottom nav already has Profile — drop header avatar on phone */
   .site-header .avatar-btn{display:none}

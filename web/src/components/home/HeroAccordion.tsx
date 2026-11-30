@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useSiteAsset } from '../../context/SiteAssetsContext';
 import { BrandMascot } from '../BrandAssets';
 
@@ -16,11 +16,14 @@ export interface HeroComicItem {
   badge?: string | null;
   /** Empty = hide CTA button */
   ctaLabel?: string | null;
+  /** Accessible name for full-bleed creatives that hide the visible overlay */
+  label?: string | null;
 }
 
 const AUTO_MS = 6500;
 
 export function HeroAccordion({ items, loading }: { items: HeroComicItem[]; loading?: boolean }) {
+  const navigate = useNavigate();
   const heroFallback = useSiteAsset('hero_fallback');
   const count = items.length;
   const defaultActive = count >= 3 ? Math.min(2, count - 1) : 0;
@@ -32,6 +35,7 @@ export function HeroAccordion({ items, loading }: { items: HeroComicItem[]; load
     [],
   );
   const touchRef = useRef<{ x: number; y: number } | null>(null);
+  const swipedRef = useRef(false);
 
   const itemKey = useMemo(() => items.map((i) => i.id).join('|'), [items]);
 
@@ -81,7 +85,11 @@ export function HeroAccordion({ items, loading }: { items: HeroComicItem[]; load
   const single = count === 1;
   const current = items[Math.min(active, count - 1)]!;
 
-  const itemAria = (item: HeroComicItem) => item.title || item.badge || 'แบนเนอร์';
+  const itemAria = (item: HeroComicItem) => item.label || item.title || item.badge || 'แบนเนอร์';
+
+  const openItem = (item: HeroComicItem) => {
+    if (item.href) navigate(item.href);
+  };
 
   return (
     <section aria-label="แบนเนอร์โปรโมท">
@@ -111,15 +119,24 @@ export function HeroAccordion({ items, loading }: { items: HeroComicItem[]; load
               role="button"
               aria-pressed={isActive}
               aria-label={itemAria(item)}
-              onClick={() => {
-                setActive(index);
-                setRunKey((k) => k + 1);
+              onClick={(e) => {
+                if ((e.target as HTMLElement).closest('a')) return;
+                if (!isActive && !single) {
+                  setActive(index);
+                  setRunKey((k) => k + 1);
+                  return;
+                }
+                openItem(item);
               }}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === ' ') {
                   e.preventDefault();
-                  setActive(index);
-                  setRunKey((k) => k + 1);
+                  if (!isActive && !single) {
+                    setActive(index);
+                    setRunKey((k) => k + 1);
+                  } else {
+                    openItem(item);
+                  }
                 }
                 if (e.key === 'ArrowRight') {
                   e.preventDefault();
@@ -171,7 +188,7 @@ export function HeroAccordion({ items, loading }: { items: HeroComicItem[]; load
                     </div>
                   ) : null}
                   {title ? (
-                    <h2 className="stg hero-title" style={{ fontSize: 'clamp(1.45rem, 2.4vw, 2.1rem)', margin: badge ? '10px 0 8px' : '0 0 8px' }}>
+                    <h2 className="stg hero-title" style={{ margin: badge ? '8px 0 6px' : '0 0 6px' }}>
                       {title}
                     </h2>
                   ) : null}
@@ -202,6 +219,22 @@ export function HeroAccordion({ items, loading }: { items: HeroComicItem[]; load
       <div className="hv7-mobile-only">
         <div
           className="mhero-card"
+          role="link"
+          tabIndex={0}
+          aria-label={itemAria(current)}
+          onClick={() => {
+            if (swipedRef.current) {
+              swipedRef.current = false;
+              return;
+            }
+            openItem(current);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              openItem(current);
+            }
+          }}
           onTouchStart={(e) => {
             const t = e.changedTouches[0];
             touchRef.current = { x: t.clientX, y: t.clientY };
@@ -213,12 +246,13 @@ export function HeroAccordion({ items, loading }: { items: HeroComicItem[]; load
             const t = e.changedTouches[0];
             const dx = t.clientX - start.x;
             if (Math.abs(dx) < 40) return;
+            swipedRef.current = true;
             setActive((i) => (dx < 0 ? (i + 1) % count : (i - 1 + count) % count));
           }}
         >
           <img
             src={current.imageUrl || heroFallback}
-            alt={itemAria(current)}
+            alt=""
             onError={(e) => {
               const el = e.currentTarget;
               if (el.dataset.fallback === '1') return;
@@ -229,22 +263,25 @@ export function HeroAccordion({ items, loading }: { items: HeroComicItem[]; load
           {(current.badge?.trim() || current.title?.trim() || current.ctaLabel?.trim()) ? (
             <>
               <div className="shade-active" style={{ opacity: 1 }} aria-hidden />
-              <div className="full" style={{ pointerEvents: 'auto', width: '90%' }}>
+              <div className="full">
                 {current.badge?.trim() ? (
                   <span className="tag tag-promo">{current.badge.trim()}</span>
                 ) : null}
                 {current.title?.trim() ? (
-                  <h2 className="hero-title" style={{ fontSize: '1.35rem', margin: '8px 0' }}>{current.title.trim()}</h2>
+                  <h2 className="hero-title">{current.title.trim()}</h2>
+                ) : null}
+                {current.synopsis?.trim() ? (
+                  <p className="clamp2 mhero-synopsis">{current.synopsis.trim()}</p>
                 ) : null}
                 {current.ctaLabel?.trim() ? (
-                  <Link to={current.href} className="btn-cobalt">{current.ctaLabel.trim()}</Link>
+                  <Link to={current.href} className="btn-cobalt" onClick={(e) => e.stopPropagation()}>{current.ctaLabel.trim()}</Link>
                 ) : null}
               </div>
             </>
           ) : null}
         </div>
         {!single && (
-          <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+          <div className="mhero-slots">
             {items.map((item, index) => (
               <button
                 key={item.id}

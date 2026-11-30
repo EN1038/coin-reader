@@ -63,16 +63,20 @@ function toHeroItems(
     const href = resolveBannerHref(b, loggedIn);
     const slug = workSlugFromHref(b.href || '');
     const work = slug ? bySlug.get(slug) : undefined;
+    // Designed brand creatives already contain headline, body, and CTA.
+    // Painting the same copy on top crops and collides with the artwork.
+    const designedFallback = b.id === 'fallback-hero' || b.id === 'fallback-hero-creator';
 
     return {
       id: `banner-${b.id}`,
-      title: (b.title || '').trim(),
-      synopsis: (b.alt || '').trim() || null,
+      title: designedFallback ? '' : (b.title || '').trim(),
+      synopsis: designedFallback ? null : ((b.alt || '').trim() || null),
+      label: (b.alt || b.title || '').trim() || null,
       imageUrl: b.image_url || work?.cover_url || heroFallback,
       thumbUrl: work?.cover_url || b.image_url || heroFallback,
       href,
-      badge: (b.badge || '').trim() || null,
-      ctaLabel: (b.cta_label || '').trim() || null,
+      badge: designedFallback ? null : ((b.badge || '').trim() || null),
+      ctaLabel: designedFallback ? null : ((b.cta_label || '').trim() || null),
     };
   });
 }
