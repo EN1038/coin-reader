@@ -707,7 +707,7 @@ html[data-theme="dark"] .home-v7 .stars .off{ color:#334155; }
 .home-v7 .tag-manga{ background:#1D63ED; color:#fff; }
 .home-v7 .tag-canvas{ background:#7C3AED; color:#fff; }
 .home-v7 .upd{
-  display:flex; gap:12px; padding:12px; border-radius:14px;
+  display:flex; gap:14px; padding:12px; border-radius:14px;
   border:1px solid color-mix(in srgb, var(--glass-border) 70%, transparent);
   background:color-mix(in srgb, var(--glass-bg) 55%, transparent);
   backdrop-filter:blur(18px) saturate(1.4);
@@ -715,7 +715,10 @@ html[data-theme="dark"] .home-v7 .stars .off{ color:#334155; }
   text-decoration:none;
   min-width:0; max-width:100%; box-sizing:border-box; overflow:hidden;
 }
-.home-v7 .upd-cover{ width:68px; flex:none; }
+.home-v7 .upd-cover{ width:96px; flex:none; }
+@media (min-width:640px){
+  .home-v7 .upd-cover{ width:108px; }
+}
 .home-v7 .upd-meta{
   flex:1 1 auto; min-width:0; max-width:100%;
   display:flex; flex-direction:column; gap:3px; align-self:stretch;
