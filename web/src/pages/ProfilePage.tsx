@@ -27,7 +27,6 @@ import {
   IconUser,
 } from '../components/icons';
 import { UserAvatar } from '../components/UserAvatar';
-import { CollectionAssetImage } from '../components/CollectionAssetImage';
 import { PageLoading } from '../components/PageLoading';
 
 function pageUrlLabel(raw: string): string {
@@ -311,14 +310,6 @@ export function ProfilePage() {
               src={profile.avatar_url ?? null}
               className="profile-av"
             />
-            {collectionLook?.frame_preview_url ? (
-              <CollectionAssetImage
-                src={collectionLook.frame_preview_url}
-                alt=""
-                className="profile-collection-frame"
-                fallbackLabel=""
-              />
-            ) : null}
           </div>
           <div className="profile-id-copy">
             {editable ? (
