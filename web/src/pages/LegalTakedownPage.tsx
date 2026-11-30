@@ -1,19 +1,24 @@
-import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { Badge } from '../components/Badge';
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Checkbox } from '../components/Checkbox';
 import { MockBanner } from '../components/MockBanner';
 import { toast } from '../components/Toast';
 import { Topbar } from '../components/Topbar';
 import { useApp, errMessage } from '../context/AppContext';
+import {
+  COPYRIGHT_CONTACT_PLACEHOLDER,
+  copyrightContactIsPlaceholder,
+  type CopyrightContact,
+} from '../lib/copyrightContact';
+import { TAKEDOWN_ERROR_TH, takedownNoticeError } from '../lib/takedownNotice';
 import { api, isMockMode } from '../lib/supabase';
 import { mockDb } from '../lib/mock/store';
 
 export function LegalTakedownPage() {
   const { user, isMock } = useApp();
-  const nav = useNavigate();
   const [name, setName] = useState('');
   const [email, setEmail] = useState(user?.email ?? '');
+  const [contact, setContact] = useState<CopyrightContact>(COPYRIGHT_CONTACT_PLACEHOLDER);
   const [phone, setPhone] = useState('');
   const [workUrl, setWorkUrl] = useState('');
   const [detail, setDetail] = useState('');
@@ -22,19 +27,35 @@ export function LegalTakedownPage() {
   const [busy, setBusy] = useState(false);
   const [doneId, setDoneId] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (user?.email) setEmail((prev) => prev || user.email);
+  }, [user?.email]);
+
+  useEffect(() => {
+    let alive = true;
+    void api.getCopyrightContact?.()
+      .then((row) => {
+        if (alive && row) setContact(row);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, []);
+
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!sworn) {
-      toast.error('กรุณายืนยันคำรับรองก่อนส่ง');
-      return;
-    }
-    if (!isMockMode && !user) {
-      toast.error('กรุณาเข้าสู่ระบบก่อนส่งคำขอ');
-      nav('/auth/login?next=/legal/takedown');
-      return;
-    }
-    if (detail.trim().length < 20) {
-      toast.error('คำอธิบายต้องยาวอย่างน้อย 20 ตัวอักษร');
+    const problem = takedownNoticeError({
+      reporter_name: name,
+      reporter_email: email,
+      reporter_phone: phone,
+      work_url: workUrl,
+      detail,
+      evidence,
+      sworn,
+    });
+    if (problem) {
+      toast.error(TAKEDOWN_ERROR_TH[problem] || 'ข้อมูลไม่ครบ');
       return;
     }
     setBusy(true);
@@ -65,7 +86,8 @@ export function LegalTakedownPage() {
       setDoneId(id);
       toast.ok('รับคำขอ takedown แล้ว');
     } catch (err) {
-      toast.error(errMessage(err) || 'บันทึกไม่สำเร็จ');
+      const code = err instanceof Error ? err.message : '';
+      toast.error(TAKEDOWN_ERROR_TH[code] || errMessage(err) || 'บันทึกไม่สำเร็จ');
     } finally {
       setBusy(false);
     }
@@ -90,9 +112,37 @@ export function LegalTakedownPage() {
             lineHeight: 1.55,
           }}
         >
-          แบบฟอร์ม notice-and-takedown · ทีมจะตรวจตามคิวแอดมิน ·{' '}
+          แจ้งละเมิดลิขสิทธิ์ได้โดยไม่ต้องสมัครบัญชี · ทีมจะตรวจตามคิว ·{' '}
           <strong>ไม่คืนเหรียญ</strong> เมื่อเรื่องถูกนำออกตามนโยบาย
         </div>
+      </div>
+      <div style={{ padding: '12px 16px 0' }}>
+        <section className="card" aria-label="ผู้รับแจ้งละเมิดลิขสิทธิ์">
+          <h2 style={{ fontSize: 16, marginBottom: 8 }}>ผู้รับแจ้งละเมิดลิขสิทธิ์ (มาตรา 43/4(3))</h2>
+          {copyrightContactIsPlaceholder(contact) && (
+            <p className="muted" style={{ fontSize: 12, marginBottom: 8 }}>
+              ช่องทางด้านล่างยังเป็นค่าตัวอย่าง ต้องให้ผู้ดูแลระบบกรอกข้อมูลจริงก่อนเปิดให้บริการ
+            </p>
+          )}
+          <dl style={{ display: 'grid', gap: 8, margin: 0, fontSize: 14 }}>
+            <div>
+              <dt className="muted" style={{ fontSize: 12 }}>ชื่อผู้ให้บริการ / ผู้รับมอบหมาย</dt>
+              <dd style={{ margin: 0 }}>{contact.agent_name}</dd>
+            </div>
+            <div>
+              <dt className="muted" style={{ fontSize: 12 }}>ที่อยู่</dt>
+              <dd style={{ margin: 0 }}>{contact.address}</dd>
+            </div>
+            <div>
+              <dt className="muted" style={{ fontSize: 12 }}>หมายเลขโทรศัพท์</dt>
+              <dd style={{ margin: 0 }}>{contact.phone}</dd>
+            </div>
+            <div>
+              <dt className="muted" style={{ fontSize: 12 }}>อีเมลรับแจ้งละเมิดลิขสิทธิ์</dt>
+              <dd style={{ margin: 0 }}>{contact.email}</dd>
+            </div>
+          </dl>
+        </section>
       </div>
 
       {doneId ? (
@@ -109,7 +159,15 @@ export function LegalTakedownPage() {
         <form onSubmit={(e) => { void onSubmit(e); }} className="pad" style={{ paddingTop: 0 }}>
           <div className="sec" style={{ paddingLeft: 0, paddingRight: 0 }}>
             <h2 style={{ fontSize: 16 }}>1. ผู้แจ้ง</h2>
-            {!isMock && !user && <Badge kind="note">ต้องเข้าสู่ระบบ</Badge>}
+            {user ? (
+              <p className="muted" style={{ fontSize: 12, margin: '4px 0 0' }}>
+                ส่งในนามบัญชีที่เข้าสู่ระบบ อีเมลถูกเติมให้แล้วและแก้ไขได้
+              </p>
+            ) : (
+              <p className="muted" style={{ fontSize: 12, margin: '4px 0 0' }}>
+                ไม่ต้องเข้าสู่ระบบ ระบุชื่อและอีเมลที่ติดต่อกลับได้
+              </p>
+            )}
           </div>
           <div className="field">
             <label htmlFor="td-name">ชื่อ-นามสกุล / นิติบุคคล</label>
@@ -163,7 +221,7 @@ export function LegalTakedownPage() {
             className="writer-terms auth-adult-check"
             aria-label="คำรับรองเจ้าของลิขสิทธิ์"
           >
-            ข้าพเจ้าเป็นเจ้าของลิขสิทธิ์หรือตัวแทนที่ได้รับมอบอำนาจ และข้อมูลที่ยื่นเป็นจริงตามที่รู้ หากเป็นเท็จข้าพเจ้ายินยอมรับผิดตามกฎหมาย
+            ข้าพเจ้าเป็นเจ้าของลิขสิทธิ์หรือผู้ได้รับมอบอำนาจ แจ้งโดยสุจริตว่าข้อมูลนี้ถูกต้องตามที่รู้ และยินยอมรับผิดหากคำแจ้งเป็นเท็จ
           </Checkbox>
           <button type="submit" className="btn btn-primary btn-block" disabled={busy || !sworn}>
             {busy ? 'กำลังส่ง…' : 'ส่งคำขอ takedown'}

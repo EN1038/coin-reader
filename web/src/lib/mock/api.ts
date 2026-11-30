@@ -1038,6 +1038,14 @@ export const mockApi: CoinReaderApi = {
     return { id: row.id, status: row.status };
   },
 
+  async getCopyrightContact() {
+    return mockDb.getCopyrightContact();
+  },
+
+  async adminUpsertCopyrightContact(input) {
+    return mockDb.adminUpsertCopyrightContact(input);
+  },
+
   async listAdminReports(status) {
     const rows = mockDb.getState().helpReports.map((r) => ({
       id: r.id,

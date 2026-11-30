@@ -9,7 +9,9 @@ import {
   ageRatingShort,
   normalizeAgeRating,
 } from '../ageRating';
+import { COPYRIGHT_CONTACT_PLACEHOLDER } from '../copyrightContact';
 import { LEGAL_PAGE_DEFAULTS } from '../legalDefaults';
+import { takedownNoticeError } from '../takedownNotice';
 import { MAX_USER_DEVICES } from '../device';
 import {
   seedWorks, seedChapters, seedContents, seedPacks, seedAuthors, DEMO_PASSWORD,
@@ -96,6 +98,7 @@ export interface TakedownRequest {
   evidence?: string;
   sworn: boolean;
   created_at: string;
+  reporter_user_id?: string;
   status: 'received' | 'reviewing' | 'resolved' | 'rejected';
   admin_notes?: string;
   work_id?: string;
@@ -437,6 +440,7 @@ export interface MockState {
   packClaims: Record<string, { purchase_count: number; bonus_claim_count: number }>;
   /** CMS legal docs (tos / privacy / coins) */
   legalPages: Record<LegalPageId, LegalPageDoc>;
+  copyrightContact: import('../copyrightContact').CopyrightContact;
 }
 
 function seedBanners(): HeroBanner[] {
@@ -672,6 +676,7 @@ function defaultState(): MockState {
       privacy: { ...LEGAL_PAGE_DEFAULTS.privacy },
       coins: { ...LEGAL_PAGE_DEFAULTS.coins },
     },
+    copyrightContact: { ...COPYRIGHT_CONTACT_PLACEHOLDER },
     readerEconomy: {
       [demoUser.id]: {
         lifetime_topup: 0,
@@ -771,6 +776,10 @@ function normalize(parsed: Partial<MockState>): MockState {
       tos: { ...LEGAL_PAGE_DEFAULTS.tos, ...(parsed.legalPages?.tos ?? {}) },
       privacy: { ...LEGAL_PAGE_DEFAULTS.privacy, ...(parsed.legalPages?.privacy ?? {}) },
       coins: { ...LEGAL_PAGE_DEFAULTS.coins, ...(parsed.legalPages?.coins ?? {}) },
+    },
+    copyrightContact: {
+      ...COPYRIGHT_CONTACT_PLACEHOLDER,
+      ...(parsed.copyrightContact ?? {}),
     },
   };
   // Keep WRITER_TIERS in sync so mock promote/fee logic sees admin create/edit/delete.
@@ -1077,6 +1086,24 @@ export const mockDb = {
     state.legalPages = { ...state.legalPages, [input.id]: next };
     save(state);
     return { ...next };
+  },
+
+  getCopyrightContact() {
+    return { ...state.copyrightContact };
+  },
+
+  adminUpsertCopyrightContact(input: import('../copyrightContact').CopyrightContact) {
+    const agent_name = input.agent_name.trim();
+    const address = input.address.trim();
+    const phone = input.phone.trim();
+    const email = input.email.trim();
+    if (agent_name.length < 2) throw new Error('INVALID_AGENT_NAME');
+    if (address.length < 8) throw new Error('INVALID_ADDRESS');
+    if (phone.length < 8) throw new Error('INVALID_PHONE');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('INVALID_EMAIL');
+    state.copyrightContact = { agent_name, address, phone, email, updated_at: nowIso() };
+    save(state);
+    return { ...state.copyrightContact };
   },
 
   listBanners(activeOnly = true): HeroBanner[] {
@@ -1487,11 +1514,18 @@ export const mockDb = {
     evidence?: string;
     sworn: boolean;
   }): TakedownRequest {
-    if (!input.sworn) throw new Error('SWORN_REQUIRED');
+    const problem = takedownNoticeError(input);
+    if (problem) throw new Error(problem);
+    const email = input.reporter_email.trim().toLowerCase();
+    const since = Date.now() - 24 * 60 * 60 * 1000;
+    const recent = state.takedownRequests.filter(
+      (row) => row.reporter_email === email && Date.parse(row.created_at) > since,
+    ).length;
+    if (recent >= 5) throw new Error('RATE_LIMIT');
     const row: TakedownRequest = {
       id: uid('td'),
       reporter_name: input.reporter_name.trim(),
-      reporter_email: input.reporter_email.trim().toLowerCase(),
+      reporter_email: email,
       reporter_phone: input.reporter_phone?.trim() || undefined,
       work_url: input.work_url.trim(),
       detail: input.detail.trim(),
@@ -1499,6 +1533,7 @@ export const mockDb = {
       sworn: true,
       created_at: nowIso(),
       status: 'received',
+      reporter_user_id: state.user?.id,
     };
     state.takedownRequests = [row, ...state.takedownRequests];
     save(state);

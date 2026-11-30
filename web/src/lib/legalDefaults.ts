@@ -1,6 +1,6 @@
 import { LEGAL_ENTITY_NAME, PRODUCT_NAME } from './brand';
 import { LEGAL_PRIVACY_INTRO, LEGAL_PRIVACY_SECTIONS } from './legalPrivacy';
-import { LEGAL_TOS_SECTIONS } from './legalTos';
+import { LEGAL_TOS_EFFECTIVE, LEGAL_TOS_SECTIONS, LEGAL_TOS_VERSION } from './legalTos';
 import type { LegalPageId, LegalPageDoc } from './types';
 
 function esc(s: string): string {
@@ -58,7 +58,7 @@ const COINS_HTML = `
 <li>Gold ที่ใช้ปลดล็อกหรือสนับสนุน Creator แล้ว</li>
 </ul>
 <h2>5. เนื้อหาถูกระงับ / takedown</h2>
-<p>เมื่อเรื่องถูกนำออกเนื่องจากละเมิดลิขสิทธิ์หรือถูกระงับ <strong>ไม่คืน Gold</strong> ให้ผู้อ่าน</p>
+<p>เมื่อเรื่องถูกนำออกเนื่องจากละเมิดลิขสิทธิ์หรือถูกระงับ <strong>ไม่คืน Gold</strong> ให้ผู้อ่าน ขั้นตอนแจ้งละเมิด คำโต้แย้ง และนโยบายผู้ละเมิดซ้ำอยู่ในข้อกำหนดการใช้ของ ${esc(PRODUCT_NAME)} และหน้า /legal/takedown</p>
 <h2>6. ติดต่อ</h2>
 <p>คำถามเกี่ยวกับเหรียญและสิทธิ: ติดต่อ ${esc(LEGAL_ENTITY_NAME)} ผ่านศูนย์ช่วยเหลือบนแพลตฟอร์ม</p>
 `.trim();
@@ -67,8 +67,8 @@ export const LEGAL_PAGE_DEFAULTS: Record<LegalPageId, LegalPageDoc> = {
   tos: {
     id: 'tos',
     title: 'ข้อกำหนดการใช้',
-    version: 'tos-v2',
-    effective_label: '16 พ.ย. 2569 10:00 (Asia/Bangkok)',
+    version: LEGAL_TOS_VERSION,
+    effective_label: LEGAL_TOS_EFFECTIVE,
     body_html: sectionsToHtml(LEGAL_TOS_SECTIONS),
   },
   privacy: {

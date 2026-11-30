@@ -305,6 +305,10 @@ function sb() {
 function rpcErr(message: string): ApiError {
   const msg = message || 'UNKNOWN';
   if (/LOGIN_REQUIRED/i.test(msg)) return new ApiError(401, 'UNAUTHORIZED');
+  if (/RATE_LIMIT/i.test(msg)) return new ApiError(429, 'RATE_LIMIT', 'ส่งคำขอจากอีเมลนี้ครบจำนวนที่รับได้ใน 24 ชั่วโมงแล้ว กรุณาลองใหม่ภายหลัง');
+  if (/GOOD_FAITH_REQUIRED/i.test(msg)) return new ApiError(400, 'VALIDATION', 'กรุณายืนยันคำรับรองโดยสุจริตก่อนส่ง');
+  if (/INVALID_EMAIL/i.test(msg)) return new ApiError(400, 'VALIDATION', 'อีเมลติดต่อไม่ถูกต้อง');
+  if (/CLAIM_TOO_SHORT/i.test(msg)) return new ApiError(400, 'VALIDATION', 'คำอธิบายต้องยาวอย่างน้อย 20 ตัวอักษร');
   if (/FORBIDDEN/i.test(msg)) return new ApiError(403, 'UNAUTHORIZED', 'ไม่มีสิทธิ์');
   if (/INSUFFICIENT_COINS/i.test(msg)) return new ApiError(402, 'INSUFFICIENT_COINS', 'Gold ไม่พอ');
   if (/DEVICE_LIMIT/i.test(msg)) {
@@ -1128,6 +1132,44 @@ export const realApi: CoinReaderApi = {
     return mapLegalPage((data ?? {}) as Record<string, unknown>);
   },
 
+  async getCopyrightContact() {
+    const { data, error } = await sb().rpc('get_copyright_contact');
+    if (error) {
+      const msg = error.message || '';
+      if (/schema cache|Could not find|does not exist|PGRST202/i.test(msg)) {
+        const { COPYRIGHT_CONTACT_PLACEHOLDER } = await import('../copyrightContact');
+        return { ...COPYRIGHT_CONTACT_PLACEHOLDER };
+      }
+      throw new ApiError(400, 'VALIDATION', msg);
+    }
+    const row = (data ?? {}) as Record<string, unknown>;
+    return {
+      agent_name: String(row.agent_name ?? ''),
+      address: String(row.address ?? ''),
+      phone: String(row.phone ?? ''),
+      email: String(row.email ?? ''),
+      updated_at: row.updated_at ? String(row.updated_at) : undefined,
+    };
+  },
+
+  async adminUpsertCopyrightContact(input) {
+    const { data, error } = await sb().rpc('admin_upsert_copyright_contact', {
+      p_agent_name: input.agent_name.trim(),
+      p_address: input.address.trim(),
+      p_phone: input.phone.trim(),
+      p_email: input.email.trim(),
+    });
+    if (error) throw rpcErr(error.message);
+    const row = (data ?? {}) as Record<string, unknown>;
+    return {
+      agent_name: String(row.agent_name ?? ''),
+      address: String(row.address ?? ''),
+      phone: String(row.phone ?? ''),
+      email: String(row.email ?? ''),
+      updated_at: row.updated_at ? String(row.updated_at) : undefined,
+    };
+  },
+
   async collectionListDiscoverable(input = {}) {
     const { data, error } = await sb().rpc('collection_list_discoverable', {
       p_query: input.q?.trim() || null,
@@ -1647,6 +1689,7 @@ export const realApi: CoinReaderApi = {
       p_reporter_name: input.reporter_name.trim(),
       p_reporter_email: input.reporter_email.trim(),
       p_reporter_phone: input.reporter_phone?.trim() || null,
+      p_good_faith: true,
     });
     if (error) throw rpcErr(error.message);
     const row = data as Record<string, unknown>;

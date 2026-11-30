@@ -58,6 +58,8 @@ export interface CoinReaderApi {
     effective_label: string;
     body_html: string;
   }): Promise<import('./types').LegalPageDoc>;
+  getCopyrightContact?(): Promise<import('./copyrightContact').CopyrightContact>;
+  adminUpsertCopyrightContact?(input: import('./copyrightContact').CopyrightContact): Promise<import('./copyrightContact').CopyrightContact>;
   collectionListDiscoverable?(input?: {
     q?: string;
     item_type?: import('./types').CollectionItemType | '';

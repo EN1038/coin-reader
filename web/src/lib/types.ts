@@ -439,6 +439,8 @@ export type ApiErrorCode =
   /** Profile suspended or banned by admin */
   | 'ACCOUNT_SUSPENDED'
   | 'ACCOUNT_BANNED'
+  /** Too many takedown notices from the same email */
+  | 'RATE_LIMIT'
   | 'UNKNOWN';
 
 /** Active login device (max 5 per account) */

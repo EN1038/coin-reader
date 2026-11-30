@@ -214,6 +214,8 @@ export function errMessage(e: unknown): string {
       case 'ACCOUNT_BANNED':
         return e.message || 'บัญชีถูกแบนแล้ว';
       case 'IDEMPOTENCY_CONFLICT': return 'คำขอซ้ำกับแพ็กอื่น';
+      case 'RATE_LIMIT':
+        return e.message || 'ส่งคำขอจากอีเมลนี้ครบจำนวนที่รับได้ใน 24 ชั่วโมงแล้ว กรุณาลองใหม่ภายหลัง';
       default: return e.message || e.code;
     }
   }

@@ -8,7 +8,8 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "test:auth-session": "node --experimental-strip-types scripts/auth-session.test.ts"
+    "test:auth-session": "node --experimental-strip-types scripts/auth-session.test.ts",
+    "test:takedown": "node --experimental-strip-types scripts/takedown-notice.test.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.119.0",

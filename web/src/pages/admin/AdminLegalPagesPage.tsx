@@ -5,6 +5,11 @@ import { RichTextEditor } from '../../components/RichTextEditor';
 import { TextInput } from '../../components/TextInput';
 import { toast } from '../../components/Toast';
 import { errMessage } from '../../context/AppContext';
+import {
+  COPYRIGHT_CONTACT_PLACEHOLDER,
+  copyrightContactIsPlaceholder,
+  type CopyrightContact,
+} from '../../lib/copyrightContact';
 import { LEGAL_PAGE_DEFAULTS, isPlaceholderLegalBody } from '../../lib/legalDefaults';
 import { sanitizeRichHtml } from '../../lib/richText';
 import { api } from '../../lib/supabase';
@@ -38,6 +43,8 @@ export function AdminLegalPagesPage() {
   const [form, setForm] = useState<FormState>(() => toForm(LEGAL_PAGE_DEFAULTS.tos));
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [contact, setContact] = useState<CopyrightContact>(COPYRIGHT_CONTACT_PLACEHOLDER);
+  const [contactBusy, setContactBusy] = useState(false);
 
   async function reload() {
     setLoading(true);
@@ -56,6 +63,12 @@ export function AdminLegalPagesPage() {
       setForm(toForm(LEGAL_PAGE_DEFAULTS[tab]));
     } finally {
       setLoading(false);
+    }
+    try {
+      const row = await api.getCopyrightContact?.();
+      if (row) setContact(row);
+    } catch {
+      setContact(COPYRIGHT_CONTACT_PLACEHOLDER);
     }
   }
 
@@ -110,13 +123,63 @@ export function AdminLegalPagesPage() {
     <div className="admin-page">
       <AdminPageHeader
         title="นโยบาย / Legal"
-        desc="แก้ไขข้อกำหนด · ความเป็นส่วนตัว · นโยบายเหรียญ ที่แสดงหน้าเว็บสาธารณะ"
+        desc="แก้ไขข้อกำหนด · ความเป็นส่วนตัว · นโยบายเหรียญ · ผู้รับแจ้งละเมิดลิขสิทธิ์"
         action={
           <Link className="btn btn-ghost" to={meta.path} target="_blank" rel="noreferrer">
             เปิดหน้าสาธารณะ
           </Link>
         }
       />
+
+      <form
+        className="card"
+        style={{ padding: 16, marginBottom: 16, display: 'grid', gap: 10, maxWidth: 820 }}
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!api.adminUpsertCopyrightContact) {
+            toast.error('API ยังไม่รองรับผู้รับแจ้งละเมิด');
+            return;
+          }
+          setContactBusy(true);
+          void api.adminUpsertCopyrightContact(contact)
+            .then((saved) => {
+              setContact(saved);
+              toast.ok('บันทึกผู้รับแจ้งละเมิดแล้ว');
+            })
+            .catch((err) => toast.error(errMessage(err)))
+            .finally(() => setContactBusy(false));
+        }}
+      >
+        <h2 style={{ fontSize: 16, margin: 0 }}>ผู้รับแจ้งละเมิดลิขสิทธิ์ (มาตรา 43/4(3))</h2>
+        <p className="muted" style={{ fontSize: 13, margin: 0 }}>
+          กรอกข้อมูลจริงทั้ง 4 ช่องก่อนเปิด Production ค่าที่ขึ้นต้นด้วย [กรอกก่อนเปิดตัว] เป็นตัวอย่างเท่านั้น
+          แสดงที่ /legal/takedown และอ้างอิงในข้อกำหนดการใช้
+        </p>
+        {copyrightContactIsPlaceholder(contact) && (
+          <p style={{ margin: 0, fontSize: 13, color: 'var(--danger)' }}>
+            ยังเป็นค่าตัวอย่าง — Kamalat ต้องแก้ก่อนเปิดให้บริการจริง
+          </p>
+        )}
+        <label className="field">
+          <span>ชื่อผู้ให้บริการ / ผู้รับมอบหมาย</span>
+          <TextInput value={contact.agent_name} onChange={(e) => setContact((c) => ({ ...c, agent_name: e.target.value }))} required />
+        </label>
+        <label className="field">
+          <span>ที่อยู่</span>
+          <TextInput value={contact.address} onChange={(e) => setContact((c) => ({ ...c, address: e.target.value }))} required />
+        </label>
+        <label className="field">
+          <span>หมายเลขโทรศัพท์</span>
+          <TextInput value={contact.phone} onChange={(e) => setContact((c) => ({ ...c, phone: e.target.value }))} required />
+        </label>
+        <label className="field">
+          <span>อีเมลรับแจ้งละเมิดลิขสิทธิ์</span>
+          <TextInput type="email" value={contact.email} onChange={(e) => setContact((c) => ({ ...c, email: e.target.value }))} required />
+        </label>
+        <button type="submit" className="btn btn-primary" disabled={contactBusy} style={{ justifySelf: 'start' }}>
+          {contactBusy ? 'กำลังบันทึก…' : 'บันทึกผู้รับแจ้ง'}
+        </button>
+      </form>
 
       <div className="chips" style={{ paddingLeft: 0, paddingRight: 0 }}>
         {TABS.map((t) => (
