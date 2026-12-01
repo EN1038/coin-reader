@@ -37,6 +37,7 @@ import {
   IconRefresh,
   IconTrend,
   IconUpload,
+  IconWarning,
   IconX,
 } from '../../components/icons';
 import { requireApprovedAuthor } from './WriterLayout';
@@ -301,6 +302,8 @@ export function WriterPayoutPage() {
     : Math.max(0, ach.payouts_per_month - (ach.payouts_used_this_month ?? 0));
   const payoutsUsed = ach?.payouts_used_this_month ?? 0;
   const payoutsCap = ach?.payouts_per_month ?? null;
+  /** Free slots filled this month (clamped to cap so UI never shows 2/1). */
+  const freeSlotsUsed = payoutsCap == null ? payoutsUsed : Math.min(payoutsUsed, payoutsCap);
   const overFreeQuota = payoutsCap != null && payoutsLeft === 0;
   const extraFee = finance?.payout_extra_fee ?? PAYOUT_EXTRA_FEE_DIAMOND;
   const payoutFee = overFreeQuota ? extraFee : 0;
@@ -577,10 +580,10 @@ export function WriterPayoutPage() {
             <p className="writer-page-desc muted" style={{ margin: '4px 0 0' }}>
               ถอนได้ทันที · คอม {feePct}%
               {payoutsCap == null
-                ? ' · ถอนฟรีไม่จำกัดครั้ง'
-                : payoutsLeft != null
-                  ? ` · ฟรีเหลือ ${payoutsLeft}/${payoutsCap} ครั้งเดือนนี้`
-                  : ''}
+                ? ` · ถอนฟรีไม่จำกัด · เดือนนี้ใช้ไป ${payoutsUsed} ครั้ง`
+                : overFreeQuota
+                  ? ` · โควต้าฟรีเต็มแล้ว ${freeSlotsUsed}/${payoutsCap} · ครั้งถัดไป +${extraFee} D`
+                  : ` · ฟรีใช้แล้ว ${freeSlotsUsed}/${payoutsCap} ครั้งเดือนนี้`}
             </p>
           </div>
         </div>
@@ -599,6 +602,26 @@ export function WriterPayoutPage() {
       {(isMock || isMockMode) && (
         <MockBanner>mock · บน prod ใช้ my_writer_finance + request_payout</MockBanner>
       )}
+
+      {overFreeQuota ? (
+        <div className="wp-limit-warn" role="status">
+          <span className="wp-limit-warn-ic" aria-hidden>
+            <IconWarning size={20} />
+          </span>
+          <div className="wp-limit-warn-copy">
+            <strong>โควต้าถอนฟรีเต็มแล้ว ({freeSlotsUsed}/{payoutsCap} ครั้งเดือนนี้)</strong>
+            <p>
+              ครั้งถัดไปจะคิดค่าธรรมเนียมตามค่าที่ตั้งไว้{' '}
+              <CoinAmount value={extraFee} currency="diamond" size={14} />
+              {' '}ต่อครั้ง · ขั้นต่ำถอน {minPayout.toLocaleString('th-TH')}–
+              {maxPayout.toLocaleString('th-TH')} D
+              {!canAffordMin
+                ? ` · ต้องมียอดอย่างน้อย ${minBalanceNeeded.toLocaleString('th-TH')} D จึงถอนขั้นต่ำได้`
+                : ''}
+            </p>
+          </div>
+        </div>
+      ) : null}
 
       <section className="wp-kpi-row" aria-label="สรุปยอดถอน">
         <div className="wp-kpi">
@@ -669,7 +692,8 @@ export function WriterPayoutPage() {
                 <th>ธนาคาร</th>
                 <th>บัญชี</th>
                 <th>จำนวนเงิน</th>
-                <th>ยอดที่จะได้รับ</th>
+                <th>ค่าธรรมเนียม</th>
+                <th>ยอดโอนเข้าบัญชี</th>
                 <th>สถานะ</th>
                 <th>อนุมัติเมื่อ</th>
                 <th>หมายเหตุ</th>
@@ -678,6 +702,7 @@ export function WriterPayoutPage() {
             <tbody>
               {filtered.map((p) => {
                 const method = finance?.payout_profile?.method ?? 'bank';
+                const fee = Number(p.fee_amount ?? 0);
                 return (
                   <tr key={p.id}>
                     <td className="muted">{relativeTime(p.created_at)}</td>
@@ -689,6 +714,11 @@ export function WriterPayoutPage() {
                         : '—'}
                     </td>
                     <td><CoinAmount value={p.amount} currency="diamond" size={14} /></td>
+                    <td>
+                      {fee > 0
+                        ? <CoinAmount value={fee} currency="diamond" size={14} />
+                        : <span className="muted">ฟรี</span>}
+                    </td>
                     <td><CoinAmount value={p.amount} currency="diamond" size={14} /></td>
                     <td>
                       <Badge kind={statusBadgeKind(p.status)}>{statusLabel(p.status)}</Badge>
@@ -702,7 +732,7 @@ export function WriterPayoutPage() {
               })}
               {!filtered.length && (
                 <tr>
-                  <td colSpan={9} className="ww-ov-hist-empty">ไม่พบข้อมูล</td>
+                  <td colSpan={10} className="ww-ov-hist-empty">ไม่พบข้อมูล</td>
                 </tr>
               )}
             </tbody>
@@ -741,7 +771,9 @@ export function WriterPayoutPage() {
             <div className="wp-alert">
               {payoutsCap == null
                 ? `ถอนฟรีไม่จำกัดครั้ง · เดือนนี้ใช้ไป ${payoutsUsed} ครั้ง`
-                : `ถอนฟรีเดือนนี้ ${payoutsUsed}/${payoutsCap} ครั้ง · เกินแล้วคิดค่าธรรมเนียม ${extraFee} D/ครั้ง`}
+                : overFreeQuota
+                  ? `โควต้าฟรีเต็มแล้ว ${freeSlotsUsed}/${payoutsCap} · ค่าธรรมเนียม ${extraFee} D/ครั้ง`
+                  : `ถอนฟรีเดือนนี้ ${freeSlotsUsed}/${payoutsCap} ครั้ง · เกินแล้วคิดค่าธรรมเนียม ${extraFee} D/ครั้ง`}
             </div>
             <div className="wp-note">
               ยอดถอนได้คือ AVAILABLE · โอนเข้าบัญชีหลังแอดมินอนุมัติ (ไม่มี hold รายได้)

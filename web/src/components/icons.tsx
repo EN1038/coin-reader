@@ -539,6 +539,15 @@ export function IconInfo({ size = 18, className }: IconProps) {
   );
 }
 
+export function IconWarning({ size = 18, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" className={className} {...base}>
+      <path d="M12 3.8 21.2 19.5H2.8L12 3.8Z" />
+      <path d="M12 10v4.5M12 17.2h.01" />
+    </svg>
+  );
+}
+
 export function IconX({ size = 18, className }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" className={className} {...base}>

@@ -4452,7 +4452,7 @@ export const realApi: CoinReaderApi = {
     if (!author) return [];
     const { data, error } = await sb()
       .from('payout_requests')
-      .select('id,author_id,amount,status,bank_document_id,created_at,paid_at,admin_notes')
+      .select('id,author_id,amount,fee_amount,status,bank_document_id,created_at,paid_at,admin_notes')
       .eq('author_id', author.id)
       .order('created_at', { ascending: false })
       .limit(100);
@@ -4462,6 +4462,7 @@ export const realApi: CoinReaderApi = {
       author_id: String(r.author_id),
       author_name: author.display_name,
       amount: Number(r.amount ?? 0),
+      fee_amount: Number(r.fee_amount ?? 0),
       status: String(r.status),
       bank_document_id: String(r.bank_document_id ?? ''),
       bank_verified: false,

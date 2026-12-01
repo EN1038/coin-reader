@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { AdminPageHeader } from '../../components/AdminModal';
 import { RichTextEditor } from '../../components/RichTextEditor';
 import { TextInput } from '../../components/TextInput';
@@ -22,6 +22,11 @@ const TABS: { id: LegalPageId; label: string; path: string }[] = [
   { id: 'writer', label: 'ข้อกำหนด Creator', path: '/writer/terms' },
 ];
 
+function parseLegalTab(raw: string | null): LegalPageId {
+  if (raw === 'privacy' || raw === 'coins' || raw === 'writer' || raw === 'tos') return raw;
+  return 'tos';
+}
+
 type FormState = {
   title: string;
   version: string;
@@ -39,13 +44,26 @@ function toForm(doc: LegalPageDoc): FormState {
 }
 
 export function AdminLegalPagesPage() {
-  const [tab, setTab] = useState<LegalPageId>('tos');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tab = parseLegalTab(searchParams.get('tab'));
   const [rows, setRows] = useState<Partial<Record<LegalPageId, LegalPageDoc>>>({});
-  const [form, setForm] = useState<FormState>(() => toForm(LEGAL_PAGE_DEFAULTS.tos));
+  const [form, setForm] = useState<FormState>(() => toForm(LEGAL_PAGE_DEFAULTS[tab]));
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [contact, setContact] = useState<CopyrightContact>(COPYRIGHT_CONTACT_PLACEHOLDER);
   const [contactBusy, setContactBusy] = useState(false);
+
+  function setTab(id: LegalPageId) {
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (id === 'tos') next.delete('tab');
+        else next.set('tab', id);
+        return next;
+      },
+      { replace: true },
+    );
+  }
 
   async function reload() {
     setLoading(true);

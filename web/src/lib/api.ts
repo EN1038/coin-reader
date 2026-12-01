@@ -787,6 +787,8 @@ export interface AdminPayoutRow {
   author_id: string;
   author_name: string;
   amount: number;
+  /** Extra Diamond fee when over free monthly quota (0 = free slot). */
+  fee_amount?: number;
   status: string;
   bank_document_id: string;
   bank_verified: boolean;

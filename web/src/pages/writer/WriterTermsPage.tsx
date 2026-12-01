@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useOutletContext } from 'react-router-dom';
-import { IconScales } from '../../components/icons';
+import { IconPencil, IconScales } from '../../components/icons';
 import { PRODUCT_NAME } from '../../lib/brand';
 import { LEGAL_PAGE_DEFAULTS, isPlaceholderLegalBody } from '../../lib/legalDefaults';
 import { sanitizeRichHtml } from '../../lib/richText';
@@ -28,6 +28,7 @@ export function WriterTermsPage() {
   const gate = requireApprovedAuthor(author);
   const [doc, setDoc] = useState<LegalPageDoc>(() => LEGAL_PAGE_DEFAULTS.writer);
   const [loading, setLoading] = useState(true);
+  const [canEdit, setCanEdit] = useState(false);
 
   useEffect(() => {
     if (gate) return;
@@ -48,6 +49,22 @@ export function WriterTermsPage() {
     };
   }, [gate]);
 
+  useEffect(() => {
+    if (gate) return;
+    let cancelled = false;
+    void api
+      .isAdmin()
+      .then((ok) => {
+        if (!cancelled) setCanEdit(ok);
+      })
+      .catch(() => {
+        if (!cancelled) setCanEdit(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [gate]);
+
   if (gate) return gate;
 
   return (
@@ -56,8 +73,20 @@ export function WriterTermsPage() {
         <div className="creator-terms-hero-ic" aria-hidden>
           <IconScales size={36} />
         </div>
-        <div>
-          <h1 className="writer-page-title">{doc.title || 'ข้อกำหนดการใช้งาน'}</h1>
+        <div className="creator-terms-hero-copy">
+          <div className="creator-terms-hero-row">
+            <h1 className="writer-page-title">{doc.title || 'ข้อกำหนดการใช้งาน'}</h1>
+            {canEdit ? (
+              <Link
+                to="/admin/legal?tab=writer"
+                className="btn btn-ghost btn-sm"
+                aria-label="แก้ไขข้อกำหนด Creator"
+              >
+                <IconPencil size={16} />
+                <span>แก้ไข</span>
+              </Link>
+            ) : null}
+          </div>
           <p className="muted" style={{ margin: '6px 0 0', fontSize: 14, lineHeight: 1.5 }}>
             กรุณาอ่านและทำความเข้าใจก่อนใช้งานโซน Creator {PRODUCT_NAME}
             {loading ? ' · กำลังโหลด…' : ''}
