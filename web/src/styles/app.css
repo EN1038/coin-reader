@@ -5528,7 +5528,8 @@ html[data-theme='dark'] .cm-detail-stars .ic-star-off,
   display:flex;align-items:center;justify-content:space-between;background:var(--surface-2);
 }
 .qr-card{margin:12px 16px;padding:16px;border-radius:18px;background:var(--surface);border:1px solid var(--line);text-align:center}
-.qr-card img,.qr-card-img{
+/* Only the PromptPay QR — do NOT target .qr-card img (hits coin icons too) */
+.qr-card .qr-card-img{
   display:block;
   margin:12px auto;
   background:#fff;
@@ -5538,6 +5539,17 @@ html[data-theme='dark'] .cm-detail-stars .ic-star-off,
   max-width:100%;
   aspect-ratio:1;
   object-fit:contain;
+}
+.qr-card .coin-amount-img{
+  width:1.15em !important;
+  height:1.15em !important;
+  max-width:18px;
+  max-height:18px;
+  margin:0;
+  border-radius:0;
+  aspect-ratio:auto;
+  box-shadow:none;
+  background:transparent;
 }
 .qr-card h2{font-size:16px}
 .slip-drop{display:block;margin-top:12px;padding:14px;border:1px dashed var(--line);border-radius:12px;cursor:pointer}
