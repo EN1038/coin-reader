@@ -344,10 +344,11 @@ export function TopupPage() {
                   <h2>{omisePath ? 'QR PromptPay' : 'QR PromptPay จำลอง'}</h2>
                   {qrSrc ? (
                     <img
+                      className="qr-card-img"
                       src={qrSrc}
                       alt={omisePath ? 'คิวอาร์พร้อมเพย์' : 'คิวอาร์โค้ดจำลอง ไม่ใช่พร้อมเพย์จริง'}
-                      width={180}
-                      height={180}
+                      width={360}
+                      height={360}
                     />
                   ) : (
                     <p className="muted">กำลังโหลด QR…</p>
@@ -374,7 +375,9 @@ export function TopupPage() {
                   </p>
                   {omisePath && waitingPay && (
                     <p className="muted" style={{ marginTop: 8 }}>
-                      รอการชำระจากแอปธนาคาร… หน้านี้จะอัปเดตเองเมื่อสำเร็จ
+                      {live?.chargeId?.includes('_test_')
+                        ? 'โหมดทดสอบ Omise — สแกนแอปธนาคารจริงจะไม่ตัดเงิน ให้ไปที่ Omise Dashboard → Charges → Actions → Mark as successful'
+                        : 'รอการชำระจากแอปธนาคาร… หน้านี้จะอัปเดตเองเมื่อสำเร็จ'}
                     </p>
                   )}
                   {mockPath && (

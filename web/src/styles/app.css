@@ -5528,7 +5528,18 @@ html[data-theme='dark'] .cm-detail-stars .ic-star-off,
   display:flex;align-items:center;justify-content:space-between;background:var(--surface-2);
 }
 .qr-card{margin:12px 16px;padding:16px;border-radius:18px;background:var(--surface);border:1px solid var(--line);text-align:center}
-.qr-card img{margin:8px auto;background:#fff;border-radius:8px}
+.qr-card img,.qr-card-img{
+  display:block;
+  margin:12px auto;
+  background:#fff;
+  border-radius:12px;
+  width:min(92vw, 360px);
+  height:auto;
+  max-width:100%;
+  aspect-ratio:1;
+  object-fit:contain;
+  image-rendering:pixelated;
+}
 .qr-card h2{font-size:16px}
 .slip-drop{display:block;margin-top:12px;padding:14px;border:1px dashed var(--line);border-radius:12px;cursor:pointer}
 .slip-drop input{display:block;margin-top:8px;max-width:100%}
