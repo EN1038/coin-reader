@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Topbar } from '../components/Topbar';
 import { Badge } from '../components/Badge';
 import { IconChevronRight } from '../components/icons';
+import { CONTACT_EMAIL } from '../lib/brand';
 
 const FAQS: { q: string; a: ReactNode; open?: boolean }[] = [
   {
@@ -119,6 +120,13 @@ export function HelpPage() {
           </Link>
         ))}
       </div>
+
+      <p className="muted" style={{ padding: '16px 16px 28px', fontSize: 13, margin: 0 }}>
+        ติดต่อเรา:{' '}
+        <a href={`mailto:${CONTACT_EMAIL}`} style={{ color: 'var(--primary)', fontWeight: 600 }}>
+          {CONTACT_EMAIL}
+        </a>
+      </p>
     </>
   );
 }

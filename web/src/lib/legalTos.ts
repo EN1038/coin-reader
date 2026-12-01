@@ -1,4 +1,4 @@
-import { LEGAL_ENTITY_NAME, PRODUCT_NAME } from './brand';
+import { CONTACT_EMAIL, LEGAL_ENTITY_NAME, PRODUCT_NAME } from './brand';
 
 export const LEGAL_TOS_VERSION = 'tos-v3';
 export const LEGAL_TOS_EFFECTIVE = '30 พ.ย. 2569 (Asia/Bangkok)';
@@ -23,7 +23,7 @@ export const LEGAL_TOS_SECTIONS: LegalTosSection[] = [
       },
       {
         kind: 'p',
-        text: `${LEGAL_ENTITY_NAME} เป็นเพียงผู้ให้บริการแพลตฟอร์ม ${PRODUCT_NAME} เพื่อให้ผู้ใช้ ("ผู้สร้าง หรือ Creator") สามารถอัปโหลดและเผยแพร่ผลงานการแปลคอมิก ("เนื้อหา") ได้ โดยทางเราไม่ได้มีส่วนเกี่ยวข้อง หรือตรวจสอบความถูกต้องของเนื้อหา และไม่รับรองถึงความถูกต้อง ความสมบูรณ์ หรือความเหมาะสมของเนื้อหานั้นๆ หากท่านมีคำถามใดเกี่ยวกับข้อตกลงฉบับนี้ กรุณาติดต่อเราได้ที่ Fanpage Facebook ${PRODUCT_NAME} หรือศูนย์ช่วยเหลือบนแพลตฟอร์ม`,
+        text: `${LEGAL_ENTITY_NAME} เป็นเพียงผู้ให้บริการแพลตฟอร์ม ${PRODUCT_NAME} เพื่อให้ผู้ใช้ ("ผู้สร้าง หรือ Creator") สามารถอัปโหลดและเผยแพร่ผลงานการแปลคอมิก ("เนื้อหา") ได้ โดยทางเราไม่ได้มีส่วนเกี่ยวข้อง หรือตรวจสอบความถูกต้องของเนื้อหา และไม่รับรองถึงความถูกต้อง ความสมบูรณ์ หรือความเหมาะสมของเนื้อหานั้นๆ หากท่านมีคำถามใดเกี่ยวกับข้อตกลงฉบับนี้ กรุณาติดต่อเราได้ที่อีเมล ${CONTACT_EMAIL} · Fanpage Facebook ${PRODUCT_NAME} หรือศูนย์ช่วยเหลือบนแพลตฟอร์ม`,
       },
     ],
   },

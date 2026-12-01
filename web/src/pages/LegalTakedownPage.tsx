@@ -175,7 +175,7 @@ export function LegalTakedownPage() {
           </div>
           <div className="field">
             <label htmlFor="td-email">อีเมลติดต่อ</label>
-            <input id="td-email" type="email" required placeholder="rights@example.com" value={email} onChange={(e) => setEmail(e.target.value)} />
+            <input id="td-email" type="email" required placeholder="you@email.com" value={email} onChange={(e) => setEmail(e.target.value)} />
           </div>
           <div className="field">
             <label htmlFor="td-phone">โทรศัพท์ (ถ้ามี)</label>

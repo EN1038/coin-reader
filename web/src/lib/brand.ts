@@ -3,6 +3,8 @@ export const PRODUCT_NAME = 'Stock Comic';
 export const PRODUCT_MARK = 'SC';
 /** นิติบุคคลท้ายเว็บ / เอกสารกฎหมาย */
 export const LEGAL_ENTITY_NAME = 'Stock Comic Co., Ltd.';
+/** อีเมลติดต่อสาธารณะ (Cloudflare Email Routing → inbox จริง) */
+export const CONTACT_EMAIL = 'stockcomic@stockcomic.com';
 
 export const BRAND_LOGO = '/brand/logo.webp';
 export const BRAND_LOGO_TOPBAR = '/brand/logo-topbar.webp';

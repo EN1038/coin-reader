@@ -1,4 +1,4 @@
-import { LEGAL_ENTITY_NAME, PRODUCT_NAME } from './brand';
+import { CONTACT_EMAIL, LEGAL_ENTITY_NAME, PRODUCT_NAME } from './brand';
 
 export const LEGAL_PRIVACY_VERSION = 'privacy-v2';
 export const LEGAL_PRIVACY_EFFECTIVE = '16 พ.ย. 2569 (Asia/Bangkok)';
@@ -146,7 +146,7 @@ export const LEGAL_PRIVACY_SECTIONS: LegalPrivacySection[] = [
     blocks: [
       {
         kind: 'p',
-        text: `หากท่านมีคำถาม ข้อกังวล หรือประสงค์จะใช้สิทธิเกี่ยวกับข้อมูลส่วนบุคคลของท่าน กรุณาติดต่อ ${LEGAL_ENTITY_NAME} ตามช่องทางต่อไปนี้: Fanpage Facebook ${PRODUCT_NAME} หรือศูนย์ช่วยเหลือบนแพลตฟอร์ม`,
+        text: `หากท่านมีคำถาม ข้อกังวล หรือประสงค์จะใช้สิทธิเกี่ยวกับข้อมูลส่วนบุคคลของท่าน กรุณาติดต่อ ${LEGAL_ENTITY_NAME} ตามช่องทางต่อไปนี้: อีเมล ${CONTACT_EMAIL} · Fanpage Facebook ${PRODUCT_NAME} หรือศูนย์ช่วยเหลือบนแพลตฟอร์ม`,
       },
     ],
   },

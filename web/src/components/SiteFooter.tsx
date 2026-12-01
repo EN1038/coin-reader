@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { LEGAL_ENTITY_NAME, PRODUCT_NAME } from '../lib/brand';
+import { CONTACT_EMAIL, LEGAL_ENTITY_NAME, PRODUCT_NAME } from '../lib/brand';
 import { BrandLogo } from './BrandAssets';
 
 export function SiteFooter() {
@@ -29,6 +29,7 @@ export function SiteFooter() {
             <Link to="/help/report">รายงานปัญหา</Link>
             <Link to="/legal/takedown">แจ้งละเมิด</Link>
             <Link to="/writer">เปิดรับ Creator</Link>
+            <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
           </div>
           <div className="site-footer-col">
             <h3>กฎหมาย</h3>

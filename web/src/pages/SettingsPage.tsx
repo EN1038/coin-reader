@@ -10,6 +10,7 @@ import { toast } from '../components/Toast';
 import { errMessage, useApp } from '../context/AppContext';
 import { useTheme } from '../context/ThemeContext';
 import { api } from '../lib/supabase';
+import { CONTACT_EMAIL } from '../lib/brand';
 import { profilePathFor } from '../lib/profileSlug';
 import type { AuthorRecord } from '../lib/types';
 
@@ -268,7 +269,9 @@ export function SettingsPage() {
           <li>ถอนความยินยอมบางประเภท (ถ้ามีการขอ)</li>
         </ul>
         <div style={{ marginTop: 10 }}>
-          ติดต่อ: <span style={{ textDecoration: 'underline' }}>privacy@example.com</span> (ที่อยู่ตัวอย่าง) · รายละเอียดเต็มใน{' '}
+          ติดต่อ:{' '}
+          <a href={`mailto:${CONTACT_EMAIL}`} style={{ textDecoration: 'underline' }}>{CONTACT_EMAIL}</a>
+          {' '}· รายละเอียดเต็มใน{' '}
           <Link to="/legal/privacy" style={{ color: 'var(--primary)' }}>นโยบายความเป็นส่วนตัว</Link>
         </div>
       </div>
