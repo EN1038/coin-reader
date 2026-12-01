@@ -100,7 +100,8 @@ export default async function handler(req: Request): Promise<Response> {
     return json({ ok: true, ignored: true, reason: 'NOT_PROMPTPAY' }, 200, headers);
   }
 
-  if (charge.paid === true && charge.status === 'successful') {
+  // Test "Mark as successful" / live PromptPay both end as successful (paid may lag in some payloads)
+  if (charge.status === 'successful' || charge.paid === true) {
     const result = await supabaseRpc(
       'omise_complete_topup',
       {

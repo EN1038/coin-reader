@@ -184,3 +184,22 @@ export async function getOmisePaymentStatus(paymentId: string): Promise<OmisePay
     completed_at: body.completed_at ? String(body.completed_at) : null,
   };
 }
+
+/** Ask server to pull Omise charge status and credit Gold if paid (covers missed webhooks). */
+export async function syncOmisePayment(paymentId: string): Promise<OmisePaymentStatus> {
+  const token = await accessToken();
+  const res = await fetch('/api/omise-sync-payment', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ payment_id: paymentId }),
+  });
+  const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!res.ok || body.ok === false) {
+    throw new Error(String(body.error || `OMISE_SYNC_FAILED:${res.status}`));
+  }
+  // Always re-read canonical status/balance from DB after sync
+  return getOmisePaymentStatus(paymentId);
+}

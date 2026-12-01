@@ -12,7 +12,7 @@ import { useSiteAsset } from '../context/SiteAssetsContext';
 import { toast } from '../components/Toast';
 import {
   createOmisePromptPayCharge,
-  getOmisePaymentStatus,
+  syncOmisePayment,
 } from '../lib/omiseTopup';
 
 function fakeQr(seed: string): string {
@@ -136,7 +136,8 @@ export function TopupPage() {
             toast.error('หมดเวลารอชำระ กรุณาสร้าง QR ใหม่');
             return;
           }
-          const st = await getOmisePaymentStatus(paymentId);
+          // Sync with Omise first (webhook may lag / miss in test Mark as successful)
+          const st = await syncOmisePayment(paymentId);
           if (st.status === 'successful') {
             stopPoll();
             setBalance(st.balance);
