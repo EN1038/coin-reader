@@ -22,8 +22,9 @@ export async function supabaseRpc(
   opts?: { userJwt?: string; service?: boolean },
 ): Promise<RpcResult> {
   const cfg = supabaseConfig();
-  const useService = Boolean(opts?.service) || !opts?.userJwt;
-  const key = useService ? cfg.service : cfg.anon;
+  const useService = Boolean(opts?.service) && !opts?.userJwt;
+  // User-scoped calls must use publishable/anon as apikey (not secret)
+  const key = useService ? cfg.service : (cfg.anon || cfg.service);
   const auth = opts?.userJwt
     ? `Bearer ${opts.userJwt}`
     : `Bearer ${cfg.service}`;
@@ -51,7 +52,9 @@ export async function supabaseRpc(
     const msg =
       data && typeof data === 'object' && data !== null && 'message' in data
         ? String((data as { message?: unknown }).message || 'RPC_FAILED')
-        : `RPC_FAILED:${res.status}`;
+        : typeof data === 'string' && data
+          ? data
+          : `RPC_FAILED:${res.status}`;
     return { data, error: msg, status: res.status };
   }
   return { data, error: null, status: res.status };
