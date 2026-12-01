@@ -81,8 +81,18 @@ export async function supabaseAuthUser(jwt: string): Promise<{ id: string } | nu
   return sub ? { id: sub } : null;
 }
 
-/** Load a gateway_payments row with service role (bypasses RLS). */
+/** Load a gateway_payments row with service role (RPC — avoids missing table GRANTs). */
 export async function fetchGatewayPayment(paymentId: string): Promise<Record<string, unknown> | null> {
+  const viaRpc = await supabaseRpc(
+    'omise_get_payment_admin',
+    { p_payment_id: paymentId },
+    { service: true },
+  );
+  if (!viaRpc.error && viaRpc.data && typeof viaRpc.data === 'object') {
+    return viaRpc.data as Record<string, unknown>;
+  }
+
+  // Fallback: direct REST (needs GRANT SELECT to service_role)
   const cfg = supabaseConfig();
   const res = await fetch(
     `${cfg.url}/rest/v1/gateway_payments?id=eq.${encodeURIComponent(paymentId)}&select=*`,

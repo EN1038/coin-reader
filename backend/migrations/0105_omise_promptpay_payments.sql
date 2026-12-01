@@ -37,6 +37,7 @@ create policy gateway_payments_self on public.gateway_payments
   using (user_id = auth.uid() or public.is_admin('finance'));
 
 grant select on public.gateway_payments to authenticated;
+grant select, update on public.gateway_payments to service_role;
 
 -- Authenticated: snapshot pack + create pending payment (idempotent by client_request_id)
 create or replace function public.omise_prepare_topup(
