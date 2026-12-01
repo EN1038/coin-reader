@@ -1,11 +1,19 @@
 /**
  * Reconcile a pending top-up with Omise (for test Mark as successful + missed webhooks).
  * POST { payment_id }  Authorization: Bearer <user jwt>
+ *
+ * Credits Gold only via service_role omise_complete_topup AFTER Omise retrieve
+ * confirms successful+paid and amount/currency match the owned gateway_payments row.
  */
 export const config = { runtime: 'edge' };
 
 import { omiseEnabled } from './_lib/env';
-import { json, retrieveCharge } from './_lib/omise';
+import {
+  chargeMatchesGatewayPayment,
+  isOmiseChargeSuccessful,
+  json,
+  retrieveCharge,
+} from './_lib/omise';
 import { supabaseAuthUser, supabaseRpc } from './_lib/supabaseAdmin';
 
 function corsHeaders(req: Request): HeadersInit {
@@ -57,7 +65,13 @@ export default async function handler(req: Request): Promise<Response> {
   if (String(row.user_id) !== user.id) return json({ ok: false, error: 'FORBIDDEN' }, 403, headers);
 
   if (String(row.status) === 'successful') {
-    return json({ ok: true, status: 'successful', replayed: true, payment: row }, 200, headers);
+    return json({
+      ok: true,
+      status: 'successful',
+      replayed: true,
+      payment: row,
+      result: { replayed: true, status: 'successful' },
+    }, 200, headers);
   }
   if (String(row.status) !== 'pending') {
     return json({ ok: true, status: String(row.status), payment: row }, 200, headers);
@@ -83,10 +97,15 @@ export default async function handler(req: Request): Promise<Response> {
       { p_charge_id: chargeId, p_event_id: `sync:${chargeId}:${st}`, p_status: st },
       { service: true },
     );
-    return json({ ok: true, status: st, charge_id: chargeId }, 200, headers);
+    return json({
+      ok: true,
+      status: st,
+      charge_id: chargeId,
+      failure_code: charge.failure_code ?? null,
+    }, 200, headers);
   }
 
-  if (!(charge.paid === true && charge.status === 'successful')) {
+  if (!isOmiseChargeSuccessful(charge)) {
     return json({
       ok: true,
       status: 'pending',
@@ -96,37 +115,31 @@ export default async function handler(req: Request): Promise<Response> {
     }, 200, headers);
   }
 
-  // Prefer user-scoped complete (works with publishable apikey + user JWT)
-  let completed = await supabaseRpc(
-    'omise_complete_my_topup',
+  if (!chargeMatchesGatewayPayment(charge, row)) {
+    return json({ ok: false, error: 'AMOUNT_MISMATCH' }, 400, headers);
+  }
+
+  // Service-role only — never call omise_complete_my_topup with user JWT
+  const completed = await supabaseRpc(
+    'omise_complete_topup',
     {
-      p_payment_id: paymentId,
+      p_charge_id: chargeId,
       p_event_id: `sync:${chargeId}`,
       p_amount_satang: charge.amount,
       p_currency: String(charge.currency || 'THB').toUpperCase(),
     },
-    { userJwt: jwt, service: false },
+    { service: true },
   );
-  if (completed.error) {
-    completed = await supabaseRpc(
-      'omise_complete_topup',
-      {
-        p_charge_id: chargeId,
-        p_event_id: `sync:${chargeId}`,
-        p_amount_satang: charge.amount,
-        p_currency: String(charge.currency || 'THB').toUpperCase(),
-      },
-      { service: true },
-    );
-  }
   if (completed.error) {
     return json({ ok: false, error: completed.error, detail: 'complete' }, 500, headers);
   }
 
+  const result = completed.data as Record<string, unknown> | null;
   return json({
     ok: true,
     status: 'successful',
     charge_id: chargeId,
+    replayed: Boolean(result?.replayed),
     result: completed.data,
   }, 200, headers);
 }

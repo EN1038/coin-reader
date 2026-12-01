@@ -11,6 +11,8 @@ export type OmiseCharge = {
   status: string;
   paid?: boolean;
   expired?: boolean;
+  /** ISO8601 — PromptPay QR validity window */
+  expires_at?: string | null;
   failure_code?: string | null;
   source?: {
     id?: string;
@@ -154,6 +156,49 @@ export async function retrieveCharge(chargeId: string): Promise<OmiseCharge> {
     throw new Error(omiseErrorMessage(res.data, res.status, 'OMISE_RETRIEVE_FAILED'));
   }
   return res.data;
+}
+
+/**
+ * Unified paid check for webhook + sync.
+ * Require BOTH status === 'successful' AND paid === true (never OR).
+ */
+export function isOmiseChargeSuccessful(charge: Pick<OmiseCharge, 'status' | 'paid'>): boolean {
+  return charge.status === 'successful' && charge.paid === true;
+}
+
+/** Omise amount (satang) + currency must match the pending gateway_payments row. */
+export function chargeMatchesGatewayPayment(
+  charge: Pick<OmiseCharge, 'amount' | 'currency'>,
+  payment: { amount_thb?: unknown; currency?: unknown },
+): boolean {
+  const amountThb = Number(payment.amount_thb);
+  if (!Number.isFinite(amountThb) || amountThb <= 0) return false;
+  const expectedSatang = Math.round(amountThb * 100);
+  if (charge.amount !== expectedSatang) return false;
+  const chargeCur = String(charge.currency || '').toUpperCase();
+  const payCur = String(payment.currency || 'THB').toUpperCase();
+  return chargeCur === 'THB' && payCur === 'THB';
+}
+
+/** Map Omise failure_code to Thai UI copy (fail page). */
+export function mapOmiseFailureMessage(
+  failureCode: string | null | undefined,
+  fallback = 'การชำระไม่สำเร็จ',
+): string {
+  const code = String(failureCode || '').trim().toLowerCase();
+  if (!code) return fallback;
+  const map: Record<string, string> = {
+    insufficient_fund: 'ยอดเงินในบัญชีไม่พอ',
+    payment_rejected: 'ธนาคารปฏิเสธรายการ',
+    failed_processing: 'ประมวลผลไม่สำเร็จ กรุณาลองใหม่',
+    payment_cancelled: 'ยกเลิกการชำระแล้ว',
+    expired_charge: 'รายการหมดอายุ กรุณาสร้าง QR ใหม่',
+    stolen_or_lost_card: 'บัตรไม่สามารถใช้ได้',
+    failed_fraud_check: 'ระบบตรวจพบความเสี่ยง — ไม่สามารถชำระได้',
+    invalid_account_number: 'บัญชีปลายทางไม่ถูกต้อง',
+    invalid_account: 'บัญชีไม่ถูกต้อง',
+  };
+  return map[code] || fallback;
 }
 
 function bytesToBase64(buf: Uint8Array): string {

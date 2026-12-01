@@ -3,7 +3,7 @@ import type { CoinReaderApi } from '../api';
 import { getSupabase } from '../supabase';
 import type {
   Work, Chapter, ChapterContent, CoinPack, SessionUser,
-  UnlockResult, BookshelfItem, ReadingProgress, LedgerEntry, Category,
+  UnlockResult, BookshelfItem, ReadingProgress, LedgerEntry, LedgerKind, Category,
   HeroBanner, WriterWork, WriterChapter, WorkOrigin, ReaderComment, UserDevice,
   LegalPageDoc, LegalPageId, CollectionItem, CollectionOwnershipRow,
   CollectionEquipmentInfo, CollectionGrantHistoryRow, CollectionSettingsInfo, QualifiedReadResult,
@@ -36,6 +36,62 @@ function actionLabelTh(action: string): string {
     ADMIN_COMMENT_STATUS: 'จัดการคอมเมนต์',
   };
   return map[action] || action.replace(/^ADMIN_/, '').replace(/_/g, ' ');
+}
+
+const WALLET_KIND_LABEL: Record<string, { kind: LedgerKind; label: string }> = {
+  gateway_topup: { kind: 'topup', label: 'เติม Gold' },
+  mock_topup: { kind: 'topup', label: 'เติม Gold' },
+  soft_mock_topup: { kind: 'topup', label: 'เติม Gold' },
+  admin_grant: { kind: 'admin_grant', label: 'แอดมินเติม Gold' },
+  admin_grant_gold: { kind: 'admin_grant', label: 'แอดมินเติม Gold' },
+  chapter_unlock: { kind: 'unlock', label: 'ใช้ Gold' },
+  work_unlock: { kind: 'unlock_work', label: 'ซื้อทั้งเรื่อง' },
+  topup_cycle_bonus: { kind: 'topup_cycle_bonus', label: 'โบนัสหลอดเติม' },
+  reader_topup_cycle: { kind: 'topup_cycle_bonus', label: 'โบนัสหลอดเติม' },
+  checkin: { kind: 'checkin', label: 'เช็คอิน' },
+  referral: { kind: 'referral', label: 'แนะนำเพื่อน' },
+  tip: { kind: 'tip', label: 'สนับสนุน' },
+  promo_code: { kind: 'promo_code', label: 'แลกโค้ด Gold' },
+  gold_promo: { kind: 'promo_code', label: 'แลกโค้ด Gold' },
+};
+
+function mapWalletLedgerRow(row: Record<string, unknown>, i: number): LedgerEntry {
+  const amount = Number(row.amount ?? 0);
+  const txKind = String(row.tx_kind || row.kind || '');
+  const reason = String(row.reason || '').trim();
+  const mapped = WALLET_KIND_LABEL[txKind];
+  let kind: LedgerKind = mapped?.kind ?? 'topup';
+  let label = mapped?.label ?? (reason || txKind || 'รายการเหรียญ');
+
+  // Pack / cycle bonus rows often share gateway_topup kind — distinguish by reason
+  if (/โบนัสแพ็ก|โบนัสแพ็ค|pack bonus/i.test(reason)) {
+    kind = 'topup_bonus';
+    label = 'โบนัสแพ็ก';
+  } else if (/โบนัสหลอด|topup.?cycle/i.test(reason)) {
+    kind = 'topup_cycle_bonus';
+    label = 'โบนัสหลอดเติม';
+  } else if (amount < 0 && (kind === 'topup' || !mapped)) {
+    kind = 'unlock';
+    label = reason || 'ใช้ Gold';
+  } else if (mapped && reason && kind === 'topup' && !/โบนัส/i.test(reason)) {
+    // Prefer short CMS reason when present (e.g. pack name) under the type tag
+    label = mapped.label;
+  } else if (!mapped && reason) {
+    label = reason.length > 80 ? `${reason.slice(0, 77)}…` : reason;
+  }
+
+  const charge = row.provider_charge_id ? String(row.provider_charge_id) : null;
+  return {
+    id: String(row.id ?? i),
+    kind,
+    amount,
+    coins: Math.abs(amount),
+    currency: String(row.currency || 'gold') === 'diamond' ? 'diamond' : 'gold',
+    label,
+    created_at: String(row.created_at ?? new Date().toISOString()),
+    transaction_id: String(row.transaction_id ?? ''),
+    reference: charge,
+  };
 }
 
 const FALLBACK_BANNERS: HeroBanner[] = [
@@ -346,8 +402,13 @@ async function registerCurrentDevice(): Promise<void> {
 }
 
 async function touchCurrentDevice(): Promise<void> {
-  const { error } = await sb().rpc('touch_user_device', { p_device_key: getDeviceKey() });
+  const { data, error } = await sb().rpc('touch_user_device', { p_device_key: getDeviceKey() });
   if (error) throw rpcErr(error.message);
+  // Soft miss when unregistered + at limit (0112) — not an error for session restore
+  if (data && typeof data === 'object' && (data as { ok?: boolean; reason?: string }).ok === false) {
+    const reason = String((data as { reason?: string }).reason || '');
+    if (/DEVICE_LIMIT/i.test(reason)) return;
+  }
 }
 
 async function listDevicesNow(): Promise<UserDevice[]> {
@@ -590,25 +651,16 @@ async function mapUser(opts?: { allowInactive?: boolean }): Promise<SessionUser 
     phone_verified_at?: string | null;
   };
 
-  // Prefer full select; if newer cols missing, retry without them
-  // so avatar_url / display_name still load.
+  // Core columns only — never select birth_date/phone* here (may be missing
+  // until 0069/0111). Birth falls back to auth user_metadata.
   let profile: ProfileRow | null = null;
   {
-    const full = await client
+    const basic = await client
       .from('profiles')
-      .select('display_name,watermark_id,avatar_url,is_adult,birth_date,status,phone,phone_verified_at')
+      .select('display_name,watermark_id,avatar_url,is_adult,status')
       .eq('id', data.user.id)
       .maybeSingle();
-    if (full.error) {
-      const basic = await client
-        .from('profiles')
-        .select('display_name,watermark_id,avatar_url,is_adult,status')
-        .eq('id', data.user.id)
-        .maybeSingle();
-      profile = (basic.data as ProfileRow | null) ?? null;
-    } else {
-      profile = (full.data as ProfileRow | null) ?? null;
-    }
+    profile = (basic.data as ProfileRow | null) ?? null;
   }
 
   const status = String(profile?.status ?? 'active');
@@ -623,12 +675,15 @@ async function mapUser(opts?: { allowInactive?: boolean }): Promise<SessionUser 
     display_name?: string;
     avatar_url?: string;
     picture?: string;
+    birth_date?: string;
   } | undefined;
   const avatar =
     (profile?.avatar_url && String(profile.avatar_url).trim())
     || (meta?.avatar_url && String(meta.avatar_url).trim())
     || (meta?.picture && String(meta.picture).trim())
     || null;
+  const birthFromProfile = profile?.birth_date ? String(profile.birth_date).slice(0, 10) : null;
+  const birthFromMeta = meta?.birth_date ? String(meta.birth_date).slice(0, 10) : null;
   return {
     id: data.user.id,
     email: data.user.email ?? '',
@@ -636,7 +691,7 @@ async function mapUser(opts?: { allowInactive?: boolean }): Promise<SessionUser 
     watermark_id: profile?.watermark_id ?? data.user.id.slice(0, 8),
     avatar_url: avatar,
     is_adult: Boolean(profile?.is_adult),
-    birth_date: profile?.birth_date ? String(profile.birth_date).slice(0, 10) : null,
+    birth_date: birthFromProfile || birthFromMeta,
     phone: profile?.phone ?? null,
     phone_verified_at: profile?.phone_verified_at ? String(profile.phone_verified_at) : null,
   };
@@ -799,9 +854,24 @@ export const realApi: CoinReaderApi = {
 
   async replaceDeviceSlot(revokeDeviceId) {
     if (!revokeDeviceId) throw new ApiError(400, 'VALIDATION', 'เลือกอุปกรณ์ที่จะออกจากระบบ');
-    const { error: revErr } = await sb().rpc('revoke_user_device', { p_device_id: revokeDeviceId });
-    if (revErr) throw rpcErr(revErr.message);
-    await registerCurrentDevice();
+    const p = deviceRegisterPayload();
+    // Prefer atomic RPC (0112): revoke chosen device + register this browser in one txn
+    const { error: swapErr } = await sb().rpc('replace_user_device_slot', {
+      p_revoke_device_id: revokeDeviceId,
+      p_device_key: p.device_key,
+      p_label: p.label,
+      p_platform: p.platform,
+      p_user_agent: p.user_agent,
+    });
+    if (swapErr) {
+      if (isMissingRpc(swapErr.message)) {
+        const { error: revErr } = await sb().rpc('revoke_user_device', { p_device_id: revokeDeviceId });
+        if (revErr) throw rpcErr(revErr.message);
+        await registerCurrentDevice();
+      } else {
+        throw rpcErr(swapErr.message);
+      }
+    }
     const u = await mapUser();
     if (!u) throw new ApiError(401, 'UNAUTHORIZED');
     return u;
@@ -1037,23 +1107,35 @@ export const realApi: CoinReaderApi = {
     const { data: auth } = await sb().auth.getUser();
     const uid = auth.user?.id;
     if (!uid) throw new ApiError(401, 'UNAUTHORIZED');
+
+    const viaRpc = await sb().rpc('my_wallet_ledger', { p_limit: 50 });
+    if (!viaRpc.error && Array.isArray(viaRpc.data)) {
+      return (viaRpc.data as Array<Record<string, unknown>>).map((row, i) =>
+        mapWalletLedgerRow(row, i),
+      );
+    }
+
+    // Fallback: join kind/reason when RPC missing (still better than hardcoding topup)
     const { data, error } = await sb()
       .from('coin_ledger')
-      .select('id,transaction_id,account,amount,created_at,user_id')
+      .select('id,transaction_id,account,amount,created_at,user_id,ledger_transactions(kind,reason,created_at)')
       .eq('account', 'wallet')
       .eq('user_id', uid)
       .order('created_at', { ascending: false })
       .limit(50);
     if (error) throw new ApiError(500, 'UNKNOWN', error.message);
-    return ((data ?? []) as Array<Record<string, unknown>>).map((row, i) => ({
-      id: String(row.id ?? i),
-      kind: 'topup' as const,
-      amount: Number(row.amount ?? 0),
-      coins: Math.abs(Number(row.amount ?? 0)),
-      label: String(row.account ?? 'รายการเหรียญ'),
-      created_at: String(row.created_at ?? new Date().toISOString()),
-      transaction_id: String(row.transaction_id ?? ''),
-    })) as LedgerEntry[];
+    return ((data ?? []) as Array<Record<string, unknown>>).map((row, i) => {
+      const lt = row.ledger_transactions as { kind?: string; reason?: string; created_at?: string } | null;
+      return mapWalletLedgerRow({
+        id: row.id,
+        transaction_id: row.transaction_id,
+        amount: row.amount,
+        currency: 'gold',
+        tx_kind: lt?.kind,
+        reason: lt?.reason,
+        created_at: lt?.created_at || row.created_at,
+      }, i);
+    });
   },
 
   async adminListLedger(limit = 100) {

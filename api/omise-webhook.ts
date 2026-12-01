@@ -6,18 +6,23 @@
  *
  * Env: OMISE_SECRET_KEY, OMISE_WEBHOOK_SECRET (after Roll secret),
  *      SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, OMISE_PUBLIC_KEY, OMISE_ENABLED
+ *
+ * Security: credits Gold only via service_role omise_complete_topup AFTER
+ * retrieveCharge confirms successful+paid and amount/currency match the row.
  */
 export const config = { runtime: 'edge' };
 
 import { omiseEnabled } from './_lib/env';
 import {
+  chargeMatchesGatewayPayment,
+  isOmiseChargeSuccessful,
   json,
   retrieveCharge,
   verifyOmiseWebhookSignature,
   type OmiseCharge,
   type OmiseEvent,
 } from './_lib/omise';
-import { supabaseRpc } from './_lib/supabaseAdmin';
+import { fetchGatewayPaymentByCharge, supabaseRpc } from './_lib/supabaseAdmin';
 
 function corsHeaders(req: Request): HeadersInit {
   const origin = req.headers.get('Origin') || '';
@@ -100,8 +105,15 @@ export default async function handler(req: Request): Promise<Response> {
     return json({ ok: true, ignored: true, reason: 'NOT_PROMPTPAY' }, 200, headers);
   }
 
-  // Test "Mark as successful" / live PromptPay both end as successful (paid may lag in some payloads)
-  if (charge.status === 'successful' || charge.paid === true) {
+  if (isOmiseChargeSuccessful(charge)) {
+    const payment = await fetchGatewayPaymentByCharge(charge.id);
+    if (!payment) {
+      return json({ ok: true, ignored: true, reason: 'PAYMENT_NOT_FOUND' }, 200, headers);
+    }
+    if (!chargeMatchesGatewayPayment(charge, payment)) {
+      return json({ ok: false, error: 'AMOUNT_MISMATCH' }, 400, headers);
+    }
+
     const result = await supabaseRpc(
       'omise_complete_topup',
       {
@@ -113,7 +125,6 @@ export default async function handler(req: Request): Promise<Response> {
       { service: true },
     );
     if (result.error) {
-      // Unknown charge (no pending row) — acknowledge to avoid infinite retries on noise
       if (/PAYMENT_NOT_FOUND/i.test(result.error)) {
         return json({ ok: true, ignored: true, reason: 'PAYMENT_NOT_FOUND' }, 200, headers);
       }

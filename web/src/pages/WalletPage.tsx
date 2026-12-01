@@ -14,9 +14,9 @@ import { toast } from '../components/Toast';
 
 const KIND: Record<LedgerKind, string> = {
   topup: 'เติม Gold',
-  topup_bonus: 'โบนัสระดับ',
+  topup_bonus: 'โบนัส',
   topup_cycle_bonus: 'โบนัสหลอดเติม',
-  unlock: 'ปลดล็อก',
+  unlock: 'ใช้ Gold',
   unlock_work: 'ซื้อทั้งเรื่อง',
   checkin: 'เช็คอิน',
   referral: 'แนะนำเพื่อน (เลิกใช้)',
@@ -44,6 +44,7 @@ export function WalletPage() {
   const goldIcon = useSiteAsset('currency_gold');
   const nav = useNavigate();
   const [ledger, setLedger] = useState<LedgerEntry[]>([]);
+  const [ledgerLoading, setLedgerLoading] = useState(true);
   const [cycle, setCycle] = useState<TopupCycleStatusInfo | null>(null);
   const [promoCode, setPromoCode] = useState('');
   const [promoBusy, setPromoBusy] = useState(false);
@@ -55,12 +56,16 @@ export function WalletPage() {
       return;
     }
     let cancelled = false;
+    setLedgerLoading(true);
     api.listLedger()
       .then((rows) => {
         if (!cancelled) setLedger(rows.filter((e) => e.currency !== 'diamond'));
       })
       .catch(() => {
         if (!cancelled) setLedger([]);
+      })
+      .finally(() => {
+        if (!cancelled) setLedgerLoading(false);
       });
     if (api.readerTopupCycleStatus) {
       api.readerTopupCycleStatus()
@@ -94,12 +99,14 @@ export function WalletPage() {
       toast.ok(`ได้ ${r.gold} Gold จากโค้ด ${r.code}`);
       setPromoCode('');
       await refresh();
+      setLedgerLoading(true);
       const list = await api.listLedger().catch(() => []);
       setLedger(list.filter((e) => e.currency !== 'diamond'));
     } catch (err) {
       toast.error(errMessage(err));
     } finally {
       setPromoBusy(false);
+      setLedgerLoading(false);
     }
   }
 
@@ -160,7 +167,9 @@ export function WalletPage() {
               <span className="muted">อ่านอย่างเดียว</span>
             </div>
 
-            {ledger.length === 0 ? (
+            {ledgerLoading ? (
+              <p className="muted" style={{ padding: '12px 0' }}>กำลังโหลดประวัติ…</p>
+            ) : ledger.length === 0 ? (
               <div className="wallet-empty">
                 <p>ยังไม่มีรายการ</p>
                 <Link to="/wallet/topup" className="btn btn-primary btn-sm">เติม Gold ครั้งแรก</Link>
@@ -170,11 +179,17 @@ export function WalletPage() {
                 {ledger.map((e) => {
                   const currency = e.currency === 'diamond' ? 'diamond' : 'gold';
                   const abs = Math.abs(e.amount);
+                  const kindLabel = KIND[e.kind] ?? e.kind;
                   return (
                     <div key={e.id} className="wallet-ledger-row">
                       <div className="wallet-ledger-copy">
-                        <span className={`kind-tag ${e.kind}`}>{KIND[e.kind] ?? e.kind}</span>
+                        <span className={`kind-tag ${e.kind}`}>{kindLabel}</span>
                         <strong className="wallet-ledger-label">{e.label}</strong>
+                        {e.reference ? (
+                          <span className="muted" style={{ fontSize: 12, display: 'block' }}>
+                            อ้างอิง {e.reference}
+                          </span>
+                        ) : null}
                         <time dateTime={e.created_at}>{formatWhen(e.created_at)}</time>
                       </div>
                       <div className={`wallet-ledger-amt ${e.amount > 0 ? 'plus' : e.amount < 0 ? 'minus' : ''}`}>

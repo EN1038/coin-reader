@@ -111,3 +111,25 @@ export async function fetchGatewayPayment(paymentId: string): Promise<Record<str
   const rows = (await res.json()) as Record<string, unknown>[];
   return rows[0] ?? null;
 }
+
+/** Service-role lookup by Omise charge id (webhook / amount match). */
+export async function fetchGatewayPaymentByCharge(
+  chargeId: string,
+): Promise<Record<string, unknown> | null> {
+  const id = String(chargeId || '').trim();
+  if (id.length < 8) return null;
+  const cfg = supabaseConfig();
+  const res = await fetch(
+    `${cfg.url}/rest/v1/gateway_payments?provider_charge_id=eq.${encodeURIComponent(id)}&select=*`,
+    {
+      headers: {
+        apikey: cfg.service,
+        Authorization: `Bearer ${cfg.service}`,
+        Accept: 'application/json',
+      },
+    },
+  );
+  if (!res.ok) return null;
+  const rows = (await res.json()) as Record<string, unknown>[];
+  return rows[0] ?? null;
+}

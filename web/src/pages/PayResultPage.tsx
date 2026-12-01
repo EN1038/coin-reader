@@ -1,63 +1,160 @@
-import { Link, useLocation, useParams } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Topbar } from '../components/Topbar';
-import { MockBanner } from '../components/MockBanner';
-import { Badge } from '../components/Badge';
 import { BrandMascot } from '../components/BrandAssets';
 import { CoinAmount } from '../components/CoinAmount';
+import { PageLoading } from '../components/PageLoading';
 import { IconCheck, IconX } from '../components/icons';
+import {
+  getOmisePaymentStatusByCharge,
+  mapOmiseFailureMessage,
+} from '../lib/omiseTopup';
+
+type ViewState =
+  | { kind: 'loading' }
+  | { kind: 'checking' }
+  | { kind: 'success'; coins: number; balance: number }
+  | { kind: 'fail'; message: string }
+  | { kind: 'pending' };
 
 export function PayResultPage() {
   const { status } = useParams<{ status: string }>();
-  const loc = useLocation() as { state?: { coins?: number; balance?: number; message?: string } };
-  const st = status === 'success' || status === 'fail' || status === 'pending' ? status : 'pending';
+  const nav = useNavigate();
+  const [search] = useSearchParams();
+  const loc = useLocation() as {
+    state?: { coins?: number; balance?: number; message?: string; failure_code?: string };
+  };
+  const routeStatus = status === 'success' || status === 'fail' || status === 'pending' ? status : 'pending';
+  const charge = String(search.get('charge') || '').trim();
 
-  const title = st === 'success' ? 'ชำระสำเร็จ' : st === 'fail' ? 'ชำระไม่สำเร็จ' : 'รอการยืนยัน';
-  const color = st === 'success' ? 'var(--ok)' : st === 'fail' ? 'var(--danger)' : 'var(--primary)';
+  const [view, setView] = useState<ViewState>({ kind: 'loading' });
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function run() {
+      // Fail page: map Omise codes; charge optional
+      if (routeStatus === 'fail') {
+        const raw = loc.state?.failure_code || loc.state?.message || '';
+        const message = mapOmiseFailureMessage(raw, loc.state?.message || 'การชำระไม่สำเร็จ');
+        if (!cancelled) setView({ kind: 'fail', message });
+        return;
+      }
+
+      // Pending route (mock flow) — neutral wait
+      if (routeStatus === 'pending' && !charge) {
+        if (!cancelled) setView({ kind: 'pending' });
+        return;
+      }
+
+      // Success (and pending+charge): must verify ownership via API
+      if (!charge || charge.length < 8) {
+        if (!cancelled) {
+          // Direct open of /wallet/pay/success without charge → no spoofed success
+          setView({ kind: 'checking' });
+          window.setTimeout(() => {
+            if (!cancelled) nav('/wallet', { replace: true });
+          }, 1600);
+        }
+        return;
+      }
+
+      try {
+        const st = await getOmisePaymentStatusByCharge(charge);
+        if (cancelled) return;
+        if (st.status === 'successful' && st.owned !== false) {
+          const coins = Number(st.coins || 0) + Number(st.bonus_coins || 0);
+          setView({
+            kind: 'success',
+            coins: coins > 0 ? coins : Number(loc.state?.coins || 0),
+            balance: Number(st.balance || loc.state?.balance || 0),
+          });
+          return;
+        }
+        if (st.status === 'failed' || st.status === 'expired') {
+          setView({
+            kind: 'fail',
+            message: mapOmiseFailureMessage(st.status, 'การชำระไม่สำเร็จ'),
+          });
+          return;
+        }
+        // pending / checking / not owned
+        setView({ kind: 'checking' });
+      } catch {
+        if (!cancelled) setView({ kind: 'checking' });
+      }
+    }
+
+    void run();
+    return () => {
+      cancelled = true;
+    };
+  }, [routeStatus, charge, loc.state, nav]);
+
+  if (view.kind === 'loading') {
+    return <PageLoading variant="full" label="กำลังตรวจสอบการชำระ…" />;
+  }
+
+  const title =
+    view.kind === 'success'
+      ? 'ชำระสำเร็จ'
+      : view.kind === 'fail'
+        ? 'ชำระไม่สำเร็จ'
+        : view.kind === 'checking'
+          ? 'กำลังตรวจสอบ'
+          : 'รอการยืนยัน';
+  const color =
+    view.kind === 'success'
+      ? 'var(--ok)'
+      : view.kind === 'fail'
+        ? 'var(--danger)'
+        : 'var(--primary)';
 
   return (
     <>
       <Topbar title={title} back="/wallet/topup" showCoin={false} />
       <div className="pad form-narrow">
-        <MockBanner />
         <div className="card center mt-3" style={{ padding: 28 }}>
-          {st === 'success' ? (
+          {view.kind === 'success' ? (
             <BrandMascot size="md" className="pay-mascot" />
           ) : (
             <div className="pay-status-ic" style={{ color, marginBottom: 8 }}>
-              {st === 'fail' ? <IconX size={48} /> : <IconCheck size={48} />}
+              {view.kind === 'fail' ? <IconX size={48} /> : <IconCheck size={48} />}
             </div>
           )}
           <h1 style={{ fontSize: 22, color, marginBottom: 8 }}>{title}</h1>
-          <Badge kind="ex">ผลจำลอง (mock)</Badge>
-          {st === 'success' && (
+          {view.kind === 'success' && (
             <p className="muted mt-3" style={{ lineHeight: 1.6 }}>
-              ได้รับ <strong style={{ color: 'var(--text)' }}><CoinAmount value={loc.state?.coins ?? '—'} /></strong> เหรียญ
+              ได้รับ <strong style={{ color: 'var(--text)' }}><CoinAmount value={view.coins || '—'} /></strong> เหรียญ
               <br />
-              ยอดคงเหลือ <strong style={{ color: 'var(--text)' }}>{loc.state?.balance ?? '—'}</strong>
+              ยอดคงเหลือ <strong style={{ color: 'var(--text)' }}>{view.balance || '—'}</strong>
             </p>
           )}
-          {st === 'pending' && (
-            <p className="muted mt-3">กำลังจำลองการยืนยันชำระ… ในระบบจริงต้องรอ webhook จาก gateway</p>
+          {view.kind === 'checking' && (
+            <p className="muted mt-3">กำลังตรวจสอบสถานะการชำระกับระบบ…</p>
           )}
-          {st === 'fail' && (
-            <p className="muted mt-3">{loc.state?.message || 'การชำระจำลองล้มเหลว'}</p>
+          {view.kind === 'pending' && (
+            <p className="muted mt-3">รอการยืนยันการชำระ กรุณารอสักครู่</p>
+          )}
+          {view.kind === 'fail' && (
+            <p className="muted mt-3">{view.message}</p>
           )}
           <p className="ex mt-3">เหรียญคืนไม่ได้</p>
         </div>
         <div className="stack mt-4">
-          {st === 'success' && (
+          {view.kind === 'success' && (
             <>
               <Link to="/wallet" className="btn btn-primary btn-block">ดูกระเป๋า</Link>
               <Link to="/" className="btn btn-ghost btn-block">กลับหน้าแรก</Link>
             </>
           )}
-          {st === 'fail' && (
+          {view.kind === 'fail' && (
             <>
               <Link to="/wallet/topup" className="btn btn-coin btn-block">ลองใหม่</Link>
               <Link to="/wallet" className="btn btn-ghost btn-block">กระเป๋า</Link>
             </>
           )}
-          {st === 'pending' && (
+          {(view.kind === 'pending' || view.kind === 'checking') && (
             <Link to="/wallet" className="btn btn-ghost btn-block">ไปกระเป๋า</Link>
           )}
         </div>

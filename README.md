@@ -8,31 +8,63 @@ Product name: **Twilight Blue** (this folder was historically called `coin-reade
 
 ## สถานะ MVP / MVP status
 
-- Soft-launch: **เงินเข้าเฉพาะ superadmin เติม Gold** (`admin_grant_gold`) — ไม่มี PromptPay/gateway สาธารณะ  
-  Soft-launch: Gold enters only via superadmin credit — no public payment gateway.
+- **เติม Gold จริงผ่าน Omise PromptPay** (`/wallet/topup`) — ไม่ใช้ mock gateway ใน production  
+  Real Omise PromptPay top-up — no mock payment path in production.
+- แอดมินยังเติม Gold ได้ (`admin_grant_gold`) สำหรับซัพพอร์ต/ทดสอบภายใน
 - การเงินในระบบครบ: ปลดล็อก → ค่าธรรมเนียม 5 ระดับ → Diamond → ขอถอน → แอดมินอนุมัติ/บันทึกจ่ายแล้ว (ยังไม่โอนธนาคารจริง)
 - **ไม่มี VIP** ใน MVP (ไว้เฟสถัดไป) · **เหรียญคืนไม่ได้**
-- `backend/migrations` รันบนโปรเจกต์ Supabase ของคุณ · อย่า commit anon/service key หรือรหัสผ่านจริง
+- `backend/migrations` รันบนโปรเจกต์ Supabase ของคุณ · อย่า commit anon/service key หรือรหัสผ่าน Omise จริง
 
-## Soft-launch (production ภายใน)
+## Omise PromptPay (production)
 
-โปรเจกต์ Supabase ที่ผูกแล้วรัน migrate/seed แล้ว — สถานะพร้อมใช้โฟลว์เงินภายใน
+เติม Gold ใช้ Omise (Opn) PromptPay QR ผ่าน Vercel Edge routes ใน `api/`.
 
-1. รัน migrations ตามลำดับจนถึง `0017` (สคริปต์: `node backend/scripts/apply-soft-launch.mjs`)
-2. ใน `web/.env` ตั้ง `VITE_USE_MOCK=false` + `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY`
-3. `SUPERADMIN_EMAIL=... node backend/scripts/apply-soft-launch.mjs` หรือ `backend/scripts/seed_superadmin.sql`
-4. (ถ้ายังไม่มีตอนเสียเงิน) `node backend/scripts/seed-soft-launch-catalog.mjs`
-5. ตรวจ: `node backend/scripts/verify-soft-launch.mjs`
-6. ล็อกอิน `admin@admin.com` / `admin123` → `/admin/users` เติม Gold → เปิดเรื่อง `soft-launch-demo` ปลดล็อกตอนเสียเงิน → นักแปลขอถอนที่ `/writer/payout` → แอดมินที่ `/admin/payouts`
+### Env (Vercel + local)
 
-### Checklist ก่อนถือว่าพร้อมเปิด
+| ตัวแปร | ความหมาย |
+|---|---|
+| `OMISE_PUBLIC_KEY` / `OMISE_SECRET_KEY` | คีย์จาก Omise Dashboard (ใช้ `pkey_test_` / `skey_test_` ก่อนขึ้น live) |
+| `OMISE_WEBHOOK_SECRET` | Base64 secret หลัง Roll secret ใน Omise → Webhooks |
+| `OMISE_ENABLED` | ว่าง/`1` = เปิดเมื่อมีคีย์; `0`/`false` = ปิด |
+| `SUPABASE_URL` | `https://xxxx.supabase.co` |
+| `SUPABASE_SERVICE_ROLE_KEY` | service role — ใช้เฉพาะฝั่ง `api/` (webhook / sync / complete) |
+| `SUPABASE_ANON_KEY` หรือ `VITE_SUPABASE_ANON_KEY` | publishable สำหรับ user JWT |
 
-1. ผู้ใช้ทั่วไปเติมเองไม่ได้ (หน้า topup ปิดฟอร์มเมื่อไม่ใช่ mock)
-2. เฉพาะ superadmin เติม Gold สำเร็จ + เห็นใน ledger/audit
-3. ปลดล็อกหัก Gold และเข้า writer_payable ตาม fee ของระดับ (t1–t5)
-4. เลื่อนระดับเมื่อยอดเดือนถึงเกณฑ์; ขึ้นเดือนแล้วลดได้สูงสุด 1 (grace ข้ามได้)
-5. ขอถอน → แอดมินยืนยันบัญชี → อนุมัติ → mark paid แล้ว available ไม่ติดลบ/ไม่ถอนซ้ำ
-6. non-admin เข้า `/admin/*` ไม่ได้
+ฝั่งเว็บ (`web/.env`): `VITE_USE_MOCK=false` + `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY`
+
+### Migrations ที่เกี่ยวกับ Omise / อุปกรณ์ / โปรไฟล์
+
+รันตามลำดับใน `backend/migrations` โดยเฉพาะ:
+
+- `0105`–`0110` — gateway_payments, complete/sync RPCs, revoke client-callable complete
+- `0111_ensure_profile_birth_date.sql` — `profiles.birth_date`
+- `0112_replace_user_device_slot.sql` — สลับอุปกรณ์แบบ atomic
+- `0113_my_wallet_ledger.sql` — ประวัติกระเป๋าพร้อมชนิดรายการ + charge ref
+
+สคริปต์ช่วย: `node backend/scripts/apply-0111-0113.mjs` (ต้องมี `DATABASE_URL`)
+
+### Webhook
+
+1. Omise Dashboard → Webhooks → endpoint: `https://<your-domain>/api/omise-webhook`
+2. Events: `charge.complete` (และ charge failed/expire ตามที่ต้องการ)
+3. หลังสร้าง endpoint ให้ Roll secret แล้วใส่ค่าใน `OMISE_WEBHOOK_SECRET`
+4. การเข้า Gold ทำเฉพาะหลังดึง charge จาก Omise API แล้ว `status === 'successful' && paid === true` และยอดตรงกับ `gateway_payments` (service_role เท่านั้น)
+5. ถ้า webhook พลาด หน้า topup จะ poll `/api/omise-sync-payment` (มี backoff เมื่อเน็ตหลุด)
+
+### ทดสอบ
+
+- Test mode: สร้าง QR → Omise Dashboard → Charges → **Mark as successful**
+- อย่าสแกน QR ทดสอบด้วยแอปธนาคารจริง (ไม่ตัดเงิน / ไม่เข้า webhook แบบ live)
+- ชุดทดสอบความปลอดภัย: `cd web && npm run test:omise-security`
+
+### Soft-launch เดิม (admin grant + catalog)
+
+ยังใช้ได้สำหรับ seed/แอดมิน:
+
+1. Migrations + `VITE_USE_MOCK=false` + Supabase keys
+2. `SUPERADMIN_EMAIL=... node backend/scripts/apply-soft-launch.mjs` หรือ `backend/scripts/seed_superadmin.sql`
+3. (ถ้าต้องการแคตตาล็อกเดโม) `node backend/scripts/seed-soft-launch-catalog.mjs`
+4. ตรวจ: `node backend/scripts/verify-soft-launch.mjs`
 
 ## รันเว็บ / Run the web app
 

@@ -386,6 +386,8 @@ export interface LedgerEntry {
   label: string;
   created_at: string;
   transaction_id: string;
+  /** Omise charge id (gateway top-ups) */
+  reference?: string | null;
 }
 
 export interface UnlockRecord {
