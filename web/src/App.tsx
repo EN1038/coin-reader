@@ -72,17 +72,18 @@ import { AdminTiersPage } from './pages/admin/AdminTiersPage';
 import { AdminReaderRanksPage } from './pages/admin/AdminReaderRanksPage';
 import { AdminTopupCyclePage } from './pages/admin/AdminTopupCyclePage';
 import { AdminLegalPagesPage } from './pages/admin/AdminLegalPagesPage';
-import { MyCollectionPage } from './pages/collection/MyCollectionPage';
-import { ProfileCollectionPickerPage } from './pages/collection/ProfileCollectionPickerPage';
-import { ReaderStatsPage } from './pages/collection/ReaderStatsPage';
-import { MyAchievementsPage } from './pages/collection/MyAchievementsPage';
-import { DiscoverCollectionPage } from './pages/collection/DiscoverCollectionPage';
-import { IdentityCardPage } from './pages/collection/IdentityCardPage';
-import { ReadingWrappedPage } from './pages/collection/ReadingWrappedPage';
-import { PublicIdentitySharePage } from './pages/collection/PublicIdentitySharePage';
-import { EventsPage } from './pages/EventsPage';
-import { EventDetailPage } from './pages/EventDetailPage';
-import { WriterYearlySummaryPage } from './pages/writer/WriterYearlySummaryPage';
+// TWILIGHT_COLLECTION_HIDDEN — restore these page imports when un-hiding routes below
+// import { MyCollectionPage } from './pages/collection/MyCollectionPage';
+// import { ProfileCollectionPickerPage } from './pages/collection/ProfileCollectionPickerPage';
+// import { ReaderStatsPage } from './pages/collection/ReaderStatsPage';
+// import { MyAchievementsPage } from './pages/collection/MyAchievementsPage';
+// import { DiscoverCollectionPage } from './pages/collection/DiscoverCollectionPage';
+// import { IdentityCardPage } from './pages/collection/IdentityCardPage';
+// import { ReadingWrappedPage } from './pages/collection/ReadingWrappedPage';
+// import { PublicIdentitySharePage } from './pages/collection/PublicIdentitySharePage';
+// import { EventsPage } from './pages/EventsPage';
+// import { EventDetailPage } from './pages/EventDetailPage';
+// import { WriterYearlySummaryPage } from './pages/writer/WriterYearlySummaryPage';
 
 /**
  * Keep every route unmounted until the first session read finishes.
@@ -135,17 +136,19 @@ export default function App() {
             <Route path="notifications" element={<NotificationsPage />} />
             <Route path="me" element={<MePage />} />
             <Route path="u/:slug" element={<ProfilePage />} />
-            <Route path="me/collection" element={<MyCollectionPage />} />
-            <Route path="me/collection/discover" element={<DiscoverCollectionPage />} />
-            <Route path="me/stats" element={<ReaderStatsPage />} />
-            <Route path="me/achievements" element={<MyAchievementsPage />} />
-            <Route path="me/identity" element={<IdentityCardPage />} />
-            <Route path="me/wrapped" element={<ReadingWrappedPage />} />
-            <Route path="share/identity/:token" element={<PublicIdentitySharePage />} />
-            <Route path="events" element={<EventsPage />} />
-            <Route path="events/:slug" element={<EventDetailPage />} />
+            {/* TWILIGHT_COLLECTION_HIDDEN */}
+            <Route path="me/collection" element={<Navigate to="/" replace />} />
+            <Route path="me/collection/discover" element={<Navigate to="/" replace />} />
+            <Route path="me/stats" element={<Navigate to="/" replace />} />
+            <Route path="me/achievements" element={<Navigate to="/" replace />} />
+            <Route path="me/identity" element={<Navigate to="/" replace />} />
+            <Route path="me/wrapped" element={<Navigate to="/" replace />} />
+            <Route path="share/identity/:token" element={<Navigate to="/" replace />} />
+            <Route path="events" element={<Navigate to="/" replace />} />
+            <Route path="events/:slug" element={<Navigate to="/" replace />} />
             <Route path="me/settings" element={<SettingsPage />} />
-            <Route path="me/settings/collection" element={<ProfileCollectionPickerPage />} />
+            {/* TWILIGHT_COLLECTION_HIDDEN */}
+            <Route path="me/settings/collection" element={<Navigate to="/" replace />} />
             <Route path="me/settings/devices" element={<DevicesPage />} />
             <Route path="me/settings/delete" element={<DeleteAccountPage />} />
             <Route path="help" element={<HelpPage />} />
@@ -168,10 +171,12 @@ export default function App() {
               <Route path="commission" element={<WriterCommissionPage />} />
               <Route path="reports" element={<WriterReportsPage />} />
               <Route path="comments" element={<WriterCommentsPage />} />
+              {/* TWILIGHT_COLLECTION_HIDDEN — writer suite redirects (see 9520060) */}
               <Route path="stats" element={<Navigate to="/writer" replace />} />
               <Route path="rewards" element={<Navigate to="/writer" replace />} />
               <Route path="identity" element={<Navigate to="/writer" replace />} />
-              <Route path="yearly" element={<WriterYearlySummaryPage />} />
+              {/* TWILIGHT_COLLECTION_HIDDEN */}
+              <Route path="yearly" element={<Navigate to="/writer" replace />} />
               <Route path="notifications" element={<WriterNotificationsPage />} />
               <Route path="terms" element={<WriterTermsPage />} />
               <Route path="register" element={<WriterRegisterPage />} />
@@ -201,6 +206,7 @@ export default function App() {
               <Route path="payouts" element={<AdminPayoutsPage />} />
               <Route path="refunds" element={<AdminRefundsPage />} />
               <Route path="legal" element={<AdminLegalPagesPage />} />
+              {/* TWILIGHT_COLLECTION_HIDDEN — admin suite redirects (see 9520060) */}
               <Route path="collection" element={<Navigate to="/admin" replace />} />
               <Route path="achievements" element={<Navigate to="/admin" replace />} />
               <Route path="creator-rewards" element={<Navigate to="/admin" replace />} />

@@ -5,7 +5,8 @@ Allow: /works/
 Allow: /discover
 Allow: /ranking
 Allow: /authors/
-Allow: /events
+# TWILIGHT_COLLECTION_HIDDEN
+# Allow: /events
 Allow: /legal/
 Allow: /help
 Disallow: /admin

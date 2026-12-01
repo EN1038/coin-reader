@@ -30,7 +30,8 @@ const STATIC_PATHS: Array<{ path: string; changefreq: string; priority: string }
   { path: '/', changefreq: 'daily', priority: '1.0' },
   { path: '/discover', changefreq: 'daily', priority: '0.9' },
   { path: '/ranking', changefreq: 'daily', priority: '0.8' },
-  { path: '/events', changefreq: 'weekly', priority: '0.6' },
+  // TWILIGHT_COLLECTION_HIDDEN
+  // { path: '/events', changefreq: 'weekly', priority: '0.6' },
   { path: '/help', changefreq: 'monthly', priority: '0.4' },
   { path: '/legal/tos', changefreq: 'monthly', priority: '0.3' },
   { path: '/legal/privacy', changefreq: 'monthly', priority: '0.3' },

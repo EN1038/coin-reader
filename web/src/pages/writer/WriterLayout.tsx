@@ -8,7 +8,8 @@ import {
   IconBack,
   IconBell,
   IconBook,
-  IconCalendar,
+  // TWILIGHT_COLLECTION_HIDDEN — restore with /writer/yearly nav
+  // IconCalendar,
   IconChevronsUpDown,
   IconDiamond,
   IconFlag,
@@ -59,11 +60,12 @@ const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
     items: [
       { to: '/writer/reports', label: 'รายงาน', icon: <IconFlag size={16} /> },
       { to: '/writer/comments', label: 'คอมเมนต์', icon: <IconThumbsUp size={16} /> },
-      // Hidden for now — collection features not ready for access
+      // TWILIGHT_COLLECTION_HIDDEN — collection features not ready for access
       // { to: '/writer/stats', label: 'สถิติ Creator', shortLabel: 'สถิติ', icon: <IconTrophy size={16} /> },
       // { to: '/writer/rewards', label: 'ของขวัญแฟนคลับ', shortLabel: 'ของขวัญ', icon: <IconTrophy size={16} /> },
       // { to: '/writer/identity', label: 'Identity Card', shortLabel: 'Identity', icon: <IconUser size={16} /> },
-      { to: '/writer/yearly', label: 'สรุปรายปี', icon: <IconCalendar size={16} /> },
+      // TWILIGHT_COLLECTION_HIDDEN
+      // { to: '/writer/yearly', label: 'สรุปรายปี', icon: <IconCalendar size={16} /> },
       { to: '/writer/notifications', label: 'การแจ้งเตือน', shortLabel: 'แจ้งเตือน', icon: <IconBell size={16} /> },
     ],
   },
@@ -85,7 +87,8 @@ const MOBILE_PRIMARY: NavItem[] = [
 const MOBILE_MORE: NavItem[] = [
   { to: '/writer/reports', label: 'รายงาน', icon: <IconFlag size={18} /> },
   { to: '/writer/comments', label: 'คอมเมนต์', icon: <IconThumbsUp size={18} /> },
-  { to: '/writer/yearly', label: 'สรุปรายปี', icon: <IconCalendar size={18} /> },
+  // TWILIGHT_COLLECTION_HIDDEN
+  // { to: '/writer/yearly', label: 'สรุปรายปี', icon: <IconCalendar size={18} /> },
   { to: '/writer/notifications', label: 'การแจ้งเตือน', icon: <IconBell size={18} /> },
   { to: '/writer/terms', label: 'ข้อกำหนดการใช้งาน', icon: <IconScales size={18} /> },
 ];

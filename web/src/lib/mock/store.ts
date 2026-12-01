@@ -3,6 +3,7 @@ import type {
   Work, Chapter, Category, CategoryIconKey, HeroBanner, WorkType, UserDevice,
   LegalPageDoc, LegalPageId, AgeRating,
 } from '../types';
+import { isNotificationVisible } from '../notifications';
 import {
   AGE_RATING_OPTIONS,
   ageRatingLabel,
@@ -2794,7 +2795,8 @@ export const mockDb = {
   },
 
   unreadNotificationCount(userId: string): number {
-    return state.notifications.filter((n) => n.user_id === userId && !n.read).length;
+    // TWILIGHT_COLLECTION_HIDDEN — keep badge count aligned with filterVisibleNotifications
+    return state.notifications.filter((n) => n.user_id === userId && !n.read && isNotificationVisible(n)).length;
   },
 
   markNotificationsRead(userId: string) {

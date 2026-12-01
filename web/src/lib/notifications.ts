@@ -1,8 +1,15 @@
 import { readPathFor } from './access';
 import type { AppNotification, AppNotificationKind } from './types';
 
-/** Hidden for now — Twilight achievement unlock spam. */
-const HIDDEN_NOTIFICATION_KINDS = new Set<AppNotificationKind>(['achievement']);
+/**
+ * TWILIGHT_COLLECTION_HIDDEN — see web/src/lib/hiddenFeatures.ts
+ * Hide achievement / collection / creator_reward unlock spam while UI is gated.
+ */
+const HIDDEN_NOTIFICATION_KINDS = new Set<AppNotificationKind>([
+  'achievement',
+  'collection',
+  'creator_reward',
+]);
 
 export function isNotificationVisible(n: Pick<AppNotification, 'kind' | 'title'>): boolean {
   if (HIDDEN_NOTIFICATION_KINDS.has(n.kind)) return false;

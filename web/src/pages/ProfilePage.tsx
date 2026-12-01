@@ -30,6 +30,7 @@ import {
 import { ProfileLookPickerModal } from '../components/ProfileLookPickerModal';
 import { UserAvatar } from '../components/UserAvatar';
 import { PageLoading } from '../components/PageLoading';
+import { TWILIGHT_COLLECTION_HIDDEN } from '../lib/hiddenFeatures';
 
 function pageUrlLabel(raw: string): string {
   try {
@@ -158,6 +159,11 @@ export function ProfilePage() {
   }, [author?.id, author?.status, author?.bio]);
 
   function reloadCollectionLook() {
+    // TWILIGHT_COLLECTION_HIDDEN
+    if (TWILIGHT_COLLECTION_HIDDEN) {
+      setCollectionLook(null);
+      return;
+    }
     const id = viewed?.id;
     if (!id || !api.collectionGetPublicEquipment) {
       setCollectionLook(null);
@@ -169,6 +175,11 @@ export function ProfilePage() {
   }
 
   useEffect(() => {
+    // TWILIGHT_COLLECTION_HIDDEN — skip public equipment fetch while UI-hidden
+    if (TWILIGHT_COLLECTION_HIDDEN) {
+      setCollectionLook(null);
+      return;
+    }
     const id = viewed?.id;
     if (!id || !api.collectionGetPublicEquipment) {
       setCollectionLook(null);
@@ -303,7 +314,10 @@ export function ProfilePage() {
   const handle = profileSlugFor(profile);
   const cardBannerUrl =
     author?.status === 'approved' ? (author.banner_url?.trim() || '') : '';
-  const collectionBgUrl = !cardBannerUrl ? (collectionLook?.background_preview_url?.trim() || '') : '';
+  // TWILIGHT_COLLECTION_HIDDEN
+  const collectionBgUrl = TWILIGHT_COLLECTION_HIDDEN
+    ? ''
+    : (!cardBannerUrl ? (collectionLook?.background_preview_url?.trim() || '') : '');
   const cardBannerStyle = {
     ...(cardBannerUrl
       ? { ['--profile-card-banner' as string]: `url(${JSON.stringify(cardBannerUrl)})` }
@@ -450,24 +464,30 @@ export function ProfilePage() {
         disabled={bioBusy}
         placeholder="แนะนำตัวสั้น ๆ บนหน้า Creator"
       />
-      <button
-        type="button"
-        className="btn btn-ghost profile-card-look-btn"
-        onClick={() => setLookPickerOpen(true)}
-      >
-        <IconImage size={18} />
-        <span>เลือกรูป / ของตกแต่ง</span>
-      </button>
+      {/* TWILIGHT_COLLECTION_HIDDEN */}
+      {!TWILIGHT_COLLECTION_HIDDEN && (
+        <button
+          type="button"
+          className="btn btn-ghost profile-card-look-btn"
+          onClick={() => setLookPickerOpen(true)}
+        >
+          <IconImage size={18} />
+          <span>เลือกรูป / ของตกแต่ง</span>
+        </button>
+      )}
     </div>
   ) : null;
 
   return (
     <div className="profile-page">
-      <ProfileLookPickerModal
-        open={lookPickerOpen}
-        onClose={() => setLookPickerOpen(false)}
-        onSaved={reloadCollectionLook}
-      />
+      {/* TWILIGHT_COLLECTION_HIDDEN */}
+      {!TWILIGHT_COLLECTION_HIDDEN && (
+        <ProfileLookPickerModal
+          open={lookPickerOpen}
+          onClose={() => setLookPickerOpen(false)}
+          onSaved={reloadCollectionLook}
+        />
+      )}
       <div className="profile-frame">
         <aside className="profile-rail">
           <div

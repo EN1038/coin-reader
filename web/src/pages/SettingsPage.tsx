@@ -11,6 +11,7 @@ import { errMessage, useApp } from '../context/AppContext';
 import { useTheme } from '../context/ThemeContext';
 import { api } from '../lib/supabase';
 import { CONTACT_EMAIL } from '../lib/brand';
+import { TWILIGHT_COLLECTION_HIDDEN } from '../lib/hiddenFeatures';
 import { profilePathFor } from '../lib/profileSlug';
 import type { AuthorRecord } from '../lib/types';
 
@@ -155,29 +156,34 @@ export function SettingsPage() {
         )}
       </div>
 
-      <div className="sec" style={{ paddingTop: 0 }}>
-        <h2 style={{ fontSize: 15, color: 'var(--text-muted)', fontWeight: 500 }}>Twilight Collection</h2>
-      </div>
-      <div className="settings-group">
-        <Link to="/me/collection" className="item">
-          <div>
-            My Collection
-            <div className="sub">ดูของสะสมที่คุณครอบครองแล้ว</div>
+      {/* TWILIGHT_COLLECTION_HIDDEN */}
+      {!TWILIGHT_COLLECTION_HIDDEN && (
+        <>
+          <div className="sec" style={{ paddingTop: 0 }}>
+            <h2 style={{ fontSize: 15, color: 'var(--text-muted)', fontWeight: 500 }}>Twilight Collection</h2>
           </div>
-          <span className="r">
-            <IconChevronRight size={18} className="settings-row-ic" />
-          </span>
-        </Link>
-        <Link to="/me/settings/collection" className="item">
-          <div>
-            Collection Picker
-            <div className="sub">เลือกกรอบและพื้นหลังจากของสะสมที่ใช้งานได้</div>
+          <div className="settings-group">
+            <Link to="/me/collection" className="item">
+              <div>
+                My Collection
+                <div className="sub">ดูของสะสมที่คุณครอบครองแล้ว</div>
+              </div>
+              <span className="r">
+                <IconChevronRight size={18} className="settings-row-ic" />
+              </span>
+            </Link>
+            <Link to="/me/settings/collection" className="item">
+              <div>
+                Collection Picker
+                <div className="sub">เลือกกรอบและพื้นหลังจากของสะสมที่ใช้งานได้</div>
+              </div>
+              <span className="r">
+                <IconChevronRight size={18} className="settings-row-ic" />
+              </span>
+            </Link>
           </div>
-          <span className="r">
-            <IconChevronRight size={18} className="settings-row-ic" />
-          </span>
-        </Link>
-      </div>
+        </>
+      )}
 
       {myAuthor ? (
         <>

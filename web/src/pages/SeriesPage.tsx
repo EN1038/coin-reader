@@ -33,6 +33,7 @@ import { PageLoading } from '../components/PageLoading';
 import { Portal } from '../components/Portal';
 import { CreatorFanRewardsPanel } from '../components/CreatorFanRewardsPanel';
 import { useWorkAccessGate, WorkAccessGatePanel } from '../components/WorkAccessGate';
+import { TWILIGHT_COLLECTION_HIDDEN } from '../lib/hiddenFeatures';
 const TIP_AMOUNTS = [5, 10, 20, 50];
 type DetailTab = 'chapters' | 'reviews';
 
@@ -592,7 +593,10 @@ export function SeriesPage() {
         </section>
       )}
 
-      <CreatorFanRewardsPanel mode="work" workId={work.id} />
+      {/* TWILIGHT_COLLECTION_HIDDEN */}
+      {!TWILIGHT_COLLECTION_HIDDEN && (
+        <CreatorFanRewardsPanel mode="work" workId={work.id} />
+      )}
 
       {related.length > 0 && (
         <section className="cm-detail-related">
