@@ -189,9 +189,10 @@ export function TopupPage() {
         });
         return;
       }
-      const qrSrc = created.qr_image || created.qr_url || '';
+      // Only use resolved image (data:/blob:) — never raw /api/omise-qr in <img> (needs auth header)
+      const qrSrc = created.qr_image || '';
       if (!qrSrc) {
-        toast.error('สร้าง QR ไม่สำเร็จ ลองใหม่');
+        toast.error('โหลดรูป QR ไม่สำเร็จ ลองใหม่');
         return;
       }
       setLive({

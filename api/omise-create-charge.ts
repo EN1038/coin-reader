@@ -133,7 +133,8 @@ export default async function handler(req: Request): Promise<Response> {
       const charge = await retrieveCharge(snap.provider_charge_id);
       const uri = extractQrDownloadUri(charge);
       const qr = uri ? await fetchQrDataUrl(uri) : null;
-      const qrUrl = `/api/omise-qr?charge_id=${encodeURIComponent(charge.id)}&t=${encodeURIComponent(jwt)}`;
+      // qr_url has NO token — client must fetch with Authorization header
+      const qrUrl = `/api/omise-qr?charge_id=${encodeURIComponent(charge.id)}`;
       if (!qr && !uri) {
         return json({ ok: false, error: 'QR_MISSING', charge_id: charge.id }, 502, headers);
       }
@@ -196,7 +197,7 @@ export default async function handler(req: Request): Promise<Response> {
 
   const uri = extractQrDownloadUri(charge);
   const qr = uri ? await fetchQrDataUrl(uri) : null;
-  const qrUrl = `/api/omise-qr?charge_id=${encodeURIComponent(charge.id)}&t=${encodeURIComponent(jwt)}`;
+  const qrUrl = `/api/omise-qr?charge_id=${encodeURIComponent(charge.id)}`;
 
   if (!qr && !uri) {
     return json({

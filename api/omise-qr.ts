@@ -1,6 +1,7 @@
 /**
- * Proxy Omise PromptPay QR image (download_uri needs secret auth).
- * GET /api/omise-qr?charge_id=chrg_xxx&t=<access_token>
+ * Proxy Omise PromptPay QR image.
+ * GET /api/omise-qr?charge_id=chrg_xxx
+ * Header: Authorization: Bearer <supabase access token>
  */
 export const config = { runtime: 'edge' };
 
@@ -30,10 +31,7 @@ export default async function handler(req: Request): Promise<Response> {
 
   const url = new URL(req.url);
   const chargeId = String(url.searchParams.get('charge_id') || '').trim();
-  const jwt = (
-    req.headers.get('Authorization') || ''
-  ).replace(/^Bearer\s+/i, '').trim()
-    || String(url.searchParams.get('t') || '').trim();
+  const jwt = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '').trim();
 
   if (!jwt) return json({ ok: false, error: 'NO_TOKEN' }, 401, headers);
   if (!chargeId.startsWith('chrg_')) {
@@ -48,14 +46,11 @@ export default async function handler(req: Request): Promise<Response> {
     { p_charge_id: chargeId },
     { userJwt: jwt, service: false },
   );
-  if (owned.error) {
-    // Function not deployed yet — still try after auth
-    if (!/Could not find|PGRST202|PGRST125/i.test(owned.error)) {
-      return json({ ok: false, error: owned.error }, 500, headers);
+  // Soft ownership: if RPC works and says not found → forbid; if RPC missing → allow authenticated
+  if (!owned.error) {
+    if (owned.data == null) {
+      return json({ ok: false, error: 'FORBIDDEN' }, 403, headers);
     }
-  } else if (owned.data == null) {
-    return json({ ok: false, error: 'FORBIDDEN' }, 403, headers);
-  } else if (typeof owned.data === 'object' && owned.data) {
     const row = owned.data as { user_id?: string };
     if (row.user_id && String(row.user_id) !== user.id) {
       return json({ ok: false, error: 'FORBIDDEN' }, 403, headers);
@@ -76,23 +71,34 @@ export default async function handler(req: Request): Promise<Response> {
   if (!uri) return json({ ok: false, error: 'QR_MISSING' }, 404, headers);
 
   const secret = requireEnv('OMISE_SECRET_KEY');
-  const img = await fetch(uri, {
-    headers: {
-      Authorization: `Basic ${btoa(`${secret}:`)}`,
-      'Omise-Version': '2019-05-29',
+  const attempts: RequestInit[] = [
+    {
+      headers: {
+        Authorization: `Basic ${btoa(`${secret}:`)}`,
+        'Omise-Version': '2019-05-29',
+        Accept: 'image/*,*/*',
+      },
+      redirect: 'follow',
     },
-    redirect: 'follow',
-  });
-  if (!img.ok) return json({ ok: false, error: 'QR_FETCH_FAILED' }, 502, headers);
+    { headers: { Accept: 'image/*,*/*' }, redirect: 'follow' },
+  ];
 
-  const buf = await img.arrayBuffer();
-  const ct = img.headers.get('content-type') || 'image/png';
-  return new Response(buf, {
-    status: 200,
-    headers: {
-      ...headers,
-      'Content-Type': ct,
-      'Cache-Control': 'private, max-age=60',
-    },
-  });
+  for (const init of attempts) {
+    const img = await fetch(uri, init);
+    if (!img.ok) continue;
+    const buf = await img.arrayBuffer();
+    if (buf.byteLength < 16) continue;
+    let ct = (img.headers.get('content-type') || 'image/png').split(';')[0]!.trim();
+    if (ct === 'application/octet-stream') ct = 'image/png';
+    return new Response(buf, {
+      status: 200,
+      headers: {
+        ...headers,
+        'Content-Type': ct,
+        'Cache-Control': 'private, max-age=60',
+      },
+    });
+  }
+
+  return json({ ok: false, error: 'QR_FETCH_FAILED' }, 502, headers);
 }

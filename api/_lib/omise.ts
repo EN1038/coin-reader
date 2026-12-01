@@ -156,27 +156,54 @@ export async function retrieveCharge(chargeId: string): Promise<OmiseCharge> {
   return res.data;
 }
 
-export async function fetchQrDataUrl(downloadUri: string): Promise<string | null> {
-  if (!downloadUri) return null;
-  const secret = requireEnv('OMISE_SECRET_KEY');
-  const res = await fetch(downloadUri, {
-    headers: {
-      Authorization: basicAuth(secret),
-      'Omise-Version': OMISE_VERSION,
-    },
-    redirect: 'follow',
-  });
-  if (!res.ok) return null;
-  const buf = new Uint8Array(await res.arrayBuffer());
-  if (buf.byteLength < 32) return null;
+function bytesToBase64(buf: Uint8Array): string {
   let binary = '';
   const chunk = 0x8000;
   for (let i = 0; i < buf.length; i += chunk) {
-    binary += String.fromCharCode(...buf.subarray(i, i + chunk));
+    binary += String.fromCharCode(...buf.subarray(i, Math.min(i + chunk, buf.length)));
   }
-  const b64 = btoa(binary);
-  const ct = res.headers.get('content-type') || 'image/png';
-  return `data:${ct};base64,${b64}`;
+  return btoa(binary);
+}
+
+/** Download Omise QR document → data URL (try secret auth, then unauthenticated signed URL). */
+export async function fetchQrDataUrl(downloadUri: string): Promise<string | null> {
+  if (!downloadUri) return null;
+  const secret = requireEnv('OMISE_SECRET_KEY');
+  const attempts: RequestInit[] = [
+    {
+      headers: {
+        Authorization: basicAuth(secret),
+        'Omise-Version': OMISE_VERSION,
+        Accept: 'image/*,application/octet-stream,*/*',
+      },
+      redirect: 'follow',
+    },
+    {
+      headers: { Accept: 'image/*,application/octet-stream,*/*' },
+      redirect: 'follow',
+    },
+  ];
+
+  for (const init of attempts) {
+    try {
+      const res = await fetch(downloadUri, init);
+      if (!res.ok) continue;
+      const buf = new Uint8Array(await res.arrayBuffer());
+      if (buf.byteLength < 16) continue;
+      let ct = (res.headers.get('content-type') || '').split(';')[0]!.trim();
+      if (!ct || ct === 'application/octet-stream') {
+        // Omise test QR is often PNG; live often SVG
+        const head = String.fromCharCode(...buf.subarray(0, 8));
+        ct = head.includes('PNG') ? 'image/png' : head.includes('SVG') || head.includes('svg')
+          ? 'image/svg+xml'
+          : 'image/png';
+      }
+      return `data:${ct};base64,${bytesToBase64(buf)}`;
+    } catch {
+      /* try next */
+    }
+  }
+  return null;
 }
 
 function timingSafeEqualStr(a: string, b: string): boolean {

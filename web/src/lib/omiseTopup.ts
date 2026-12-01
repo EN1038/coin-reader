@@ -130,16 +130,34 @@ export async function createOmisePromptPayCharge(input: {
       qr_url: null,
     };
   }
+
+  let qrImage = body.qr_image ? String(body.qr_image) : null;
+  const chargeId = String(body.charge_id || '');
+  const qrUrl = body.qr_url ? String(body.qr_url) : (chargeId ? `/api/omise-qr?charge_id=${encodeURIComponent(chargeId)}` : null);
+
+  // <img src> cannot send Authorization — fetch QR as blob when data URL missing
+  if (!qrImage && qrUrl) {
+    try {
+      const qrRes = await fetch(qrUrl, { headers: { Authorization: `Bearer ${token}` } });
+      if (qrRes.ok) {
+        const blob = await qrRes.blob();
+        if (blob.size > 16) qrImage = URL.createObjectURL(blob);
+      }
+    } catch {
+      /* keep null */
+    }
+  }
+
   return {
     ok: true,
     payment_id: String(body.payment_id || prepared.payment_id),
-    charge_id: String(body.charge_id || ''),
+    charge_id: chargeId,
     amount_thb: Number(body.amount_thb ?? prepared.amount_thb ?? 0),
     coins: Number(body.coins ?? prepared.coins ?? 0),
     bonus_coins: Number(body.bonus_coins ?? prepared.bonus_coins ?? 0),
     status: String(body.status || 'pending'),
-    qr_image: body.qr_image ? String(body.qr_image) : null,
-    qr_url: body.qr_url ? String(body.qr_url) : null,
+    qr_image: qrImage,
+    qr_url: qrUrl,
     replayed: Boolean(body.replayed),
   };
 }
