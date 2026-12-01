@@ -8,6 +8,7 @@ export const config = { runtime: 'edge' };
 import { env, omiseEnabled } from './_lib/env';
 import {
   createPromptPayCharge,
+  extractQrDownloadUri,
   fetchQrDataUrl,
   json,
   retrieveCharge,
@@ -130,8 +131,12 @@ export default async function handler(req: Request): Promise<Response> {
   if (snap.provider_charge_id) {
     try {
       const charge = await retrieveCharge(snap.provider_charge_id);
-      const uri = charge.source?.scannable_code?.image?.download_uri || '';
+      const uri = extractQrDownloadUri(charge);
       const qr = uri ? await fetchQrDataUrl(uri) : null;
+      const qrUrl = `/api/omise-qr?charge_id=${encodeURIComponent(charge.id)}&t=${encodeURIComponent(jwt)}`;
+      if (!qr && !uri) {
+        return json({ ok: false, error: 'QR_MISSING', charge_id: charge.id }, 502, headers);
+      }
       return json({
         ok: true,
         payment_id: snap.payment_id,
@@ -141,6 +146,7 @@ export default async function handler(req: Request): Promise<Response> {
         bonus_coins: snap.bonus_coins,
         status: charge.status,
         qr_image: qr,
+        qr_url: qrUrl,
         public_key: env('OMISE_PUBLIC_KEY') || null,
         replayed: true,
       }, 200, headers);
@@ -188,8 +194,18 @@ export default async function handler(req: Request): Promise<Response> {
     return json({ ok: false, error: attached.error, detail: 'attach' }, 500, headers);
   }
 
-  const uri = charge.source?.scannable_code?.image?.download_uri || '';
+  const uri = extractQrDownloadUri(charge);
   const qr = uri ? await fetchQrDataUrl(uri) : null;
+  const qrUrl = `/api/omise-qr?charge_id=${encodeURIComponent(charge.id)}&t=${encodeURIComponent(jwt)}`;
+
+  if (!qr && !uri) {
+    return json({
+      ok: false,
+      error: 'QR_MISSING',
+      hint: 'Omise charge created but no PromptPay QR — enable PromptPay in Omise dashboard / email support@opn.ooo',
+      charge_id: charge.id,
+    }, 502, headers);
+  }
 
   return json({
     ok: true,
@@ -200,6 +216,7 @@ export default async function handler(req: Request): Promise<Response> {
     bonus_coins: snap.bonus_coins,
     status: charge.status,
     qr_image: qr,
+    qr_url: qrUrl,
     public_key: env('OMISE_PUBLIC_KEY') || null,
     replayed: false,
   }, 200, headers);

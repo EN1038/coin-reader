@@ -189,14 +189,15 @@ export function TopupPage() {
         });
         return;
       }
-      if (!created.qr_image) {
+      const qrSrc = created.qr_image || created.qr_url || '';
+      if (!qrSrc) {
         toast.error('สร้าง QR ไม่สำเร็จ ลองใหม่');
         return;
       }
       setLive({
         paymentId: created.payment_id,
         chargeId: created.charge_id,
-        qrImage: created.qr_image,
+        qrImage: qrSrc,
         amountThb: created.amount_thb,
         coins: created.coins,
         bonusCoins: created.bonus_coins,

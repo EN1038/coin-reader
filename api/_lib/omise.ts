@@ -1,6 +1,7 @@
 import { env, requireEnv } from './env';
 
 const OMISE_API = 'https://api.omise.co';
+const OMISE_VERSION = '2019-05-29';
 
 export type OmiseCharge = {
   id: string;
@@ -12,10 +13,19 @@ export type OmiseCharge = {
   expired?: boolean;
   failure_code?: string | null;
   source?: {
+    id?: string;
     type?: string;
     scannable_code?: {
-      image?: { download_uri?: string };
-    };
+      object?: string;
+      type?: string;
+      image?: {
+        id?: string;
+        download_uri?: string;
+        location?: string;
+        filename?: string;
+      };
+      raw_data?: string | null;
+    } | null;
   } | null;
   metadata?: Record<string, string> | null;
 };
@@ -27,24 +37,37 @@ export type OmiseEvent = {
   data?: OmiseCharge | null;
 };
 
+type OmiseErrorBody = {
+  object?: string;
+  code?: string;
+  message?: string;
+};
+
 function basicAuth(secret: string): string {
-  // Omise: secret key as username, empty password
   const token = btoa(`${secret}:`);
   return `Basic ${token}`;
 }
 
 export async function omiseFetch<T>(
   path: string,
-  init?: RequestInit & { secret?: string },
+  init?: RequestInit & { secret?: string; publicKey?: boolean },
 ): Promise<{ ok: boolean; status: number; data: T | null; raw: string }> {
-  const secret = init?.secret || requireEnv('OMISE_SECRET_KEY');
-  const { secret: _s, ...rest } = init || {};
+  const key = init?.publicKey
+    ? requireEnv('OMISE_PUBLIC_KEY')
+    : (init?.secret || requireEnv('OMISE_SECRET_KEY'));
+  const { secret: _s, publicKey: _p, ...rest } = init || {};
+  const headers: Record<string, string> = {
+    Authorization: basicAuth(key),
+    'Omise-Version': OMISE_VERSION,
+  };
+  if (rest.body && !(rest.headers && 'Content-Type' in (rest.headers as object))) {
+    headers['Content-Type'] = 'application/x-www-form-urlencoded';
+  }
   const res = await fetch(`${OMISE_API}${path}`, {
     ...rest,
     headers: {
-      Authorization: basicAuth(secret),
-      ...(rest.body ? { 'Content-Type': 'application/json' } : {}),
-      ...(rest.headers || {}),
+      ...headers,
+      ...(rest.headers as Record<string, string> | undefined),
     },
   });
   const raw = await res.text();
@@ -57,40 +80,78 @@ export async function omiseFetch<T>(
   return { ok: res.ok, status: res.status, data, raw };
 }
 
+function omiseErrorMessage(data: unknown, status: number, fallback: string): string {
+  if (data && typeof data === 'object' && data !== null) {
+    const err = data as OmiseErrorBody;
+    if (err.message) return String(err.message);
+    if (err.code) return `${err.code}:${status}`;
+  }
+  return `${fallback}:${status}`;
+}
+
+export function extractQrDownloadUri(charge: OmiseCharge | null | undefined): string | null {
+  const uri = charge?.source?.scannable_code?.image?.download_uri;
+  return uri && String(uri).startsWith('http') ? String(uri) : null;
+}
+
 export async function createPromptPayCharge(input: {
   amountSatang: number;
   currency?: string;
   metadata: Record<string, string>;
   returnUri?: string;
 }): Promise<OmiseCharge> {
-  const body = new URLSearchParams();
-  body.set('amount', String(input.amountSatang));
-  body.set('currency', (input.currency || 'THB').toLowerCase());
-  body.set('source[type]', 'promptpay');
-  if (input.returnUri) body.set('return_uri', input.returnUri);
-  for (const [k, v] of Object.entries(input.metadata)) {
-    body.set(`metadata[${k}]`, v);
+  const currency = (input.currency || 'THB').toLowerCase();
+  const amount = String(input.amountSatang);
+
+  // Step 1: create PromptPay source (docs: then charge with source id)
+  const sourceBody = new URLSearchParams();
+  sourceBody.set('amount', amount);
+  sourceBody.set('currency', currency);
+  sourceBody.set('type', 'promptpay');
+
+  const sourceRes = await omiseFetch<{ id?: string } & OmiseErrorBody>('/sources', {
+    method: 'POST',
+    body: sourceBody.toString(),
+    secret: requireEnv('OMISE_SECRET_KEY'),
+  });
+  if (!sourceRes.ok || !sourceRes.data?.id) {
+    throw new Error(omiseErrorMessage(sourceRes.data, sourceRes.status, 'OMISE_SOURCE_FAILED'));
   }
 
-  const res = await omiseFetch<OmiseCharge>('/charges', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: body.toString(),
-  });
-  if (!res.ok || !res.data?.id) {
-    throw new Error(
-      res.data && typeof res.data === 'object' && 'message' in (res.data as object)
-        ? String((res.data as { message?: string }).message)
-        : `OMISE_CHARGE_FAILED:${res.status}`,
-    );
+  // Step 2: create charge from source
+  const chargeBody = new URLSearchParams();
+  chargeBody.set('amount', amount);
+  chargeBody.set('currency', currency);
+  chargeBody.set('source', sourceRes.data.id);
+  if (input.returnUri) chargeBody.set('return_uri', input.returnUri);
+  for (const [k, v] of Object.entries(input.metadata)) {
+    chargeBody.set(`metadata[${k}]`, v);
   }
-  return res.data;
+
+  const chargeRes = await omiseFetch<OmiseCharge>('/charges', {
+    method: 'POST',
+    body: chargeBody.toString(),
+  });
+  if (!chargeRes.ok || !chargeRes.data?.id) {
+    throw new Error(omiseErrorMessage(chargeRes.data, chargeRes.status, 'OMISE_CHARGE_FAILED'));
+  }
+
+  let charge = chargeRes.data;
+  if (!extractQrDownloadUri(charge)) {
+    // Some responses need a follow-up retrieve before scannable_code appears
+    try {
+      charge = await retrieveCharge(charge.id);
+    } catch {
+      /* keep original */
+    }
+  }
+  return charge;
 }
 
 export async function retrieveCharge(chargeId: string): Promise<OmiseCharge> {
   const res = await omiseFetch<OmiseCharge>(`/charges/${encodeURIComponent(chargeId)}`);
   if (!res.ok || !res.data?.id) {
-    throw new Error(`OMISE_RETRIEVE_FAILED:${res.status}`);
+    throw new Error(omiseErrorMessage(res.data, res.status, 'OMISE_RETRIEVE_FAILED'));
   }
   return res.data;
 }
@@ -99,12 +160,20 @@ export async function fetchQrDataUrl(downloadUri: string): Promise<string | null
   if (!downloadUri) return null;
   const secret = requireEnv('OMISE_SECRET_KEY');
   const res = await fetch(downloadUri, {
-    headers: { Authorization: basicAuth(secret) },
+    headers: {
+      Authorization: basicAuth(secret),
+      'Omise-Version': OMISE_VERSION,
+    },
+    redirect: 'follow',
   });
   if (!res.ok) return null;
   const buf = new Uint8Array(await res.arrayBuffer());
+  if (buf.byteLength < 32) return null;
   let binary = '';
-  for (let i = 0; i < buf.length; i += 1) binary += String.fromCharCode(buf[i]!);
+  const chunk = 0x8000;
+  for (let i = 0; i < buf.length; i += chunk) {
+    binary += String.fromCharCode(...buf.subarray(i, i + chunk));
+  }
   const b64 = btoa(binary);
   const ct = res.headers.get('content-type') || 'image/png';
   return `data:${ct};base64,${b64}`;
@@ -126,7 +195,6 @@ export async function verifyOmiseWebhookSignature(
 ): Promise<boolean> {
   const secretB64 = env('OMISE_WEBHOOK_SECRET');
   if (!secretB64) {
-    // Allow test wiring before Roll secret — still re-fetch charge in handler.
     return true;
   }
   if (!signatureHeader || !timestampHeader) return false;
@@ -140,7 +208,6 @@ export async function verifyOmiseWebhookSignature(
     const bin = atob(secretB64);
     const keyBytes = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i += 1) keyBytes[i] = bin.charCodeAt(i);
-    // Copy into a plain ArrayBuffer — TS 5.9 BufferSource rejects Uint8Array<ArrayBufferLike>
     keyMaterial = keyBytes.buffer.slice(
       keyBytes.byteOffset,
       keyBytes.byteOffset + keyBytes.byteLength,

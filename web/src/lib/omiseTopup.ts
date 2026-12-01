@@ -9,6 +9,7 @@ export type OmiseCreateChargeResult = {
   bonus_coins: number;
   status: string;
   qr_image: string | null;
+  qr_url?: string | null;
   already_paid?: boolean;
   replayed?: boolean;
 };
@@ -112,7 +113,8 @@ export async function createOmisePromptPayCharge(input: {
   });
   const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
   if (!res.ok || body.ok === false) {
-    throw new Error(String(body.error || `OMISE_CREATE_FAILED:${res.status}`));
+    const hint = body.hint ? ` — ${String(body.hint)}` : '';
+    throw new Error(String(body.error || `OMISE_CREATE_FAILED:${res.status}`) + hint);
   }
   if (body.already_paid) {
     return {
@@ -125,6 +127,7 @@ export async function createOmisePromptPayCharge(input: {
       bonus_coins: Number(prepared.bonus_coins || 0),
       status: 'successful',
       qr_image: null,
+      qr_url: null,
     };
   }
   return {
@@ -136,6 +139,7 @@ export async function createOmisePromptPayCharge(input: {
     bonus_coins: Number(body.bonus_coins ?? prepared.bonus_coins ?? 0),
     status: String(body.status || 'pending'),
     qr_image: body.qr_image ? String(body.qr_image) : null,
+    qr_url: body.qr_url ? String(body.qr_url) : null,
     replayed: Boolean(body.replayed),
   };
 }
