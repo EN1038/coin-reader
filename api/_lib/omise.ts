@@ -121,10 +121,15 @@ export async function createPromptPayCharge(input: {
   }
 
   // Step 2: create charge from source
+  // PromptPay supports per-charge expires_at (max 24h). Align UI poll/countdown to 15 min.
+  const expiresAt = new Date(Date.now() + 15 * 60 * 1000)
+    .toISOString()
+    .replace(/\.\d{3}Z$/, 'Z');
   const chargeBody = new URLSearchParams();
   chargeBody.set('amount', amount);
   chargeBody.set('currency', currency);
   chargeBody.set('source', sourceRes.data.id);
+  chargeBody.set('expires_at', expiresAt);
   if (input.returnUri) chargeBody.set('return_uri', input.returnUri);
   for (const [k, v] of Object.entries(input.metadata)) {
     chargeBody.set(`metadata[${k}]`, v);

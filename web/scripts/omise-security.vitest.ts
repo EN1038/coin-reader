@@ -142,6 +142,18 @@ async function signWebhook(rawBody: string, ts: number): Promise<string> {
   return mac.digest('base64');
 }
 
+describe('QR countdown helpers', () => {
+  it('caps deadline at createdAt + 15m even if Omise expires_at is 24h', async () => {
+    const { effectiveQrDeadlineMs, formatCountdown } = await import('../src/lib/omiseQrExpiry');
+    const created = '2026-12-01T06:00:00.000Z';
+    const omise24h = '2026-12-02T05:59:00.000Z';
+    const deadline = effectiveQrDeadlineMs(omise24h, created);
+    expect(deadline).toBe(new Date(created).getTime() + 15 * 60 * 1000);
+    expect(formatCountdown(90_000)).toBe('1:30');
+    expect(formatCountdown(3_661_000)).toMatch(/^\d{2}:\d{2}:\d{2}$/);
+  });
+});
+
 describe('Omise helpers', () => {
   let isOmiseChargeSuccessful: typeof import('../../api/_lib/omise').isOmiseChargeSuccessful;
   let chargeMatchesGatewayPayment: typeof import('../../api/_lib/omise').chargeMatchesGatewayPayment;

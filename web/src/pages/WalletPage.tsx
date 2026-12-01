@@ -24,8 +24,8 @@ const KIND: Record<LedgerKind, string> = {
   diamond_earn: 'ได้ Diamond',
   diamond_payout: 'ถอน Diamond',
   diamond_to_gold: 'แลก Diamond↔Gold',
-  admin_grant: 'แอดมินเติม Gold',
-  promo_code: 'แลกโค้ด Gold',
+  admin_grant: 'แอดมินเติมให้',
+  promo_code: 'แลกโค้ด',
 };
 
 function formatWhen(iso: string): string {

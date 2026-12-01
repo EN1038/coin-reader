@@ -39,6 +39,8 @@ export type PendingOmiseTopup = {
   bonusCoins: number;
   clientRequestId: string;
   expiresAt: string | null;
+  /** When the pending QR was first created (local) — caps 15m countdown */
+  createdAt?: string;
   savedAt: string;
 };
 

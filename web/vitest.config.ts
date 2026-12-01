@@ -12,4 +12,8 @@ export default defineConfig({
       '@api': path.resolve(__dirname, '../api'),
     },
   },
+  // TopupPage pulls React/router — allow importing pure helpers under test
+  esbuild: {
+    jsx: 'automatic',
+  },
 });

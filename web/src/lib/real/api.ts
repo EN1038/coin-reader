@@ -42,8 +42,9 @@ const WALLET_KIND_LABEL: Record<string, { kind: LedgerKind; label: string }> = {
   gateway_topup: { kind: 'topup', label: 'เติม Gold' },
   mock_topup: { kind: 'topup', label: 'เติม Gold' },
   soft_mock_topup: { kind: 'topup', label: 'เติม Gold' },
-  admin_grant: { kind: 'admin_grant', label: 'แอดมินเติม Gold' },
-  admin_grant_gold: { kind: 'admin_grant', label: 'แอดมินเติม Gold' },
+  admin_grant: { kind: 'admin_grant', label: 'แอดมินเติมให้' },
+  admin_grant_gold: { kind: 'admin_grant', label: 'แอดมินเติมให้' },
+  admin_adjustment: { kind: 'admin_grant', label: 'แอดมินเติมให้' },
   chapter_unlock: { kind: 'unlock', label: 'ใช้ Gold' },
   work_unlock: { kind: 'unlock_work', label: 'ซื้อทั้งเรื่อง' },
   topup_cycle_bonus: { kind: 'topup_cycle_bonus', label: 'โบนัสหลอดเติม' },
@@ -51,8 +52,8 @@ const WALLET_KIND_LABEL: Record<string, { kind: LedgerKind; label: string }> = {
   checkin: { kind: 'checkin', label: 'เช็คอิน' },
   referral: { kind: 'referral', label: 'แนะนำเพื่อน' },
   tip: { kind: 'tip', label: 'สนับสนุน' },
-  promo_code: { kind: 'promo_code', label: 'แลกโค้ด Gold' },
-  gold_promo: { kind: 'promo_code', label: 'แลกโค้ด Gold' },
+  promo_code: { kind: 'promo_code', label: 'แลกโค้ด' },
+  gold_promo: { kind: 'promo_code', label: 'แลกโค้ด' },
 };
 
 function mapWalletLedgerRow(row: Record<string, unknown>, i: number): LedgerEntry {
@@ -63,8 +64,23 @@ function mapWalletLedgerRow(row: Record<string, unknown>, i: number): LedgerEntr
   let kind: LedgerKind = mapped?.kind ?? 'topup';
   let label = mapped?.label ?? (reason || txKind || 'รายการเหรียญ');
 
-  // Pack / cycle bonus rows often share gateway_topup kind — distinguish by reason
-  if (/โบนัสแพ็ก|โบนัสแพ็ค|pack bonus/i.test(reason)) {
+  // Promo + admin both use ledger kind admin_adjustment — split by reason.
+  // "เติม Gold" is reserved for gateway/mock top-ups only.
+  if (/แลกโค้ด|promo.?code|gold.?promo/i.test(reason) || txKind === 'promo_code' || txKind === 'gold_promo') {
+    kind = 'promo_code';
+    // Keep code detail under the type tag when present
+    label = /แลกโค้ด/.test(reason) ? reason.replace(/^แลกโค้ดแจก Gold\s*·\s*/i, '').trim() || 'แลกโค้ด' : 'แลกโค้ด';
+    if (label.length > 60) label = `${label.slice(0, 57)}…`;
+  } else if (
+    txKind === 'admin_adjustment'
+    || txKind === 'admin_grant'
+    || txKind === 'admin_grant_gold'
+    || /แอดมิน|admin.?grant|ADMIN_GRANT/i.test(reason)
+  ) {
+    kind = 'admin_grant';
+    label = reason && !/^admin/i.test(reason) ? reason : 'แอดมินเติมให้';
+    if (label.length > 60) label = `${label.slice(0, 57)}…`;
+  } else if (/โบนัสแพ็ก|โบนัสแพ็ค|pack bonus/i.test(reason)) {
     kind = 'topup_bonus';
     label = 'โบนัสแพ็ก';
   } else if (/โบนัสหลอด|topup.?cycle/i.test(reason)) {
@@ -73,8 +89,7 @@ function mapWalletLedgerRow(row: Record<string, unknown>, i: number): LedgerEntr
   } else if (amount < 0 && (kind === 'topup' || !mapped)) {
     kind = 'unlock';
     label = reason || 'ใช้ Gold';
-  } else if (mapped && reason && kind === 'topup' && !/โบนัส/i.test(reason)) {
-    // Prefer short CMS reason when present (e.g. pack name) under the type tag
+  } else if (mapped && kind === 'topup') {
     label = mapped.label;
   } else if (!mapped && reason) {
     label = reason.length > 80 ? `${reason.slice(0, 77)}…` : reason;
@@ -390,6 +405,24 @@ function isMissingRpc(message: string | undefined | null): boolean {
   return msg.includes('PGRST202') || /Could not find the function/i.test(msg) || /schema cache/i.test(msg);
 }
 
+function withTimeout<T>(promise: PromiseLike<T>, ms: number, label: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const t = globalThis.setTimeout(() => {
+      reject(new TransientAuthError(`${label} timeout after ${ms}ms`));
+    }, ms);
+    Promise.resolve(promise).then(
+      (v) => {
+        globalThis.clearTimeout(t);
+        resolve(v);
+      },
+      (e) => {
+        globalThis.clearTimeout(t);
+        reject(e);
+      },
+    );
+  });
+}
+
 async function registerCurrentDevice(): Promise<void> {
   const p = deviceRegisterPayload();
   const { error } = await sb().rpc('register_user_device', {
@@ -402,7 +435,9 @@ async function registerCurrentDevice(): Promise<void> {
 }
 
 async function touchCurrentDevice(): Promise<void> {
-  const { data, error } = await sb().rpc('touch_user_device', { p_device_key: getDeviceKey() });
+  // Hard timeout so a hung RPC never stalls background work / logout path.
+  const rpc = Promise.resolve(sb().rpc('touch_user_device', { p_device_key: getDeviceKey() }));
+  const { data, error } = await withTimeout(rpc, 3000, 'touch_user_device');
   if (error) throw rpcErr(error.message);
   // Soft miss when unregistered + at limit (0112) — not an error for session restore
   if (data && typeof data === 'object' && (data as { ok?: boolean; reason?: string }).ok === false) {
@@ -595,51 +630,36 @@ function enforceDeviceInBackground(userId: string): void {
   });
 }
 
+/** Last session bootstrap timings (ms) — for profiling hard-nav "กำลังตรวจสอบเซสชัน…". */
+export let lastSessionBootstrapTimings: {
+  getSessionMs: number;
+  getUserMs: number;
+  profileMs: number;
+  totalMapUserMs: number;
+  parallel: boolean;
+} | null = null;
+
 async function mapUser(opts?: { allowInactive?: boolean }): Promise<SessionUser | null> {
+  const t0 = performance.now();
   const client = sb();
   const { data: sessionData, error: sessionError } = await client.auth.getSession();
+  const getSessionMs = performance.now() - t0;
   const session = sessionData.session;
   if (!session?.access_token) {
     if (sessionError && isTransientAuthFailure(sessionError)) {
       throw new TransientAuthError(sessionError.message);
     }
+    lastSessionBootstrapTimings = {
+      getSessionMs,
+      getUserMs: 0,
+      profileMs: 0,
+      totalMapUserMs: performance.now() - t0,
+      parallel: true,
+    };
     return null;
   }
 
-  let verified: { id: string; email?: string | null; user_metadata?: Record<string, unknown> | null } | null = null;
-  let userError: unknown = null;
-  try {
-    const res = await client.auth.getUser();
-    verified = res.data.user
-      ? {
-          id: res.data.user.id,
-          email: res.data.user.email,
-          user_metadata: (res.data.user.user_metadata ?? null) as Record<string, unknown> | null,
-        }
-      : null;
-    userError = res.error;
-  } catch (e) {
-    userError = e;
-  }
-
-  const decision = decideAuthRead({
-    hasSession: true,
-    hasVerifiedUser: Boolean(verified),
-    sessionTransient: false,
-    userTransient: isTransientAuthFailure(userError),
-  });
-  if (decision === 'provisional') {
-    if (!session.user?.id) throw new TransientAuthError();
-    return sessionUserFromAuthUser({
-      id: session.user.id,
-      email: session.user.email,
-      user_metadata: (session.user.user_metadata ?? null) as Record<string, unknown> | null,
-    });
-  }
-  if (decision !== 'verified' || !verified) return null;
-
-  const data = { user: verified };
-
+  const sessionUserId = session.user?.id;
   type ProfileRow = {
     display_name?: string;
     watermark_id?: string;
@@ -651,17 +671,81 @@ async function mapUser(opts?: { allowInactive?: boolean }): Promise<SessionUser 
     phone_verified_at?: string | null;
   };
 
-  // Core columns only — never select birth_date/phone* here (may be missing
-  // until 0069/0111). Birth falls back to auth user_metadata.
-  let profile: ProfileRow | null = null;
-  {
-    const basic = await client
-      .from('profiles')
-      .select('display_name,watermark_id,avatar_url,is_adult,status')
-      .eq('id', data.user.id)
-      .maybeSingle();
-    profile = (basic.data as ProfileRow | null) ?? null;
+  // Parallel: verify JWT + load profile (device touch stays background-only).
+  const tUser0 = performance.now();
+  const userP = withTimeout(client.auth.getUser(), 2500, 'getUser').then(
+    (res) => ({ ok: true as const, res, ms: performance.now() - tUser0 }),
+    (e) => ({ ok: false as const, error: e, ms: performance.now() - tUser0 }),
+  );
+  const tProf0 = performance.now();
+  const profileP = sessionUserId
+    ? withTimeout(
+      client
+        .from('profiles')
+        .select('display_name,watermark_id,avatar_url,is_adult,status')
+        .eq('id', sessionUserId)
+        .maybeSingle()
+        .then((r) => r),
+      2500,
+      'profile',
+    ).then(
+      (r) => ({ ok: true as const, data: r.data as ProfileRow | null, ms: performance.now() - tProf0 }),
+      (e) => ({ ok: false as const, error: e, ms: performance.now() - tProf0 }),
+    )
+    : Promise.resolve({ ok: false as const, error: new Error('no session user'), ms: 0 });
+
+  const [userOutcome, profileOutcome] = await Promise.all([userP, profileP]);
+
+  let verified: { id: string; email?: string | null; user_metadata?: Record<string, unknown> | null } | null = null;
+  let userError: unknown = null;
+  if (userOutcome.ok) {
+    const u = userOutcome.res.data.user;
+    verified = u
+      ? {
+          id: u.id,
+          email: u.email,
+          user_metadata: (u.user_metadata ?? null) as Record<string, unknown> | null,
+        }
+      : null;
+    userError = userOutcome.res.error;
+  } else {
+    userError = userOutcome.error;
   }
+
+  const decision = decideAuthRead({
+    hasSession: true,
+    hasVerifiedUser: Boolean(verified),
+    sessionTransient: false,
+    userTransient: isTransientAuthFailure(userError),
+  });
+  if (decision === 'provisional') {
+    if (!session.user?.id) throw new TransientAuthError();
+    lastSessionBootstrapTimings = {
+      getSessionMs,
+      getUserMs: userOutcome.ms,
+      profileMs: profileOutcome.ms,
+      totalMapUserMs: performance.now() - t0,
+      parallel: true,
+    };
+    return sessionUserFromAuthUser({
+      id: session.user.id,
+      email: session.user.email,
+      user_metadata: (session.user.user_metadata ?? null) as Record<string, unknown> | null,
+    });
+  }
+  if (decision !== 'verified' || !verified) {
+    lastSessionBootstrapTimings = {
+      getSessionMs,
+      getUserMs: userOutcome.ms,
+      profileMs: profileOutcome.ms,
+      totalMapUserMs: performance.now() - t0,
+      parallel: true,
+    };
+    return null;
+  }
+
+  const data = { user: verified };
+  const profile = profileOutcome.ok ? profileOutcome.data : null;
 
   const status = String(profile?.status ?? 'active');
   if (!opts?.allowInactive) {
@@ -684,6 +768,16 @@ async function mapUser(opts?: { allowInactive?: boolean }): Promise<SessionUser 
     || null;
   const birthFromProfile = profile?.birth_date ? String(profile.birth_date).slice(0, 10) : null;
   const birthFromMeta = meta?.birth_date ? String(meta.birth_date).slice(0, 10) : null;
+  lastSessionBootstrapTimings = {
+    getSessionMs,
+    getUserMs: userOutcome.ms,
+    profileMs: profileOutcome.ms,
+    totalMapUserMs: performance.now() - t0,
+    parallel: true,
+  };
+  if (import.meta.env.DEV) {
+    console.info('[session-bootstrap]', lastSessionBootstrapTimings);
+  }
   return {
     id: data.user.id,
     email: data.user.email ?? '',

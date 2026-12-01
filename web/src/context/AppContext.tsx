@@ -63,19 +63,31 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const hydrateSession = useCallback(async () => {
     const ticket = ++sessionGen.current;
+    const t0 = performance.now();
     try {
       const s = await api.getSession();
       if (ticket !== sessionGen.current) return;
       commitUser(s);
+      // Unblock UI as soon as session/profile is known — do not wait on wallet or device touch.
+      if (ticket === sessionGen.current) setLoading(false);
+      if (import.meta.env.DEV) {
+        console.info('[session-bootstrap] hydrate ready', {
+          ms: Math.round(performance.now() - t0),
+          hasUser: Boolean(s),
+        });
+      }
       if (s) {
-        try {
-          const w = await api.myWallet();
-          if (ticket !== sessionGen.current) return;
-          applyWallet(w);
-        } catch {
-          if (ticket !== sessionGen.current) return;
-          clearWallet();
-        }
+        // Wallet fetch is independent of first paint
+        void (async () => {
+          try {
+            const w = await api.myWallet();
+            if (ticket !== sessionGen.current) return;
+            applyWallet(w);
+          } catch {
+            if (ticket !== sessionGen.current) return;
+            clearWallet();
+          }
+        })();
         if (isProvisionalSessionUser(s) && provisionalRetries.current < 2 && ticket === sessionGen.current) {
           provisionalRetries.current += 1;
           globalThis.setTimeout(() => {
@@ -96,9 +108,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         commitUser(null);
         clearWallet();
       }
-      throw e;
-    } finally {
       if (ticket === sessionGen.current) setLoading(false);
+      throw e;
     }
   }, [applyWallet, clearWallet, commitUser]);
 

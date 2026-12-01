@@ -19,6 +19,11 @@ import {
   savePendingOmiseTopup,
   syncOmisePayment,
 } from '../lib/omiseTopup';
+import {
+  effectiveQrDeadlineMs,
+  formatCountdown,
+  QR_TTL_MS,
+} from '../lib/omiseQrExpiry';
 
 function fakeQr(seed: string): string {
   const cells = 21;
@@ -53,14 +58,9 @@ type LiveCharge = {
   clientRequestId: string;
   packId: string;
   expiresAt: string | null;
+  /** Local create/restore time — used to cap countdown if Omise still returns 24h */
+  createdAt: string;
 };
-
-function formatCountdown(msLeft: number): string {
-  const sec = Math.max(0, Math.ceil(msLeft / 1000));
-  const m = Math.floor(sec / 60);
-  const s = sec % 60;
-  return `${m}:${String(s).padStart(2, '0')}`;
-}
 
 export function TopupPage() {
   const { user, balance, setBalance, isMock, loading: authLoading } = useApp();
@@ -109,14 +109,15 @@ export function TopupPage() {
 
   useEffect(() => () => stopPoll(), []);
 
-  // Countdown from Omise expires_at
+  // Countdown: min(Omise expires_at, createdAt + 15m) — never show ~24h leftovers
   useEffect(() => {
-    if (!live?.expiresAt) {
+    if (!live) {
       setCountdown(null);
       return;
     }
+    const deadline = effectiveQrDeadlineMs(live.expiresAt, live.createdAt);
     const tick = () => {
-      const left = new Date(live.expiresAt!).getTime() - Date.now();
+      const left = deadline - Date.now();
       if (left <= 0) {
         setCountdown('0:00');
         setQrExpired(true);
@@ -129,7 +130,7 @@ export function TopupPage() {
     tick();
     const id = window.setInterval(tick, 1000);
     return () => window.clearInterval(id);
-  }, [live?.expiresAt, live?.paymentId]);
+  }, [live?.expiresAt, live?.createdAt, live?.paymentId]);
 
   useEffect(() => {
     if (authLoading) return;
@@ -189,9 +190,8 @@ export function TopupPage() {
           return;
         }
 
-        const expiredAlready = pending.expiresAt
-          && new Date(pending.expiresAt).getTime() <= Date.now();
-        if (expiredAlready) {
+        const pendingCreated = pending.createdAt || pending.savedAt || new Date().toISOString();
+        if (effectiveQrDeadlineMs(pending.expiresAt, pendingCreated) <= Date.now()) {
           setSelected(pending.packId);
           setLive({
             paymentId: pending.paymentId,
@@ -203,6 +203,7 @@ export function TopupPage() {
             clientRequestId: pending.clientRequestId,
             packId: pending.packId,
             expiresAt: pending.expiresAt,
+            createdAt: pendingCreated,
           });
           setQrExpired(true);
           return;
@@ -238,6 +239,7 @@ export function TopupPage() {
           clientRequestId: pending.clientRequestId,
           packId: pending.packId,
           expiresAt: restored.expires_at || pending.expiresAt,
+          createdAt: pendingCreated,
         };
         setLive(next);
         savePendingOmiseTopup({
@@ -249,9 +251,10 @@ export function TopupPage() {
           bonusCoins: next.bonusCoins,
           clientRequestId: next.clientRequestId,
           expiresAt: next.expiresAt,
+          createdAt: next.createdAt,
           savedAt: new Date().toISOString(),
         });
-        if (next.expiresAt && new Date(next.expiresAt).getTime() <= Date.now()) {
+        if (effectiveQrDeadlineMs(next.expiresAt, next.createdAt) <= Date.now()) {
           setQrExpired(true);
         } else {
           startPoll(next.paymentId, next.chargeId, next.coins, next.bonusCoins);
@@ -285,9 +288,10 @@ export function TopupPage() {
       pollTimerRef.current = window.setTimeout(() => {
         void (async () => {
           try {
-            if (Date.now() - started > 20 * 60 * 1000) {
+            if (Date.now() - started > QR_TTL_MS) {
               stopPoll();
-              toast.error('หมดเวลารอชำระ กรุณาสร้าง QR ใหม่');
+              setQrExpired(true);
+              toast.error('QR หมดอายุแล้ว');
               return;
             }
             const st = await syncOmisePayment(paymentId, { maxAttempts: 3 });
@@ -374,6 +378,7 @@ export function TopupPage() {
         toast.error('โหลดรูป QR ไม่สำเร็จ ลองใหม่');
         return;
       }
+      const createdAt = new Date().toISOString();
       const next: LiveCharge = {
         paymentId: created.payment_id,
         chargeId: created.charge_id,
@@ -384,6 +389,7 @@ export function TopupPage() {
         clientRequestId,
         packId: pack.id,
         expiresAt: created.expires_at || null,
+        createdAt,
       };
       setLive(next);
       savePendingOmiseTopup({
@@ -395,7 +401,8 @@ export function TopupPage() {
         bonusCoins: next.bonusCoins,
         clientRequestId: next.clientRequestId,
         expiresAt: next.expiresAt,
-        savedAt: new Date().toISOString(),
+        createdAt: next.createdAt,
+        savedAt: createdAt,
       });
       toast.info('สแกน QR ด้วยแอปธนาคารเพื่อชำระ');
       startPoll(next.paymentId, next.chargeId, next.coins, next.bonusCoins);
