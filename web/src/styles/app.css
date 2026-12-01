@@ -5506,20 +5506,11 @@ html[data-theme='dark'] .cm-detail-stars .ic-star-off,
 .ledger-row .minus{color:var(--text)}
 .topup-page .pack-grid{padding:0 16px}
 .topup-page-title{
-  display:inline-flex;align-items:center;gap:10px;
+  display:inline-flex;align-items:center;gap:8px;
 }
-.topup-page-title img{
-  display:block;flex-shrink:0;
-  width:28px !important;height:28px !important;
-}
+.topup-page-title img{display:block;flex-shrink:0}
 .topup-balance-line,.topup-pack-summary,.topup-pay-label,.pack-bonus-row{
   display:inline-flex;align-items:center;flex-wrap:wrap;gap:6px;
-}
-.topup-balance-line .coin-amount-img{
-  width:22px !important;height:22px !important;
-}
-.topup-pack-summary .coin-amount-img{
-  width:20px !important;height:20px !important;
 }
 .topup-pay-label{justify-content:center;width:100%}
 .pack .pack-copy{min-width:0;text-align:left}
@@ -5527,32 +5518,26 @@ html[data-theme='dark'] .cm-detail-stars .ic-star-off,
   font-family:var(--font-head);font-weight:700;font-size:15px;line-height:1.25;
   color:var(--text);margin-bottom:4px;
 }
-.pack .amt .coin-amount{font-size:22px;gap:8px}
-.pack .amt .coin-amount-img{width:28px !important;height:28px !important}
+.pack .amt .coin-amount{font-size:20px;gap:6px}
+.pack .amt .coin-amount-img{width:22px;height:22px}
 .pack .bonus{color:var(--ok);font-size:12px;font-weight:700}
 .pack-bonus-row .coin-amount{color:var(--ok);font-size:12px}
-.pack-bonus-row .coin-amount-img{width:16px !important;height:16px !important}
 .pack-bonus-limit{font-weight:500;opacity:.85}
 .coin-pack-admin-preview{
   border:1.5px dashed var(--line);border-radius:var(--r-lg);padding:14px 16px;
   display:flex;align-items:center;justify-content:space-between;background:var(--surface-2);
 }
-.qr-card{
-  margin:12px 8px;padding:14px 8px 18px;
-  border-radius:18px;background:var(--surface);border:1px solid var(--line);text-align:center;
-}
-.qr-card img.qr-card-img,.qr-card .qr-card-img{
-  display:block !important;
-  margin:10px auto !important;
+.qr-card{margin:12px 16px;padding:16px;border-radius:18px;background:var(--surface);border:1px solid var(--line);text-align:center}
+.qr-card img,.qr-card-img{
+  display:block;
+  margin:12px auto;
   background:#fff;
-  border-radius:16px;
-  width:min(96vw, 520px) !important;
-  max-width:100% !important;
-  height:auto !important;
+  border-radius:12px;
+  width:min(92vw, 360px);
+  height:auto;
+  max-width:100%;
   aspect-ratio:1;
   object-fit:contain;
-  image-rendering:auto;
-  box-shadow:0 8px 28px rgba(0,0,0,.12);
 }
 .qr-card h2{font-size:16px}
 .slip-drop{display:block;margin-top:12px;padding:14px;border:1px dashed var(--line);border-radius:12px;cursor:pointer}

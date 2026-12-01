@@ -250,7 +250,7 @@ export function TopupPage() {
         title={(
           <span className="topup-page-title">
             <span>เติม</span>
-            <img src={goldIcon} alt="" width={28} height={28} decoding="async" />
+            <img src={goldIcon} alt="" width={22} height={22} decoding="async" />
           </span>
         )}
         back="/wallet"
@@ -262,7 +262,7 @@ export function TopupPage() {
           <div className="pad">
             <p className="muted topup-balance-line" style={{ marginBottom: 12 }}>
               <span>ยอดตอนนี้</span>
-              <CoinAmount value={balance} size={22} />
+              <CoinAmount value={balance} size={16} />
               {omisePath ? <span> · PromptPay ผ่าน Omise</span> : <span> · ไม่มีการเรียกเก็บเงินจริง</span>}
             </p>
             {omisePath ? (
@@ -312,12 +312,12 @@ export function TopupPage() {
                     <div className="pack-copy">
                       <div className="pack-name">{pk.name || 'แพ็กเติม'}</div>
                       <div className="amt">
-                        <CoinAmount value={pk.coins} size={28} />
+                        <CoinAmount value={pk.coins} size={22} />
                       </div>
                       {pk.bonus_coins > 0 && (pk.bonus_eligible !== false) && (
                         <div className="bonus pack-bonus-row">
                           <span>+โบนัส</span>
-                          <CoinAmount value={pk.bonus_coins} size={16} />
+                          <CoinAmount value={pk.bonus_coins} size={14} />
                           <span className="pack-bonus-limit">
                             {(pk.bonus_claim_limit ?? 0) <= 0
                               ? 'ทุกครั้ง'
@@ -347,8 +347,8 @@ export function TopupPage() {
                       className="qr-card-img"
                       src={qrSrc}
                       alt={omisePath ? 'คิวอาร์พร้อมเพย์' : 'คิวอาร์โค้ดจำลอง ไม่ใช่พร้อมเพย์จริง'}
-                      width={520}
-                      height={520}
+                      width={360}
+                      height={360}
                     />
                   ) : (
                     <p className="muted">กำลังโหลด QR…</p>
@@ -361,14 +361,14 @@ export function TopupPage() {
                   )}
                   <p className="topup-pack-summary">
                     <span>ได้</span>
-                    <CoinAmount value={omisePath && live ? live.coins : pack.coins} size={22} />
+                    <CoinAmount value={omisePath && live ? live.coins : pack.coins} size={16} />
                     {((omisePath && live ? live.bonusCoins : pack.bonus_coins) > 0)
                       && (omisePath || pack.bonus_eligible !== false) && (
                       <>
                         <span>+ โบนัส</span>
                         <CoinAmount
                           value={omisePath && live ? live.bonusCoins : pack.bonus_coins}
-                          size={20}
+                          size={16}
                         />
                       </>
                     )}
