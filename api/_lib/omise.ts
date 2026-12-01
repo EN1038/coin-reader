@@ -135,18 +135,23 @@ export async function verifyOmiseWebhookSignature(
   const tolerance = opts?.toleranceSec ?? 300;
   if (tolerance > 0 && Math.abs(Date.now() / 1000 - ts) > tolerance) return false;
 
-  let keyBytes: Uint8Array;
+  let keyMaterial: ArrayBuffer;
   try {
     const bin = atob(secretB64);
-    keyBytes = new Uint8Array(bin.length);
+    const keyBytes = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i += 1) keyBytes[i] = bin.charCodeAt(i);
+    // Copy into a plain ArrayBuffer — TS 5.9 BufferSource rejects Uint8Array<ArrayBufferLike>
+    keyMaterial = keyBytes.buffer.slice(
+      keyBytes.byteOffset,
+      keyBytes.byteOffset + keyBytes.byteLength,
+    ) as ArrayBuffer;
   } catch {
     return false;
   }
 
   const key = await crypto.subtle.importKey(
     'raw',
-    keyBytes,
+    keyMaterial,
     { name: 'HMAC', hash: 'SHA-256' },
     false,
     ['sign'],
