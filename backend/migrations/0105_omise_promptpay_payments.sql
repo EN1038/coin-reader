@@ -416,3 +416,52 @@ $$;
 revoke all on function public.omise_mark_topup_failed(text, text, text)
   from public, anon, authenticated, service_role;
 grant execute on function public.omise_mark_topup_failed(text, text, text) to service_role;
+
+-- Authenticated: poll own payment status (UI after PromptPay QR)
+create or replace function public.omise_get_payment_status(p_payment_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  uid uuid := auth.uid();
+  pay public.gateway_payments%rowtype;
+  bal numeric;
+begin
+  if uid is null then
+    raise exception 'LOGIN_REQUIRED';
+  end if;
+  if p_payment_id is null then
+    raise exception 'INVALID_INPUT';
+  end if;
+
+  select * into pay
+  from public.gateway_payments
+  where id = p_payment_id;
+  if not found then
+    raise exception 'PAYMENT_NOT_FOUND';
+  end if;
+  if pay.user_id <> uid and not public.is_admin('finance') then
+    raise exception 'FORBIDDEN';
+  end if;
+
+  bal := public.wallet_balance(pay.user_id);
+  return jsonb_build_object(
+    'payment_id', pay.id,
+    'status', pay.status,
+    'pack_id', pay.pack_id,
+    'amount_thb', pay.amount_thb,
+    'coins', pay.coins,
+    'bonus_coins', pay.bonus_coins,
+    'provider_charge_id', pay.provider_charge_id,
+    'transaction_id', pay.transaction_id,
+    'balance', bal,
+    'completed_at', pay.completed_at
+  );
+end;
+$$;
+
+revoke all on function public.omise_get_payment_status(uuid)
+  from public, anon, authenticated, service_role;
+grant execute on function public.omise_get_payment_status(uuid) to authenticated;

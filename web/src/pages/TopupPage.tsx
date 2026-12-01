@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { api, isMockMode, newIdempotencyKey } from '../lib/supabase';
+import { api, getSupabase, isMockMode, newIdempotencyKey } from '../lib/supabase';
 import type { CoinPack, TopupCycleStatusInfo } from '../lib/types';
 import { CoinAmount } from '../components/CoinAmount';
 import { MockBanner } from '../components/MockBanner';
@@ -10,6 +10,10 @@ import { TopupCycleBar } from '../components/TopupCycleBar';
 import { useApp, errMessage } from '../context/AppContext';
 import { useSiteAsset } from '../context/SiteAssetsContext';
 import { toast } from '../components/Toast';
+import {
+  createOmisePromptPayCharge,
+  getOmisePaymentStatus,
+} from '../lib/omiseTopup';
 
 function fakeQr(seed: string): string {
   const cells = 21;
@@ -34,6 +38,16 @@ function fakeQr(seed: string): string {
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
 
+type LiveCharge = {
+  paymentId: string;
+  chargeId: string;
+  qrImage: string | null;
+  amountThb: number;
+  coins: number;
+  bonusCoins: number;
+  clientRequestId: string;
+};
+
 export function TopupPage() {
   const { user, balance, setBalance, isMock, loading: authLoading } = useApp();
   const goldIcon = useSiteAsset('currency_gold');
@@ -44,10 +58,16 @@ export function TopupPage() {
   const [slipName, setSlipName] = useState('');
   const [slipUrl, setSlipUrl] = useState('');
   const [busy, setBusy] = useState(false);
+  const [waitingPay, setWaitingPay] = useState(false);
+  const [live, setLive] = useState<LiveCharge | null>(null);
   const [cycle, setCycle] = useState<TopupCycleStatusInfo | null>(null);
   const [ref] = useState(() => `SM${Date.now().toString().slice(-8)}`);
-  /** Soft-launch prod: catalog only — credit via admin using same CMS packs */
-  const softLaunch = !isMock && !isMockMode;
+  const pollRef = useRef<number | null>(null);
+
+  /** Local mock demo only */
+  const mockPath = isMock || isMockMode;
+  /** Production / soft-launch with real Supabase → Omise PromptPay */
+  const omisePath = !mockPath;
 
   async function reloadCycle() {
     if (!api.readerTopupCycleStatus) {
@@ -60,6 +80,16 @@ export function TopupPage() {
       setCycle(null);
     }
   }
+
+  function stopPoll() {
+    if (pollRef.current != null) {
+      window.clearInterval(pollRef.current);
+      pollRef.current = null;
+    }
+    setWaitingPay(false);
+  }
+
+  useEffect(() => () => stopPoll(), []);
 
   useEffect(() => {
     if (authLoading) return;
@@ -83,10 +113,10 @@ export function TopupPage() {
     })();
 
     return () => { cancelled = true; };
-  }, [user, nav, softLaunch, authLoading]);
+  }, [user, nav, mockPath, authLoading]);
 
   const pack = packs.find((p) => p.id === selected);
-  const qr = useMemo(() => (pack ? fakeQr(`${ref}-${pack.amount_thb}`) : ''), [pack, ref]);
+  const mockQr = pack && mockPath ? fakeQr(`${ref}-${pack.amount_thb}`) : '';
 
   function onSlip(file: File | undefined) {
     setSlipName(file?.name ?? '');
@@ -94,8 +124,95 @@ export function TopupPage() {
     setSlipUrl(file ? URL.createObjectURL(file) : '');
   }
 
-  async function pay() {
-    if (!pack || softLaunch) return;
+  function startPoll(paymentId: string, paidCoins: number, packBonus: number) {
+    stopPoll();
+    setWaitingPay(true);
+    const started = Date.now();
+    pollRef.current = window.setInterval(() => {
+      void (async () => {
+        try {
+          if (Date.now() - started > 15 * 60 * 1000) {
+            stopPoll();
+            toast.error('หมดเวลารอชำระ กรุณาสร้าง QR ใหม่');
+            return;
+          }
+          const st = await getOmisePaymentStatus(paymentId);
+          if (st.status === 'successful') {
+            stopPoll();
+            setBalance(st.balance);
+            await reloadCycle();
+            const coinsAdded = paidCoins + packBonus;
+            toast.ok('เติม Gold สำเร็จ');
+            nav('/wallet/pay/success', {
+              state: { coins: coinsAdded, balance: st.balance, replayed: false },
+            });
+            return;
+          }
+          if (st.status === 'failed' || st.status === 'expired') {
+            stopPoll();
+            toast.error(st.status === 'expired' ? 'QR หมดอายุ' : 'การชำระไม่สำเร็จ');
+            nav('/wallet/pay/fail', { state: { message: st.status } });
+          }
+        } catch {
+          /* keep polling; transient */
+        }
+      })();
+    }, 3000);
+  }
+
+  async function startOmise() {
+    if (!pack || !omisePath) return;
+    if (!getSupabase()) {
+      toast.error('ยังเชื่อมต่อระบบไม่ได้');
+      return;
+    }
+    setBusy(true);
+    stopPoll();
+    setLive(null);
+    const clientRequestId = newIdempotencyKey();
+    try {
+      const created = await createOmisePromptPayCharge({
+        packId: pack.id,
+        clientRequestId,
+      });
+      if (created.already_paid) {
+        const wallet = await api.myWallet().catch(() => null);
+        if (wallet) setBalance(wallet.balance);
+        await reloadCycle();
+        toast.ok('รายการนี้ชำระแล้ว');
+        nav('/wallet/pay/success', {
+          state: {
+            coins: created.coins || pack.coins,
+            balance: wallet?.balance ?? balance,
+            replayed: true,
+          },
+        });
+        return;
+      }
+      if (!created.qr_image) {
+        toast.error('สร้าง QR ไม่สำเร็จ ลองใหม่');
+        return;
+      }
+      setLive({
+        paymentId: created.payment_id,
+        chargeId: created.charge_id,
+        qrImage: created.qr_image,
+        amountThb: created.amount_thb,
+        coins: created.coins,
+        bonusCoins: created.bonus_coins,
+        clientRequestId,
+      });
+      toast.info('สแกน QR ด้วยแอปธนาคารเพื่อชำระ');
+      startPoll(created.payment_id, created.coins, created.bonus_coins);
+    } catch (e) {
+      toast.error(errMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function payMock() {
+    if (!pack || !mockPath) return;
     if (!slipName) {
       toast.error('อัปโหลดสลิปจำลองก่อนยืนยัน');
       return;
@@ -121,6 +238,10 @@ export function TopupPage() {
   if (authLoading) return <PageLoading variant="full" label="กำลังตรวจสอบเซสชัน…" />;
   if (!user) return null;
 
+  const showQr = omisePath ? live : (pack && mockPath);
+  const qrSrc = omisePath ? (live?.qrImage || '') : mockQr;
+  const payAmount = omisePath ? (live?.amountThb ?? pack?.amount_thb) : pack?.amount_thb;
+
   return (
     <div className="topup-page">
       <Topbar
@@ -140,12 +261,12 @@ export function TopupPage() {
             <p className="muted topup-balance-line" style={{ marginBottom: 12 }}>
               <span>ยอดตอนนี้</span>
               <CoinAmount value={balance} size={16} />
-              {softLaunch ? <span> · แพ็กจาก CMS</span> : <span> · ไม่มีการเรียกเก็บเงินจริง</span>}
+              {omisePath ? <span> · PromptPay ผ่าน Omise</span> : <span> · ไม่มีการเรียกเก็บเงินจริง</span>}
             </p>
-            {softLaunch ? (
+            {omisePath ? (
               <MockBanner>
-                Soft-launch: ยังไม่เปิดชำระเงินสาธารณะ · ดูแพ็กด้านล่างได้ · แอดมินเติมให้ด้วยแพ็ก CMS เดียวกันที่{' '}
-                <Link to="/admin/users">/admin/users</Link>
+                สแกน QR PromptPay ด้วยแอปธนาคาร · ระบบเข้า Gold อัตโนมัติหลังชำระสำเร็จ ·{' '}
+                <Link to="/legal/coins">นโยบายเหรียญ</Link>
               </MockBanner>
             ) : (
               <MockBanner>
@@ -176,7 +297,15 @@ export function TopupPage() {
                     key={pk.id}
                     type="button"
                     className={`pack${selected === pk.id ? ' on' : ''}`}
-                    onClick={() => setSelected(pk.id)}
+                    disabled={waitingPay || busy}
+                    onClick={() => {
+                      if (waitingPay || busy) return;
+                      setSelected(pk.id);
+                      if (omisePath) {
+                        stopPoll();
+                        setLive(null);
+                      }
+                    }}
                   >
                     <div className="pack-copy">
                       <div className="pack-name">{pk.name || 'แพ็กเติม'}</div>
@@ -208,49 +337,87 @@ export function TopupPage() {
                 ค่าที่แสดงมาจาก CMS · ยอดฐานนับเข้าหลอดโบนัส · โบนัสแพ็กเครดิตแยก (ไม่นับหลอด)
               </p>
 
-              {pack && !softLaunch && (
+              {showQr && pack && (
                 <section className="qr-card">
-                  <h2>QR PromptPay จำลอง</h2>
-                  <img src={qr} alt="คิวอาร์โค้ดจำลอง ไม่ใช่พร้อมเพย์จริง" width={180} height={180} />
-                  <p>จำนวน <strong>{pack.amount_thb.toLocaleString('th-TH')} บาท</strong></p>
-                  <p className="muted">รหัสอ้างอิง {ref}</p>
+                  <h2>{omisePath ? 'QR PromptPay' : 'QR PromptPay จำลอง'}</h2>
+                  {qrSrc ? (
+                    <img
+                      src={qrSrc}
+                      alt={omisePath ? 'คิวอาร์พร้อมเพย์' : 'คิวอาร์โค้ดจำลอง ไม่ใช่พร้อมเพย์จริง'}
+                      width={180}
+                      height={180}
+                    />
+                  ) : (
+                    <p className="muted">กำลังโหลด QR…</p>
+                  )}
+                  <p>จำนวน <strong>{(payAmount ?? 0).toLocaleString('th-TH')} บาท</strong></p>
+                  {omisePath && live ? (
+                    <p className="muted">รหัสอ้างอิง {live.chargeId || live.paymentId.slice(0, 8)}</p>
+                  ) : (
+                    <p className="muted">รหัสอ้างอิง {ref}</p>
+                  )}
                   <p className="topup-pack-summary">
                     <span>ได้</span>
-                    <CoinAmount value={pack.coins} size={16} />
-                    {pack.bonus_coins > 0 && pack.bonus_eligible !== false && (
+                    <CoinAmount value={omisePath && live ? live.coins : pack.coins} size={16} />
+                    {((omisePath && live ? live.bonusCoins : pack.bonus_coins) > 0)
+                      && (omisePath || pack.bonus_eligible !== false) && (
                       <>
                         <span>+ โบนัส</span>
-                        <CoinAmount value={pack.bonus_coins} size={16} />
+                        <CoinAmount
+                          value={omisePath && live ? live.bonusCoins : pack.bonus_coins}
+                          size={16}
+                        />
                       </>
                     )}
-                    <span>· รวม</span>
-                    <CoinAmount
-                      value={pack.coins + (pack.bonus_eligible !== false ? (pack.bonus_coins || 0) : 0)}
-                      size={16}
-                    />
                   </p>
-                  <label className="slip-drop">
-                    <span>{slipName ? `สลิป: ${slipName}` : 'อัปโหลดสลิป (ไฟล์รูปจำลอง)'}</span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      onChange={(e) => onSlip(e.target.files?.[0])}
-                    />
-                  </label>
-                  {slipUrl && <img className="slip-preview" src={slipUrl} alt="ตัวอย่างสลิปที่เลือก" />}
+                  {omisePath && waitingPay && (
+                    <p className="muted" style={{ marginTop: 8 }}>
+                      รอการชำระจากแอปธนาคาร… หน้านี้จะอัปเดตเองเมื่อสำเร็จ
+                    </p>
+                  )}
+                  {mockPath && (
+                    <>
+                      <label className="slip-drop">
+                        <span>{slipName ? `สลิป: ${slipName}` : 'อัปโหลดสลิป (ไฟล์รูปจำลอง)'}</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          onChange={(e) => onSlip(e.target.files?.[0])}
+                        />
+                      </label>
+                      {slipUrl && <img className="slip-preview" src={slipUrl} alt="ตัวอย่างสลิปที่เลือก" />}
+                    </>
+                  )}
                 </section>
               )}
 
               <div className="notice">
                 เหรียญที่เติมแล้วคืนเงินสดไม่ได้ ไม่โอน และหายเมื่อปิดบัญชี · <Link to="/legal/coins">อ่านนโยบาย</Link>
               </div>
-              {!softLaunch && (
-                <div className="pay-bar">
+              <div className="pay-bar">
+                {omisePath ? (
+                  <button
+                    type="button"
+                    className="btn btn-coin btn-block"
+                    disabled={!pack || busy || waitingPay}
+                    onClick={() => { void startOmise(); }}
+                  >
+                    {busy
+                      ? 'กำลังสร้าง QR…'
+                      : waitingPay
+                        ? 'รอชำระเงิน…'
+                        : !pack
+                          ? 'เลือกแพ็ก'
+                          : live
+                            ? `สร้าง QR ใหม่ ${pack.amount_thb} บาท`
+                            : `สร้าง QR PromptPay ${pack.amount_thb} บาท`}
+                  </button>
+                ) : (
                   <button
                     type="button"
                     className="btn btn-coin btn-block"
                     disabled={!pack || busy}
-                    onClick={() => { void pay(); }}
+                    onClick={() => { void payMock(); }}
                   >
                     {busy
                       ? 'กำลังเติม…'
@@ -258,8 +425,8 @@ export function TopupPage() {
                         ? 'เลือกแพ็ก'
                         : `ยืนยันการโอนจำลอง ${pack.amount_thb} บาท`}
                   </button>
-                </div>
-              )}
+                )}
+              </div>
             </>
           )}
         </div>
