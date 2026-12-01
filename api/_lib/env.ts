@@ -18,9 +18,14 @@ export function omiseEnabled(): boolean {
 
 export function supabaseConfig(): { url: string; anon: string; service: string } {
   const url = (env('SUPABASE_URL') || env('VITE_SUPABASE_URL') || '').replace(/\/$/, '');
-  const anon = env('SUPABASE_ANON_KEY') || env('VITE_SUPABASE_ANON_KEY') || '';
   const service = env('SUPABASE_SERVICE_ROLE_KEY') || '';
-  if (!url || !anon || !service) {
+  // Publishable / legacy anon — fall back to service for gateway apikey only
+  const anon =
+    env('SUPABASE_ANON_KEY')
+    || env('VITE_SUPABASE_ANON_KEY')
+    || env('SUPABASE_PUBLISHABLE_KEY')
+    || service;
+  if (!url || !service) {
     throw new Error('MISSING_ENV:SUPABASE');
   }
   return { url, anon, service };

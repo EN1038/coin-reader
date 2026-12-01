@@ -30,30 +30,82 @@ export type OmisePaymentStatus = {
 async function accessToken(): Promise<string> {
   const sb = getSupabase();
   if (!sb) throw new Error('SUPABASE_UNAVAILABLE');
-  const { data, error } = await sb.auth.getSession();
+
+  let { data, error } = await sb.auth.getSession();
   if (error) throw error;
-  const token = data.session?.access_token;
+  let token = data.session?.access_token;
+
+  if (!token) {
+    const refreshed = await sb.auth.refreshSession();
+    if (refreshed.error) throw refreshed.error;
+    token = refreshed.data.session?.access_token;
+  }
+
+  if (!token) {
+    // One more read after refresh path
+    ({ data } = await sb.auth.getSession());
+    token = data.session?.access_token;
+  }
+
   if (!token) throw new Error('LOGIN_REQUIRED');
   return token;
 }
 
-function apiBase(): string {
-  // Same-origin on prod / Vite proxy-less; absolute only if needed later
-  return '';
+type PrepareRow = {
+  payment_id: string;
+  pack_id: string;
+  amount_thb: number;
+  coins: number;
+  bonus_coins: number;
+  status: string;
+  provider_charge_id: string | null;
+  replayed?: boolean;
+};
+
+/** Prepare pending payment via Supabase RPC (same auth path as wallet/packs). */
+async function prepareTopup(packId: string, clientRequestId: string): Promise<PrepareRow> {
+  const sb = getSupabase();
+  if (!sb) throw new Error('SUPABASE_UNAVAILABLE');
+  const { data, error } = await sb.rpc('omise_prepare_topup', {
+    p_pack: packId,
+    p_client_request_id: clientRequestId,
+  });
+  if (error) throw new Error(error.message || 'PREPARE_FAILED');
+  const row = data as PrepareRow;
+  if (!row?.payment_id) throw new Error('PREPARE_FAILED');
+  return row;
 }
 
 export async function createOmisePromptPayCharge(input: {
   packId: string;
   clientRequestId: string;
 }): Promise<OmiseCreateChargeResult> {
+  const prepared = await prepareTopup(input.packId, input.clientRequestId);
+
+  if (prepared.status === 'successful') {
+    return {
+      ok: true,
+      already_paid: true,
+      payment_id: prepared.payment_id,
+      charge_id: prepared.provider_charge_id || '',
+      amount_thb: Number(prepared.amount_thb || 0),
+      coins: Number(prepared.coins || 0),
+      bonus_coins: Number(prepared.bonus_coins || 0),
+      status: 'successful',
+      qr_image: null,
+      replayed: true,
+    };
+  }
+
   const token = await accessToken();
-  const res = await fetch(`${apiBase()}/api/omise-create-charge`, {
+  const res = await fetch('/api/omise-create-charge', {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${token}`,
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({
+      payment_id: prepared.payment_id,
       pack_id: input.packId,
       client_request_id: input.clientRequestId,
     }),
@@ -66,22 +118,22 @@ export async function createOmisePromptPayCharge(input: {
     return {
       ok: true,
       already_paid: true,
-      payment_id: String(body.payment_id),
+      payment_id: String(body.payment_id || prepared.payment_id),
       charge_id: '',
-      amount_thb: 0,
-      coins: 0,
-      bonus_coins: 0,
+      amount_thb: Number(prepared.amount_thb || 0),
+      coins: Number(prepared.coins || 0),
+      bonus_coins: Number(prepared.bonus_coins || 0),
       status: 'successful',
       qr_image: null,
     };
   }
   return {
     ok: true,
-    payment_id: String(body.payment_id),
+    payment_id: String(body.payment_id || prepared.payment_id),
     charge_id: String(body.charge_id || ''),
-    amount_thb: Number(body.amount_thb || 0),
-    coins: Number(body.coins || 0),
-    bonus_coins: Number(body.bonus_coins || 0),
+    amount_thb: Number(body.amount_thb ?? prepared.amount_thb ?? 0),
+    coins: Number(body.coins ?? prepared.coins ?? 0),
+    bonus_coins: Number(body.bonus_coins ?? prepared.bonus_coins ?? 0),
     status: String(body.status || 'pending'),
     qr_image: body.qr_image ? String(body.qr_image) : null,
     replayed: Boolean(body.replayed),
@@ -89,20 +141,16 @@ export async function createOmisePromptPayCharge(input: {
 }
 
 export async function getOmisePaymentStatus(paymentId: string): Promise<OmisePaymentStatus> {
-  const token = await accessToken();
-  const res = await fetch(
-    `${apiBase()}/api/omise-payment-status?payment_id=${encodeURIComponent(paymentId)}`,
-    {
-      headers: { Authorization: `Bearer ${token}` },
-    },
-  );
-  const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-  if (!res.ok || body.ok === false) {
-    throw new Error(String(body.error || `OMISE_STATUS_FAILED:${res.status}`));
-  }
+  const sb = getSupabase();
+  if (!sb) throw new Error('SUPABASE_UNAVAILABLE');
+  const { data, error } = await sb.rpc('omise_get_payment_status', {
+    p_payment_id: paymentId,
+  });
+  if (error) throw new Error(error.message || 'OMISE_STATUS_FAILED');
+  const body = data as Record<string, unknown>;
   return {
     ok: true,
-    payment_id: String(body.payment_id),
+    payment_id: String(body.payment_id || paymentId),
     status: String(body.status || 'pending'),
     pack_id: String(body.pack_id || ''),
     amount_thb: Number(body.amount_thb || 0),
