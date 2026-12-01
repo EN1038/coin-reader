@@ -2405,10 +2405,40 @@ export const realApi: CoinReaderApi = {
     const recent = Array.isArray(row.recent) ? row.recent as Array<Record<string, unknown>> : [];
     const top = Array.isArray(row.top_works) ? row.top_works as Array<Record<string, unknown>> : [];
     const series = Array.isArray(row.series_30d) ? row.series_30d as Array<Record<string, unknown>> : [];
+    const series90 = Array.isArray(row.series_90d) ? row.series_90d as Array<Record<string, unknown>> : [];
+    const series12 = Array.isArray(row.series_12m) ? row.series_12m as Array<Record<string, unknown>> : [];
     const gold = Number(row.gold_in_circulation ?? row.gold_liability ?? 0);
     const diamond = Number(row.diamond_in_circulation ?? row.diamond_outstanding ?? 0);
     const spend = Number(row.commission_spend ?? 0);
     const payoutFees = Number(row.commission_payout_fees ?? 0);
+    const mapDay = (s: Record<string, unknown>) => {
+      const commission = Number(s.commission ?? 0);
+      const fee = Number(s.payout_fees ?? 0);
+      return {
+        day: String(s.day ?? '').slice(0, 10),
+        topup: Number(s.topup ?? 0),
+        gmv: Number(s.gmv ?? 0),
+        unlocks: Number(s.unlocks ?? 0),
+        paid_thb: Number(s.paid_thb ?? 0),
+        commission,
+        payout_fees: fee,
+        commission_total: Number(s.commission_total ?? commission + fee),
+      };
+    };
+    const mapMonth = (s: Record<string, unknown>) => {
+      const commission = Number(s.commission ?? 0);
+      const fee = Number(s.payout_fees ?? 0);
+      return {
+        month: String(s.month ?? '').slice(0, 7),
+        topup: Number(s.topup ?? 0),
+        gmv: Number(s.gmv ?? 0),
+        unlocks: Number(s.unlocks ?? 0),
+        paid_thb: Number(s.paid_thb ?? 0),
+        commission,
+        payout_fees: fee,
+        commission_total: Number(s.commission_total ?? commission + fee),
+      };
+    };
     return {
       gold_liability: gold,
       diamond_outstanding: diamond,
@@ -2422,6 +2452,9 @@ export const realApi: CoinReaderApi = {
       topup_cycles_completed: Number(row.topup_cycles_completed ?? 0),
       topup_margin_assumed_thb: Number(row.topup_margin_assumed_thb ?? 0),
       topup_pg_fee_assumed_thb: Number(row.topup_pg_fee_assumed_thb ?? 0),
+      topup_paid_thb_total: Number(row.topup_paid_thb_total ?? 0),
+      topup_paid_gold_total: Number(row.topup_paid_gold_total ?? 0),
+      topup_paid_thb_today: Number(row.topup_paid_thb_today ?? 0),
       topup_today: Number(row.topup_today ?? 0),
       gmv_today: Number(row.gmv_today ?? 0),
       works_published: Number(row.works_published ?? 0),
@@ -2447,12 +2480,9 @@ export const realApi: CoinReaderApi = {
         rating: String(w.rating ?? 'general'),
         views: Number(w.views ?? 0),
       })),
-      series_30d: series.map((s) => ({
-        day: String(s.day ?? '').slice(0, 10),
-        topup: Number(s.topup ?? 0),
-        gmv: Number(s.gmv ?? 0),
-        unlocks: Number(s.unlocks ?? 0),
-      })).filter((s) => /^\d{4}-\d{2}-\d{2}$/.test(s.day)),
+      series_30d: series.map(mapDay).filter((s) => /^\d{4}-\d{2}-\d{2}$/.test(s.day)),
+      series_90d: series90.map(mapDay).filter((s) => /^\d{4}-\d{2}-\d{2}$/.test(s.day)),
+      series_12m: series12.map(mapMonth).filter((s) => /^\d{4}-\d{2}$/.test(s.month)),
     };
   },
 

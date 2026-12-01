@@ -1,13 +1,17 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AdminModal, AdminPageHeader } from '../../components/AdminModal';
-import { AdminChartCard, AdminViewsBars } from '../../components/AdminDashChart';
+import {
+  AdminChartCard,
+  AdminViewsBars,
+  type AdminChartGrain,
+} from '../../components/AdminDashChart';
 import { PillMenu } from '../../components/PillMenu';
 import { PageLoading } from '../../components/PageLoading';
 import { api, isMockMode } from '../../lib/supabase';
-import type { AdminDashboardDay, AdminDashboardStats } from '../../lib/api';
+import type { AdminDashboardDay, AdminDashboardMonth, AdminDashboardStats } from '../../lib/api';
 import type { CategoryIconKey } from '../../lib/types';
-import { CategoryIcon, IconCoin, IconTrend } from '../../components/icons';
+import { CategoryIcon, IconCoin, IconDiamond, IconTrend, IconCash } from '../../components/icons';
 import { errMessage, useApp } from '../../context/AppContext';
 import { useSiteAsset } from '../../context/SiteAssetsContext';
 import { mockDb } from '../../lib/mock/store';
@@ -52,6 +56,9 @@ const EMPTY: AdminDashboardStats = {
   topup_cycles_completed: 0,
   topup_margin_assumed_thb: 0,
   topup_pg_fee_assumed_thb: 0,
+  topup_paid_thb_total: 0,
+  topup_paid_gold_total: 0,
+  topup_paid_thb_today: 0,
   topup_today: 0,
   gmv_today: 0,
   works_published: 0,
@@ -66,6 +73,8 @@ const EMPTY: AdminDashboardStats = {
   recent: [],
   top_works: [],
   series_30d: [],
+  series_90d: [],
+  series_12m: [],
 };
 
 function emptySeries(days = 30): AdminDashboardDay[] {
@@ -80,7 +89,36 @@ function emptySeries(days = 30): AdminDashboardDay[] {
   for (let i = days - 1; i >= 0; i -= 1) {
     const d = new Date(base);
     d.setDate(d.getDate() - i);
-    out.push({ day: fmt.format(d), topup: 0, gmv: 0, unlocks: 0 });
+    out.push({
+      day: fmt.format(d),
+      topup: 0,
+      gmv: 0,
+      unlocks: 0,
+      paid_thb: 0,
+      commission: 0,
+      payout_fees: 0,
+      commission_total: 0,
+    });
+  }
+  return out;
+}
+
+function emptyMonths(count = 12): AdminDashboardMonth[] {
+  const out: AdminDashboardMonth[] = [];
+  const now = new Date();
+  for (let i = count - 1; i >= 0; i -= 1) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    const month = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    out.push({
+      month,
+      topup: 0,
+      gmv: 0,
+      unlocks: 0,
+      paid_thb: 0,
+      commission: 0,
+      payout_fees: 0,
+      commission_total: 0,
+    });
   }
   return out;
 }
@@ -89,6 +127,12 @@ function dayTick(isoDay: string) {
   const parts = isoDay.split('-');
   if (parts.length !== 3) return isoDay;
   return `${Number(parts[2])}/${Number(parts[1])}`;
+}
+
+function monthTick(ym: string) {
+  const parts = ym.split('-');
+  if (parts.length !== 2) return ym;
+  return `${Number(parts[1])}/${parts[0].slice(2)}`;
 }
 
 export function AdminDashboard() {
@@ -103,8 +147,11 @@ export function AdminDashboard() {
   const [name, setName] = useState('');
   const [slug, setSlug] = useState('');
   const [iconKey, setIconKey] = useState<CategoryIconKey>('book');
-  const [topupRange, setTopupRange] = useState<7 | 14 | 30>(30);
-  const [gmvRange, setGmvRange] = useState<7 | 14 | 30>(30);
+  const [topupRange, setTopupRange] = useState(30);
+  const [gmvRange, setGmvRange] = useState(30);
+  const [econGrain, setEconGrain] = useState<AdminChartGrain>('day');
+  const [paidRange, setPaidRange] = useState(30);
+  const [commRange, setCommRange] = useState(30);
 
   useEffect(() => {
     let cancelled = false;
@@ -114,9 +161,16 @@ export function AdminDashboard() {
         if (api.adminDashboardStats) {
           const s = await api.adminDashboardStats();
           if (cancelled) return;
+          const days90 = s.series_90d?.length
+            ? s.series_90d
+            : s.series_30d?.length
+              ? s.series_30d
+              : emptySeries(90);
           setDash({
             ...s,
-            series_30d: s.series_30d?.length ? s.series_30d : emptySeries(30),
+            series_30d: s.series_30d?.length ? s.series_30d : days90.slice(-30),
+            series_90d: days90,
+            series_12m: s.series_12m?.length ? s.series_12m : emptyMonths(12),
           });
           return;
         }
@@ -138,10 +192,17 @@ export function AdminDashboard() {
           reports_open: summary?.reports_open ?? 0,
           takedowns_open: summary?.takedowns_open ?? 0,
           series_30d: emptySeries(30),
+          series_90d: emptySeries(90),
+          series_12m: emptyMonths(12),
         });
       } catch (e) {
         if (!cancelled) {
-          setDash({ ...EMPTY, series_30d: emptySeries(30) });
+          setDash({
+            ...EMPTY,
+            series_30d: emptySeries(30),
+            series_90d: emptySeries(90),
+            series_12m: emptyMonths(12),
+          });
           toast.error(errMessage(e));
         }
       } finally {
@@ -151,7 +212,14 @@ export function AdminDashboard() {
     return () => { cancelled = true; };
   }, [useMock]);
 
+  useEffect(() => {
+    setPaidRange(econGrain === 'month' ? 6 : 30);
+    setCommRange(econGrain === 'month' ? 6 : 30);
+  }, [econGrain]);
+
   const series = dash.series_30d?.length ? dash.series_30d : emptySeries(30);
+  const series90 = dash.series_90d?.length ? dash.series_90d : series;
+  const series12 = dash.series_12m?.length ? dash.series_12m : emptyMonths(12);
 
   const topupSlice = useMemo(() => series.slice(-topupRange), [series, topupRange]);
   const gmvSlice = useMemo(() => series.slice(-gmvRange), [series, gmvRange]);
@@ -165,6 +233,32 @@ export function AdminDashboard() {
   const gmvTotal = gmvValues.reduce((a, b) => a + b, 0);
   const topupAvg = topupValues.length ? topupTotal / topupValues.length : 0;
   const gmvAvg = gmvValues.length ? gmvTotal / gmvValues.length : 0;
+
+  const paidSlice = useMemo(() => {
+    if (econGrain === 'month') return series12.slice(-paidRange);
+    return series90.slice(-paidRange);
+  }, [econGrain, series12, series90, paidRange]);
+
+  const commSlice = useMemo(() => {
+    if (econGrain === 'month') return series12.slice(-commRange);
+    return series90.slice(-commRange);
+  }, [econGrain, series12, series90, commRange]);
+
+  function pointLabel(d: AdminDashboardDay | AdminDashboardMonth) {
+    if ('day' in d && d.day) return dayTick(d.day);
+    if ('month' in d && d.month) return monthTick(d.month);
+    return '—';
+  }
+
+  const paidValues = paidSlice.map((d) => Number(d.paid_thb ?? 0));
+  const paidLabels = paidSlice.map(pointLabel);
+  const paidTotal = paidValues.reduce((a, b) => a + b, 0);
+  const paidAvg = paidValues.length ? paidTotal / paidValues.length : 0;
+
+  const commValues = commSlice.map((d) => Number(d.commission_total ?? ((d.commission ?? 0) + (d.payout_fees ?? 0))));
+  const commLabels = commSlice.map(pointLabel);
+  const commTotal = commValues.reduce((a, b) => a + b, 0);
+  const commAvg = commValues.length ? commTotal / commValues.length : 0;
 
   const todos = [
     { to: '/admin/users', label: 'เติม Gold', n: 0 },
@@ -214,65 +308,98 @@ export function AdminDashboard() {
         }
       />
 
-      <div className="admin-section-h" style={{ marginTop: 0 }}>กระแสเหรียญในระบบ</div>
+      <div className="admin-section-h" style={{ marginTop: 0 }}>เศรษฐกิจ (สำคัญ)</div>
       <div className="stat-grid admin-stat-4">
         <Stat
-          label="Gold หมุนเวียน"
+          label="ยอดลูกค้าเติมเข้า"
+          value={`${(dash.topup_paid_thb_total ?? 0).toLocaleString('th-TH')} ฿`}
+          sub={`วันนี้ ${(dash.topup_paid_thb_today ?? 0).toLocaleString('th-TH')} ฿ · Omise สำเร็จเท่านั้น · Gold จ่าย ${(dash.topup_paid_gold_total ?? 0).toLocaleString('th-TH')}`}
+        />
+        <Stat
+          label="Gold ทั้งหมดในระบบ"
           value={dash.gold_in_circulation ?? dash.gold_liability}
           icon={goldIcon}
           sub="ยอดใน wallet นักอ่านตอนนี้"
         />
         <Stat
-          label="Diamond หมุนเวียน"
+          label="Diamond ทั้งหมดในระบบ"
           value={dash.diamond_in_circulation ?? dash.diamond_outstanding}
           icon={diamondIcon}
           sub="ค้างจ่าย Creator (ยังไม่ถอน)"
         />
-        <Stat label="เติมวันนี้" value={dash.topup_today} icon={goldIcon} />
+        <Stat
+          label="ค่าคอมที่หักเข้าแพลตฟอร์ม"
+          value={dash.commission_withdraw_side ?? ((dash.commission_spend ?? 0) + (dash.commission_payout_fees ?? 0))}
+          icon={diamondIcon}
+          sub={`ปลดล็อก/ทิป ${(dash.commission_spend ?? 0).toLocaleString('th-TH')} D · ถอนเกินลิมิต ${(dash.commission_payout_fees ?? 0).toLocaleString('th-TH')} D`}
+        />
+      </div>
+
+      <div className="admin-dash-charts">
+        <AdminChartCard
+          title="ยอดเติมเงินลูกค้า"
+          subtitle="Omise PromptPay สำเร็จ (฿)"
+          icon={<IconCash size={18} />}
+          accent="var(--ok, #2f9e68)"
+          total={paidTotal}
+          avg={paidAvg}
+          grain={econGrain}
+          onGrain={setEconGrain}
+          range={paidRange}
+          onRange={setPaidRange}
+          dayRanges={[7, 14, 30, 90]}
+          monthRanges={[3, 6, 12]}
+          values={paidValues}
+          labels={paidLabels}
+          metric="เติม ฿"
+          totalSuffix="฿"
+        />
+        <AdminChartCard
+          title="ค่าคอมแพลตฟอร์ม"
+          subtitle="ปลดล็อก/ทิป + ค่าธรรมเนียมถอนเกินลิมิต (D)"
+          icon={<IconDiamond size={18} />}
+          accent="var(--primary)"
+          total={commTotal}
+          avg={commAvg}
+          grain={econGrain}
+          onGrain={setEconGrain}
+          range={commRange}
+          onRange={setCommRange}
+          dayRanges={[7, 14, 30, 90]}
+          monthRanges={[3, 6, 12]}
+          values={commValues}
+          labels={commLabels}
+          metric="ค่าคอม D"
+          totalSuffix="D"
+        />
+      </div>
+
+      <div className="admin-section-h">กระแสเหรียญวันนี้</div>
+      <div className="stat-grid admin-stat-4">
+        <Stat label="เติม Gold วันนี้" value={dash.topup_today} icon={goldIcon} sub="รวม Omise / admin / promo" />
         <Stat
           label="GMV วันนี้"
           value={dash.gmv_today}
           icon={goldIcon}
           sub={`สะสม ${(dash.lifetime_gmv ?? 0).toLocaleString('th-TH')} G`}
         />
-      </div>
-
-      <div className="admin-section-h">กำไรค่าคอม</div>
-      <div className="stat-grid admin-stat-4">
         <Stat
-          label="ฝั่งเติม (฿ สมมติ)"
+          label="มาร์จิ้นหลอด (฿ สมมติ)"
           value={`${(dash.topup_margin_assumed_thb ?? 0).toLocaleString('th-TH')} ฿`}
-          sub={`จาก ${(dash.topup_cycles_completed ?? 0).toLocaleString('th-TH')} รอบหลอด · PG สมมติ ${(dash.topup_pg_fee_assumed_thb ?? 0).toLocaleString('th-TH')} ฿`}
+          sub={`จาก ${(dash.topup_cycles_completed ?? 0).toLocaleString('th-TH')} รอบ · ดูที่หน้า หลอดโบนัสเติม`}
         />
         <Stat
-          label="ฝั่งปลดล็อก / ทิป (D)"
-          value={dash.commission_spend ?? 0}
+          label="platform_revenue"
+          value={dash.platform_revenue_total ?? 0}
           icon={diamondIcon}
-          sub="ค่าคอมหักตอนใช้ Gold"
-        />
-        <Stat
-          label="ฝั่งถอน (D)"
-          value={dash.commission_payout_fees ?? 0}
-          icon={diamondIcon}
-          sub="ค่าธรรมเนียมเกินโควต้าถอน"
-        />
-        <Stat
-          label="รวมฝั่งถอน/ใช้จ่าย (D)"
-          value={dash.commission_withdraw_side ?? ((dash.commission_spend ?? 0) + (dash.commission_payout_fees ?? 0))}
-          icon={diamondIcon}
-          sub={`platform_revenue ${(dash.platform_revenue_total ?? 0).toLocaleString('th-TH')} D`}
+          sub="ผลรวม ledger ฝั่งแพลตฟอร์ม"
         />
       </div>
-      <p className="muted" style={{ fontSize: 12, margin: '0 0 14px', lineHeight: 1.45 }}>
-        ฝั่งเติมใช้มาร์จิ้นสมมติต่อรอบหลอด (ตั้งที่หน้า{' '}
-        <Link to="/admin/topup-cycle">หลอดโบนัสเติม</Link>
-        ) · ฝั่งถอนรวมค่าคอมปลดล็อก/ทิป + ค่าธรรมเนียมถอน
-      </p>
 
       <div className="admin-dash-charts">
         <AdminChartCard
           title="เติม Gold"
-          subtitle="กระแสเข้า wallet (admin / promo / เช็คอิน…)"
+          subtitle="กระแสเข้า wallet (Omise / admin / promo…)"
           icon={<IconCoin size={18} />}
           accent="var(--accent-coin, #F5B942)"
           total={topupTotal}

@@ -856,6 +856,25 @@ export interface AdminDashboardDay {
   topup: number;
   gmv: number;
   unlocks: number;
+  /** Omise successful THB that day */
+  paid_thb?: number;
+  /** Platform fee from unlock/tip (Diamond) */
+  commission?: number;
+  /** Payout over-quota fees (Diamond) */
+  payout_fees?: number;
+  /** commission + payout_fees */
+  commission_total?: number;
+}
+
+export interface AdminDashboardMonth {
+  month: string; // YYYY-MM (Asia/Bangkok)
+  topup: number;
+  gmv: number;
+  unlocks: number;
+  paid_thb?: number;
+  commission?: number;
+  payout_fees?: number;
+  commission_total?: number;
 }
 
 export interface AdminDashboardStats {
@@ -878,6 +897,12 @@ export interface AdminDashboardStats {
   /** Assumed THB margin from completed topup cycles */
   topup_margin_assumed_thb?: number;
   topup_pg_fee_assumed_thb?: number;
+  /** Lifetime Omise successful top-up THB (customer money) */
+  topup_paid_thb_total?: number;
+  /** Lifetime Gold credited from paid Omise packs (excludes bonus) */
+  topup_paid_gold_total?: number;
+  /** Omise successful THB today (Bangkok) */
+  topup_paid_thb_today?: number;
   topup_today: number;
   gmv_today: number;
   works_published: number;
@@ -893,4 +918,8 @@ export interface AdminDashboardStats {
   top_works: { id: string; title: string; category: string; rating: string; views: number }[];
   /** Last ~30 Bangkok calendar days (ascending). Optional on older backends. */
   series_30d?: AdminDashboardDay[];
+  /** Last ~90 Bangkok calendar days (ascending). */
+  series_90d?: AdminDashboardDay[];
+  /** Last 12 Bangkok months (ascending). */
+  series_12m?: AdminDashboardMonth[];
 }

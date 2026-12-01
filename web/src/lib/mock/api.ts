@@ -1429,9 +1429,10 @@ export const mockApi: CoinReaderApi = {
       }
     };
     const today = bangkokDay(new Date().toISOString());
-    const series_30d = Array.from({ length: 30 }, (_, i) => {
+    const sparse = allLedger.length < 8;
+    const buildDay = (offsetFromEnd: number, i: number) => {
       const d = new Date(`${today}T12:00:00+07:00`);
-      d.setDate(d.getDate() - (29 - i));
+      d.setDate(d.getDate() - offsetFromEnd);
       const day = bangkokDay(d.toISOString());
       let topup = 0;
       let gmv = 0;
@@ -1444,14 +1445,50 @@ export const mockApi: CoinReaderApi = {
           if (e.kind === 'unlock' || e.kind === 'unlock_work') unlocks += 1;
         }
       }
-      // Soft demo curve when ledger is sparse so charts are usable in mock
-      if (topup === 0 && gmv === 0 && allLedger.length < 8) {
+      if (topup === 0 && gmv === 0 && sparse) {
         topup = Math.round(40 + Math.sin(i / 2.2) * 28 + (i % 5) * 6);
         gmv = Math.round(55 + Math.cos(i / 2.6) * 32 + (i % 4) * 8);
         unlocks = Math.max(0, Math.round(gmv / 80));
       }
-      return { day, topup, gmv, unlocks };
+      const paid_thb = sparse
+        ? Math.round(120 + Math.sin(i / 3) * 80 + (i % 7) * 15)
+        : Math.round(topup * 0.7);
+      const commission = Math.round(gmv * 0.15);
+      const payout_fees = i % 11 === 0 ? 20 : 0;
+      return {
+        day,
+        topup,
+        gmv,
+        unlocks,
+        paid_thb,
+        commission,
+        payout_fees,
+        commission_total: commission + payout_fees,
+      };
+    };
+    const series_90d = Array.from({ length: 90 }, (_, i) => buildDay(89 - i, i));
+    const series_30d = series_90d.slice(-30);
+    const series_12m = Array.from({ length: 12 }, (_, i) => {
+      const d = new Date(`${today}T12:00:00+07:00`);
+      d.setDate(1);
+      d.setMonth(d.getMonth() - (11 - i));
+      const month = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      const paid_thb = Math.round(3500 + Math.sin(i / 1.7) * 900 + i * 120);
+      const commission = Math.round(480 + Math.cos(i / 1.9) * 140 + i * 18);
+      const payout_fees = Math.round(20 + (i % 3) * 20);
+      const gmv = Math.round(commission / 0.15);
+      return {
+        month,
+        topup: Math.round(gmv * 0.9),
+        gmv,
+        unlocks: Math.max(0, Math.round(gmv / 80)),
+        paid_thb,
+        commission,
+        payout_fees,
+        commission_total: commission + payout_fees,
+      };
     });
+    const topup_paid_thb_total = series_12m.reduce((a, m) => a + m.paid_thb, 0);
 
     return {
       gold_liability: s.gold_liability,
@@ -1466,6 +1503,9 @@ export const mockApi: CoinReaderApi = {
       topup_cycles_completed: s.topup_cycles_completed ?? 0,
       topup_margin_assumed_thb: s.topup_margin_assumed_thb ?? 0,
       topup_pg_fee_assumed_thb: s.topup_pg_fee_assumed_thb ?? 0,
+      topup_paid_thb_total,
+      topup_paid_gold_total: Math.round(topup_paid_thb_total / 1.2),
+      topup_paid_thb_today: series_30d[series_30d.length - 1]?.paid_thb ?? 0,
       topup_today: s.topup_today ?? 0,
       gmv_today: s.gmv_today ?? 0,
       works_published: s.works_published,
@@ -1492,6 +1532,8 @@ export const mockApi: CoinReaderApi = {
         views: w.views ?? 0,
       })),
       series_30d,
+      series_90d,
+      series_12m,
     };
   },
 

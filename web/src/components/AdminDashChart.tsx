@@ -131,6 +131,10 @@ export function AdminLineChart({
   );
 }
 
+export type AdminChartGrain = 'day' | 'month';
+export type AdminChartDayRange = 7 | 14 | 30 | 90;
+export type AdminChartMonthRange = 3 | 6 | 12;
+
 export function AdminChartCard({
   title,
   subtitle,
@@ -143,6 +147,11 @@ export function AdminChartCard({
   values,
   labels,
   metric,
+  grain = 'day',
+  onGrain,
+  dayRanges = [7, 14, 30],
+  monthRanges = [3, 6, 12],
+  totalSuffix,
 }: {
   title: string;
   subtitle?: string;
@@ -150,12 +159,22 @@ export function AdminChartCard({
   accent: string;
   total: number;
   avg: number;
-  range: 7 | 14 | 30;
-  onRange: (n: 7 | 14 | 30) => void;
+  range: number;
+  onRange: (n: number) => void;
   values: number[];
   labels: string[];
   metric: string;
+  grain?: AdminChartGrain;
+  onGrain?: (g: AdminChartGrain) => void;
+  dayRanges?: AdminChartDayRange[];
+  monthRanges?: AdminChartMonthRange[];
+  totalSuffix?: string;
 }) {
+  const rangeOpts = grain === 'month' ? monthRanges : dayRanges;
+  const rangeUnit = grain === 'month' ? 'เดือน' : 'วัน';
+  const avgLabel = grain === 'month' ? 'เฉลี่ย/เดือน' : 'เฉลี่ย/วัน';
+  const fmt = (n: number) => `${formatChartValue(n)}${totalSuffix ? ` ${totalSuffix}` : ''}`;
+
   return (
     <section className="ww-ov-chart-card admin-dash-chart" style={{ ['--ov-accent' as string]: accent }}>
       <header className="ww-ov-chart-head">
@@ -169,24 +188,34 @@ export function AdminChartCard({
         <div className="ww-ov-chart-sums" style={{ color: accent }}>
           <div className="ww-ov-chart-sum">
             <span className="ww-ov-chart-sum-lbl">รวม</span>
-            <span className="ww-ov-chart-sum-val">{formatChartValue(total)}</span>
+            <span className="ww-ov-chart-sum-val">{fmt(total)}</span>
           </div>
           <div className="ww-ov-chart-sum">
-            <span className="ww-ov-chart-sum-lbl">เฉลี่ย/วัน</span>
-            <span className="ww-ov-chart-sum-val">{formatChartValue(avg)}</span>
+            <span className="ww-ov-chart-sum-lbl">{avgLabel}</span>
+            <span className="ww-ov-chart-sum-val">{fmt(avg)}</span>
           </div>
         </div>
       </header>
       <div className="ww-ov-chart-tools">
+        {onGrain ? (
+          <div className="ww-ov-grain" role="group" aria-label="หน่วยกราฟ">
+            <button type="button" className={grain === 'day' ? 'on' : ''} onClick={() => onGrain('day')}>
+              รายวัน
+            </button>
+            <button type="button" className={grain === 'month' ? 'on' : ''} onClick={() => onGrain('month')}>
+              รายเดือน
+            </button>
+          </div>
+        ) : null}
         <div className="ww-ov-grain" role="group" aria-label="ช่วงกราฟ">
-          {([7, 14, 30] as const).map((n) => (
+          {rangeOpts.map((n) => (
             <button
-              key={n}
+              key={`${grain}-${n}`}
               type="button"
               className={range === n ? 'on' : ''}
               onClick={() => onRange(n)}
             >
-              {n} วัน
+              {n} {rangeUnit}
             </button>
           ))}
         </div>
