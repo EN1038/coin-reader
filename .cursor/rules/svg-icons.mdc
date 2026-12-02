@@ -1,0 +1,28 @@
+---
+description: UI symbols and icons must use SVG components, never emoji or text glyphs
+alwaysApply: true
+---
+
+# SVG icons only
+
+Whenever UI needs a symbol (back, chevron, coin, status, action affordance, empty-state mark, etc.):
+
+- Use an SVG icon component from `web/src/components/icons.tsx` (e.g. `IconBack`, `IconChevronRight`, `IconSearch`).
+- Prefer `currentColor` stroke/fill so icons follow theme text color.
+- Match existing stroke style (`strokeWidth` ~1.8, round caps/joins) when adding a new icon.
+- If the needed icon is missing, add it to `icons.tsx` first, then import and use it.
+
+Do **not**:
+
+- Use emoji (← → ✓ ★ 🪙 etc.) as the primary symbol.
+- Use raw Unicode arrows/glyphs in buttons or nav when an SVG exists or can be added.
+- Inline one-off `<svg>` in pages when a shared icon component should live in `icons.tsx`.
+
+```tsx
+// ❌ BAD
+<button>← ย้อนกลับ</button>
+
+// ✅ GOOD
+import { IconBack } from '../components/icons';
+<button className="btn btn-ghost"><IconBack size={20} /><span>ย้อนกลับ</span></button>
+```

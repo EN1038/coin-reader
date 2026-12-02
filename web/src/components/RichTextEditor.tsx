@@ -20,6 +20,8 @@ type Props = {
   placeholder?: string;
   ariaLabel?: string;
   className?: string;
+  /** Keep <img src="https://…"> (legal guide page only). Default: images are stripped. */
+  allowImages?: boolean;
 };
 
 function ToolbarBtn({
@@ -53,14 +55,16 @@ export function RichTextEditor({
   placeholder = 'เขียนรายละเอียด…',
   ariaLabel = 'รายละเอียด',
   className = '',
+  allowImages = false,
 }: Props) {
+  const sanitizeOpts = { allowImages };
   const ref = useRef<HTMLDivElement>(null);
   const [codeMode, setCodeMode] = useState(false);
   const [code, setCode] = useState('');
   const lastHtml = useRef('');
 
   useEffect(() => {
-    const html = plainTextToRichHtml(value || '');
+    const html = plainTextToRichHtml(value || '', { allowImages });
     if (html === lastHtml.current) return;
     lastHtml.current = html;
     if (codeMode) {
@@ -70,12 +74,12 @@ export function RichTextEditor({
     const el = ref.current;
     if (!el) return;
     if (el.innerHTML !== html) el.innerHTML = html || '';
-  }, [value, codeMode]);
+  }, [value, codeMode, allowImages]);
 
   function emitFromEditor() {
     const el = ref.current;
     if (!el) return;
-    const html = sanitizeRichHtml(el.innerHTML);
+    const html = sanitizeRichHtml(el.innerHTML, sanitizeOpts);
     lastHtml.current = html;
     onChange(html);
   }
@@ -94,7 +98,7 @@ export function RichTextEditor({
 
   function toggleCode() {
     if (codeMode) {
-      const html = sanitizeRichHtml(code);
+      const html = sanitizeRichHtml(code, sanitizeOpts);
       lastHtml.current = html;
       onChange(html);
       setCodeMode(false);
@@ -157,7 +161,7 @@ export function RichTextEditor({
           value={code}
           onChange={(e) => setCode(e.target.value)}
           onBlur={() => {
-            const html = sanitizeRichHtml(code);
+            const html = sanitizeRichHtml(code, sanitizeOpts);
             lastHtml.current = html;
             onChange(html);
           }}

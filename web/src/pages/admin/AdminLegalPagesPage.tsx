@@ -20,10 +20,11 @@ const TABS: { id: LegalPageId; label: string; path: string }[] = [
   { id: 'privacy', label: 'ความเป็นส่วนตัว', path: '/legal/privacy' },
   { id: 'coins', label: 'นโยบายเหรียญ', path: '/legal/coins' },
   { id: 'writer', label: 'ข้อกำหนด Creator', path: '/writer/terms' },
+  { id: 'guide', label: 'คู่มือการใช้งาน', path: '/guide' },
 ];
 
 function parseLegalTab(raw: string | null): LegalPageId {
-  if (raw === 'privacy' || raw === 'coins' || raw === 'writer' || raw === 'tos') return raw;
+  if (raw === 'privacy' || raw === 'coins' || raw === 'writer' || raw === 'tos' || raw === 'guide') return raw;
   return 'tos';
 }
 
@@ -123,7 +124,7 @@ export function AdminLegalPagesPage() {
         title: form.title.trim(),
         version: form.version.trim(),
         effective_label: form.effective_label.trim(),
-        body_html: sanitizeRichHtml(form.body_html),
+        body_html: sanitizeRichHtml(form.body_html, { allowImages: tab === 'guide' }),
       });
       setRows((prev) => ({ ...prev, [tab]: saved }));
       setForm(toForm(saved));
@@ -142,7 +143,7 @@ export function AdminLegalPagesPage() {
     <div className="admin-page">
       <AdminPageHeader
         title="นโยบาย / Legal"
-        desc="แก้ไขข้อกำหนด · ความเป็นส่วนตัว · นโยบายเหรียญ · ข้อกำหนด Creator · ผู้รับแจ้งละเมิดลิขสิทธิ์"
+        desc="แก้ไขข้อกำหนด · ความเป็นส่วนตัว · นโยบายเหรียญ · ข้อกำหนด Creator · คู่มือการใช้งาน · ผู้รับแจ้งละเมิดลิขสิทธิ์"
         action={
           <Link className="btn btn-ghost" to={meta.path} target="_blank" rel="noreferrer">
             เปิดหน้าสาธารณะ
@@ -252,9 +253,15 @@ export function AdminLegalPagesPage() {
             <RichTextEditor
               value={form.body_html}
               onChange={(html) => setForm((f) => ({ ...f, body_html: html }))}
-              placeholder="เขียนเนื้อหานโยบาย…"
-              ariaLabel="เนื้อหานโยบาย"
+              placeholder={tab === 'guide' ? 'เขียนเนื้อหาคู่มือ…' : 'เขียนเนื้อหานโยบาย…'}
+              ariaLabel={tab === 'guide' ? 'เนื้อหาคู่มือ' : 'เนื้อหานโยบาย'}
+              allowImages={tab === 'guide'}
             />
+            {tab === 'guide' ? (
+              <p className="muted" style={{ fontSize: 12, margin: '6px 0 0' }}>
+                ใส่รูปประกอบ: กดปุ่ม "ดูโค้ด" ในแถบเครื่องมือ แล้วแทรก {'<img src="https://…" alt="คำอธิบายรูป">'} — รองรับเฉพาะลิงก์ https
+              </p>
+            ) : null}
           </div>
 
           {updated ? (

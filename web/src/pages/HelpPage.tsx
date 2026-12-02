@@ -65,6 +65,7 @@ const FAQS: { q: string; a: ReactNode; open?: boolean }[] = [
 ];
 
 const ACTIONS: { to: string; title: string; hint: string }[] = [
+  { to: '/guide', title: 'คู่มือการใช้งาน', hint: 'วิธีใช้แพลตฟอร์ม' },
   { to: '/help/report', title: 'รายงานปัญหา', hint: 'บั๊ก · อ่านไม่ได้' },
   { to: '/legal/takedown', title: 'แจ้งละเมิดลิขสิทธิ์', hint: 'ฟอร์ม takedown' },
   { to: '/legal/coins', title: 'นโยบายเหรียญ', hint: 'Gold / Diamond' },

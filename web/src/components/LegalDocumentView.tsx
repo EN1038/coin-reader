@@ -53,6 +53,13 @@ const FOOTER: Record<LegalPageId, ReactNode> = {
       ศูนย์ช่วยเหลือ: <Link to="/help">/help</Link>
     </p>
   ),
+  guide: (
+    <p style={{ marginTop: 20 }}>
+      มีปัญหาการใช้งาน: <Link to="/help">ศูนย์ช่วยเหลือ</Link>
+      {' · '}
+      <Link to="/help/report">รายงานปัญหา</Link>
+    </p>
+  ),
 };
 
 export function LegalDocumentView({ id }: { id: LegalPageId }) {
@@ -81,15 +88,19 @@ export function LegalDocumentView({ id }: { id: LegalPageId }) {
     <>
       <Topbar title={doc.title} back showCoin={false} />
       <div className="legal">
-        <p className="ex" style={{ marginBottom: 12 }}>
-          {PRODUCT_NAME} · {LEGAL_ENTITY_NAME}
-          {doc.effective_label ? ` · ${doc.effective_label}` : ''}
-          {doc.version ? ` · ${doc.version}` : ''}
-          {loading ? ' · กำลังโหลด…' : ''}
-        </p>
+        {id === 'guide' ? (
+          loading ? <p className="ex" style={{ marginBottom: 12 }}>กำลังโหลด…</p> : null
+        ) : (
+          <p className="ex" style={{ marginBottom: 12 }}>
+            {PRODUCT_NAME} · {LEGAL_ENTITY_NAME}
+            {doc.effective_label ? ` · ${doc.effective_label}` : ''}
+            {doc.version ? ` · ${doc.version}` : ''}
+            {loading ? ' · กำลังโหลด…' : ''}
+          </p>
+        )}
         <div
           className="legal-body"
-          dangerouslySetInnerHTML={{ __html: sanitizeRichHtml(doc.body_html) }}
+          dangerouslySetInnerHTML={{ __html: sanitizeRichHtml(doc.body_html, { allowImages: id === 'guide' }) }}
         />
         {FOOTER[id]}
       </div>

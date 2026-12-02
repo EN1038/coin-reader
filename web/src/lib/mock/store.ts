@@ -689,6 +689,7 @@ function defaultState(): MockState {
       privacy: { ...LEGAL_PAGE_DEFAULTS.privacy },
       coins: { ...LEGAL_PAGE_DEFAULTS.coins },
       writer: { ...LEGAL_PAGE_DEFAULTS.writer },
+      guide: { ...LEGAL_PAGE_DEFAULTS.guide },
     },
     copyrightContact: { ...COPYRIGHT_CONTACT_PLACEHOLDER },
     readerEconomy: {
@@ -792,6 +793,7 @@ function normalize(parsed: Partial<MockState>): MockState {
       privacy: { ...LEGAL_PAGE_DEFAULTS.privacy, ...(parsed.legalPages?.privacy ?? {}) },
       coins: { ...LEGAL_PAGE_DEFAULTS.coins, ...(parsed.legalPages?.coins ?? {}) },
       writer: { ...LEGAL_PAGE_DEFAULTS.writer, ...(parsed.legalPages?.writer ?? {}) },
+      guide: { ...LEGAL_PAGE_DEFAULTS.guide, ...(parsed.legalPages?.guide ?? {}) },
     },
     copyrightContact: {
       ...COPYRIGHT_CONTACT_PLACEHOLDER,
@@ -1079,7 +1081,7 @@ export const mockDb = {
   },
 
   adminListLegalPages(): LegalPageDoc[] {
-    return (['tos', 'privacy', 'coins', 'writer'] as LegalPageId[]).map((id) => this.getLegalPage(id));
+    return (['tos', 'privacy', 'coins', 'writer', 'guide'] as LegalPageId[]).map((id) => this.getLegalPage(id));
   },
 
   adminUpsertLegalPage(input: {

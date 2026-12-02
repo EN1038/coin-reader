@@ -8,6 +8,12 @@ const ALLOWED_ATTRS: Record<string, Set<string>> = {
   SPAN: new Set(['style']),
   DIV: new Set(['style', 'class']),
   P: new Set(['style']),
+  IMG: new Set(['src', 'alt', 'title']),
+};
+
+export type SanitizeOptions = {
+  /** Allow <img> with https:// or site-relative src (admin-authored pages only). */
+  allowImages?: boolean;
 };
 
 function sanitizeStyle(style: string): string {
@@ -21,7 +27,7 @@ function sanitizeStyle(style: string): string {
     .join('; ');
 }
 
-function walk(node: Node, out: DocumentFragment | HTMLElement) {
+function walk(node: Node, out: DocumentFragment | HTMLElement, opts: SanitizeOptions) {
   if (node.nodeType === Node.TEXT_NODE) {
     out.appendChild(document.createTextNode(node.textContent ?? ''));
     return;
@@ -29,8 +35,9 @@ function walk(node: Node, out: DocumentFragment | HTMLElement) {
   if (node.nodeType !== Node.ELEMENT_NODE) return;
   const el = node as HTMLElement;
   const tag = el.tagName;
-  if (!ALLOWED_TAGS.has(tag)) {
-    el.childNodes.forEach((child) => walk(child, out));
+  const isAllowedImg = tag === 'IMG' && opts.allowImages === true;
+  if (!ALLOWED_TAGS.has(tag) && !isAllowedImg) {
+    el.childNodes.forEach((child) => walk(child, out, opts));
     return;
   }
   const next = document.createElement(tag.toLowerCase());
@@ -42,6 +49,13 @@ function walk(node: Node, out: DocumentFragment | HTMLElement) {
         const href = attr.value.trim();
         if (/^https?:\/\//i.test(href) || href.startsWith('/') || href.startsWith('#')) {
           next.setAttribute('href', href);
+        }
+        continue;
+      }
+      if (attr.name === 'src') {
+        const src = attr.value.trim();
+        if (/^https:\/\//i.test(src) || (src.startsWith('/') && !src.startsWith('//'))) {
+          next.setAttribute('src', src);
         }
         continue;
       }
@@ -63,16 +77,22 @@ function walk(node: Node, out: DocumentFragment | HTMLElement) {
       next.setAttribute(attr.name, attr.value);
     }
   }
-  el.childNodes.forEach((child) => walk(child, next));
+  if (isAllowedImg) {
+    if (!next.getAttribute('src')) return;
+    next.setAttribute('loading', 'lazy');
+    out.appendChild(next);
+    return;
+  }
+  el.childNodes.forEach((child) => walk(child, next, opts));
   out.appendChild(next);
 }
 
 /** Strip unsafe tags/attrs for synopsis HTML stored from the writer editor. */
-export function sanitizeRichHtml(html: string): string {
+export function sanitizeRichHtml(html: string, opts: SanitizeOptions = {}): string {
   if (!html?.trim()) return '';
   const doc = new DOMParser().parseFromString(html, 'text/html');
   const frag = document.createDocumentFragment();
-  doc.body.childNodes.forEach((child) => walk(child, frag));
+  doc.body.childNodes.forEach((child) => walk(child, frag, opts));
   const wrap = document.createElement('div');
   wrap.appendChild(frag);
   return wrap.innerHTML;
@@ -87,9 +107,9 @@ export function escapeHtml(text: string): string {
 }
 
 /** Convert legacy plain-text synopsis into simple HTML for the editor. */
-export function plainTextToRichHtml(raw: string): string {
+export function plainTextToRichHtml(raw: string, opts: SanitizeOptions = {}): string {
   if (!raw.trim()) return '';
-  if (/<[a-z][\s\S]*>/i.test(raw)) return sanitizeRichHtml(raw);
+  if (/<[a-z][\s\S]*>/i.test(raw)) return sanitizeRichHtml(raw, opts);
   return raw
     .split(/\n{2,}/)
     .map((block) => `<p>${escapeHtml(block).replace(/\n/g, '<br>')}</p>`)

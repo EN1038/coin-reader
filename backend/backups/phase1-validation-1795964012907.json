@@ -1,0 +1,142 @@
+{
+  "created_at": "2026-11-29T14:53:32.906Z",
+  "summary": {
+    "PASS": 17,
+    "BLOCKED": 1,
+    "FAIL": 3
+  },
+  "admin_id_prefix": "469e30ca",
+  "reader_id_prefix": "8aea71e9",
+  "item_frame_id": "07632f48-c06d-4e31-841c-3ba36c7e75e3",
+  "item_bg_id": "4189f456-c340-459b-8180-b15af3054d35",
+  "frame_slug": "phase1-test-frame-1795964008768",
+  "bg_slug": "phase1-test-bg-1795964008768",
+  "results": [
+    {
+      "area": "schema",
+      "name": "profiles.profile_frame",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "area": "schema",
+      "name": "collection_items",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "area": "schema",
+      "name": "reader_qualified_reads",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "area": "schema",
+      "name": "storage bucket collection-assets",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "area": "schema",
+      "name": "legacy templates seeded",
+      "status": "PASS",
+      "detail": "count=4"
+    },
+    {
+      "area": "setup",
+      "name": "find superadmin",
+      "status": "PASS",
+      "detail": "found"
+    },
+    {
+      "area": "setup",
+      "name": "test reader profiles",
+      "status": "PASS",
+      "detail": "reader=8aea71e9…"
+    },
+    {
+      "area": "setup",
+      "name": "published manga chapter",
+      "status": "PASS",
+      "detail": "1ad251d1"
+    },
+    {
+      "area": "setup",
+      "name": "published novel chapter",
+      "status": "BLOCKED",
+      "detail": "none"
+    },
+    {
+      "area": "flags",
+      "name": "enable collection flags",
+      "status": "PASS",
+      "detail": "{\"collection_enabled\":true,\"qualified_reads_enabled\":true,\"profile_collection_picker_enabled\":true}"
+    },
+    {
+      "area": "catalog",
+      "name": "admin upsert frame",
+      "status": "PASS",
+      "detail": "phase1-test-frame-1795964008768"
+    },
+    {
+      "area": "catalog",
+      "name": "admin upsert background",
+      "status": "PASS",
+      "detail": "phase1-test-bg-1795964008768"
+    },
+    {
+      "area": "catalog",
+      "name": "discoverable lists public approved",
+      "status": "FAIL",
+      "detail": ""
+    },
+    {
+      "area": "grant",
+      "name": "manual grant creates ownership",
+      "status": "PASS",
+      "detail": "{\"item_id\":\"07632f48-c06d-4e31-841c-3ba36c7e75e3\",\"user_id\":\"8aea71e9-e688-46ae-95d3-92506fda1fb6\",\"grant_id\":\"a76bc4ec-8e03-4f4f-abec-11d75f2985cc\",\"replayed\":false,\"ownership_id\":\"4a417f84-7da2-491d-ae26-5b1fe91502ea\",\"active_grant_count\":1}"
+    },
+    {
+      "area": "grant",
+      "name": "idempotent replay",
+      "status": "PASS",
+      "detail": "{\"item_id\":\"07632f48-c06d-4e31-841c-3ba36c7e75e3\",\"user_id\":\"8aea71e9-e688-46ae-95d3-92506fda1fb6\",\"grant_id\":\"a76bc4ec-8e03-4f4f-abec-11d75f2985cc\",\"replayed\":true,\"ownership_id\":\"4a417f84-7da2-491d-ae26-5b1fe91502ea\",\"active_grant_count\":1}"
+    },
+    {
+      "area": "grant",
+      "name": "distinct grant keys stack",
+      "status": "PASS",
+      "detail": "counts=1,2,3"
+    },
+    {
+      "area": "history",
+      "name": "admin list grants for user",
+      "status": "FAIL",
+      "detail": "n=0"
+    },
+    {
+      "area": "equipment",
+      "name": "equip owned frame",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "area": "equipment",
+      "name": "public equipment exposes frame",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "area": "equipment",
+      "name": "unequip frame",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "area": "suite",
+      "name": "fatal error",
+      "status": "FAIL",
+      "detail": "UNAUTHORIZED"
+    }
+  ]
+}

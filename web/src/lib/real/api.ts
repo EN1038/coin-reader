@@ -5048,7 +5048,7 @@ function mapAdminLedgerRow(row: Record<string, unknown>) {
 function mapLegalPage(row: Record<string, unknown>): LegalPageDoc {
   const idRaw = String(row.id ?? 'tos');
   const id: LegalPageId =
-    idRaw === 'privacy' || idRaw === 'coins' || idRaw === 'tos' || idRaw === 'writer'
+    idRaw === 'privacy' || idRaw === 'coins' || idRaw === 'tos' || idRaw === 'writer' || idRaw === 'guide'
       ? idRaw
       : 'tos';
   return {

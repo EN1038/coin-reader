@@ -1,0 +1,6 @@
+{
+  "created_at": "2026-11-29T14:50:36.008Z",
+  "owner_confirmed_test_env": true,
+  "note": "Pre-apply backup of schema metadata and sample cosmetic frame fields. No secrets included.",
+  "out_dir": "C:\\Users\\USER\\Projects\\coin-master\\coin-reader\\backend\\backups\\pre-twilight-apply-2026-11-29T14-50-34-381Z"
+}

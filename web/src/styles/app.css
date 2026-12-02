@@ -1197,6 +1197,7 @@ html[data-theme="dark"] .stars .off{color:#334155}
 .legal h3,.legal-body h3{font-size:14px;margin:14px 0 6px;color:var(--text)}
 .legal p,.legal li,.legal-body p,.legal-body li{margin-bottom:8px;color:var(--text-muted)}
 .legal ul,.legal-body ul{padding-left:20px}
+.legal-body img{display:block;max-width:100%;height:auto;margin:10px 0;border-radius:8px}
 .legal strong,.legal-body strong{color:var(--text);font-weight:600}
 .legal .callout,.legal-body .callout{
   background:var(--note-bg);border:1px solid color-mix(in srgb, var(--accent-coin) 45%, var(--line));border-radius:var(--r-md);
@@ -5701,6 +5702,14 @@ html[data-theme='dark'] .cm-detail-stars .ic-star-off,
 .site-footer-tagline{
   margin:0;font-size:13px;line-height:1.5;color:var(--text-muted);
 }
+.site-footer-guide{
+  display:inline-flex;align-items:center;gap:8px;margin-top:4px;
+  padding:8px 14px;border:1px solid var(--line);border-radius:999px;
+  font-size:13px;font-weight:600;line-height:1;color:var(--text);
+  transition:color var(--dur-1) var(--ease),border-color var(--dur-1) var(--ease);
+}
+.site-footer-guide:hover,
+.site-footer-guide:focus-visible{color:var(--primary);border-color:var(--primary)}
 .site-footer-cols{
   display:grid;gap:20px;
   grid-template-columns:repeat(2,minmax(0,1fr));

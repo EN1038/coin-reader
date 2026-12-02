@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { CONTACT_EMAIL, LEGAL_ENTITY_NAME, PRODUCT_NAME } from '../lib/brand';
 import { BrandLogo } from './BrandAssets';
+import { IconBook } from './icons';
 
 export function SiteFooter() {
   return (
@@ -13,6 +14,10 @@ export function SiteFooter() {
           <p className="site-footer-tagline">
             แพลตฟอร์มอ่านคอมิก · ปลดล็อกตอนด้วย Gold · Creator รับรายได้เป็น Diamond
           </p>
+          <Link to="/guide" className="site-footer-guide">
+            <IconBook size={16} />
+            <span>คู่มือการใช้งาน</span>
+          </Link>
         </div>
 
         <nav className="site-footer-cols" aria-label="ลิงก์ท้ายเว็บ">

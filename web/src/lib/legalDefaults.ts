@@ -97,6 +97,13 @@ export const LEGAL_PAGE_DEFAULTS: Record<LegalPageId, LegalPageDoc> = {
     effective_label: '',
     body_html: buildWriterPolicyHtml(),
   },
+  guide: {
+    id: 'guide',
+    title: 'คู่มือการใช้งาน',
+    version: 'guide-v1',
+    effective_label: '',
+    body_html: '<p>กำลังจัดทำคู่มือการใช้งาน — เร็ว ๆ นี้</p>',
+  },
 };
 
 export function isPlaceholderLegalBody(html: string | null | undefined): boolean {

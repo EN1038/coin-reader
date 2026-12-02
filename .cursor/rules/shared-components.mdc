@@ -1,0 +1,32 @@
+---
+description: Reuse shared UI components; check before inventing; keep one control family
+alwaysApply: true
+---
+
+# Shared components first
+
+Whenever writing or editing UI (pages, forms, toolbars, reader, writer, admin):
+
+1. **Look first** in `web/src/components/` (and `icons.tsx`) for an existing component that already does the job — search, text field, switch/toggle, toast, password field, badges, modal pieces, etc.
+2. **Reuse it** if it fits. Prefer props / `variant` / `size` / `className` over a one-off copy in the page.
+3. **Extend carefully** if the existing component almost fits: add optional props or variants that keep current call sites working. Do **not** change defaults or visuals in a way that breaks other screens that already use it.
+4. **Create only when missing**: if no shared component exists, add a new one under `web/src/components/`, style it for light + dark, then use that everywhere for the same control type.
+5. **One family per control**: the same UX pattern must use the same component across the app (e.g. all search boxes → `SearchInput` / `TextInput`; all dropdowns → `Select`; all on/off toggles → `Switch`; toasts → `toast` from `Toast.tsx`; icons → `icons.tsx`). Do not leave parallel ad-hoc `<input>` / `<select>` / checkbox / emoji implementations for the same pattern when a shared component exists.
+
+Before finishing a UI change, scan related screens (writer / admin / auth / reader) and migrate obvious duplicates of the same control to the shared component when cheap and safe.
+
+```tsx
+// ❌ BAD — page-local checkbox when Switch exists
+<input type="checkbox" checked={on} onChange={...} />
+
+// ❌ BAD — raw search input when SearchInput exists
+<input className="my-search" placeholder="ค้นหา..." />
+
+// ✅ GOOD
+import { Select } from '../components/Select';
+import { Switch } from '../components/Switch';
+import { SearchInput } from '../components/TextInput';
+<SearchInput value={q} onChange={(e) => setQ(e.target.value)} placeholder="ค้นหา..." />
+<Select value={kind} onChange={setKind} options={[{ value: 'manga', label: 'มังงะ' }]} aria-label="ประเภท" />
+<Switch checked={on} onChange={setOn} aria-label="เปิด" />
+```

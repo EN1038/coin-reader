@@ -1,0 +1,153 @@
+{
+  "created_at": "2026-11-29T14:55:25.357Z",
+  "summary": {
+    "PASS": 22,
+    "FAIL": 1
+  },
+  "admin_id_prefix": "469e30ca",
+  "reader_id_prefix": "8aea71e9",
+  "item_frame_id": "28b2f61d-9ff5-498f-9967-9639ff72e019",
+  "item_bg_id": "7c14a05a-c345-46a2-8578-3ff39358e18a",
+  "frame_slug": "phase1-test-frame-1795964118935",
+  "bg_slug": "phase1-test-bg-1795964118935",
+  "results": [
+    {
+      "area": "schema",
+      "name": "profiles.profile_frame",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "area": "schema",
+      "name": "collection_items",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "area": "schema",
+      "name": "reader_qualified_reads",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "area": "schema",
+      "name": "storage bucket collection-assets",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "area": "schema",
+      "name": "legacy templates seeded",
+      "status": "PASS",
+      "detail": "count=4"
+    },
+    {
+      "area": "setup",
+      "name": "find superadmin",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "area": "setup",
+      "name": "test reader profiles",
+      "status": "PASS",
+      "detail": "reader=8aea71e9…"
+    },
+    {
+      "area": "setup",
+      "name": "published manga chapter",
+      "status": "PASS",
+      "detail": "1ad251d1"
+    },
+    {
+      "area": "setup",
+      "name": "published novel chapter",
+      "status": "PASS",
+      "detail": "bebbfac9"
+    },
+    {
+      "area": "flags",
+      "name": "enable collection flags",
+      "status": "PASS",
+      "detail": "{\"collection_enabled\":true,\"qualified_reads_enabled\":true,\"profile_collection_picker_enabled\":true}"
+    },
+    {
+      "area": "catalog",
+      "name": "admin upsert frame",
+      "status": "PASS",
+      "detail": "phase1-test-frame-1795964118935"
+    },
+    {
+      "area": "catalog",
+      "name": "admin upsert background",
+      "status": "PASS",
+      "detail": "phase1-test-bg-1795964118935"
+    },
+    {
+      "area": "catalog",
+      "name": "discoverable lists public approved",
+      "status": "PASS",
+      "detail": "n=1"
+    },
+    {
+      "area": "grant",
+      "name": "manual grant creates ownership",
+      "status": "PASS",
+      "detail": "{\"item_id\":\"28b2f61d-9ff5-498f-9967-9639ff72e019\",\"user_id\":\"8aea71e9-e688-46ae-95d3-92506fda1fb6\",\"grant_id\":\"28eb4f53-8cd0-4ef1-97c9-3884e9f634ee\",\"replayed\":false,\"ownership_id\":\"410672c1-1009-4f51-bb13-988b706f0ad9\",\"active_grant_count\":1}"
+    },
+    {
+      "area": "grant",
+      "name": "idempotent replay",
+      "status": "PASS",
+      "detail": "{\"item_id\":\"28b2f61d-9ff5-498f-9967-9639ff72e019\",\"user_id\":\"8aea71e9-e688-46ae-95d3-92506fda1fb6\",\"grant_id\":\"28eb4f53-8cd0-4ef1-97c9-3884e9f634ee\",\"replayed\":true,\"ownership_id\":\"410672c1-1009-4f51-bb13-988b706f0ad9\",\"active_grant_count\":1}"
+    },
+    {
+      "area": "grant",
+      "name": "distinct grant keys stack",
+      "status": "PASS",
+      "detail": "counts=1,2,3"
+    },
+    {
+      "area": "history",
+      "name": "admin list grants for user",
+      "status": "PASS",
+      "detail": "n=4"
+    },
+    {
+      "area": "equipment",
+      "name": "equip owned frame",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "area": "equipment",
+      "name": "public equipment exposes frame",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "area": "equipment",
+      "name": "unequip frame",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "area": "ownership",
+      "name": "list owned as self",
+      "status": "PASS",
+      "detail": "n=2"
+    },
+    {
+      "area": "security",
+      "name": "non-owner equip rejected",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "area": "suite",
+      "name": "fatal error",
+      "status": "FAIL",
+      "detail": "current transaction is aborted, commands ignored until end of transaction block"
+    }
+  ]
+}

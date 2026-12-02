@@ -1,0 +1,717 @@
+[
+  {
+    "schema": "public",
+    "name": "admin_adjust_wallet",
+    "args": "p_user uuid, p_delta integer, p_reason text"
+  },
+  {
+    "schema": "public",
+    "name": "admin_approve_chapter",
+    "args": "p_chapter uuid"
+  },
+  {
+    "schema": "public",
+    "name": "admin_approve_work",
+    "args": "p_work uuid"
+  },
+  {
+    "schema": "public",
+    "name": "admin_category_work_counts",
+    "args": ""
+  },
+  {
+    "schema": "public",
+    "name": "admin_create_writer_tier_def",
+    "args": "p_label text, p_fee_bps integer, p_promote_target integer, p_maintain_need integer, p_payouts_per_month integer, p_payout_min integer, p_payout_max integer, p_can_promo_banner boolean"
+  },
+  {
+    "schema": "public",
+    "name": "admin_crm_issue_winback_code",
+    "args": "p_user uuid, p_gold numeric, p_label text, p_notify boolean"
+  },
+  {
+    "schema": "public",
+    "name": "admin_dashboard_stats",
+    "args": ""
+  },
+  {
+    "schema": "public",
+    "name": "admin_delete_writer_tier_def",
+    "args": "p_id text"
+  },
+  {
+    "schema": "public",
+    "name": "admin_get_payout_platform_settings",
+    "args": ""
+  },
+  {
+    "schema": "public",
+    "name": "admin_grant_gold",
+    "args": "p_user uuid, p_amount numeric, p_reason text, p_count_cycle boolean"
+  },
+  {
+    "schema": "public",
+    "name": "admin_list_activity",
+    "args": "p_q text, p_action text, p_limit integer"
+  },
+  {
+    "schema": "public",
+    "name": "admin_list_author_works",
+    "args": "p_author uuid"
+  },
+  {
+    "schema": "public",
+    "name": "admin_list_coin_packs",
+    "args": ""
+  },
+  {
+    "schema": "public",
+    "name": "admin_list_comments",
+    "args": "p_status text, p_q text, p_limit integer"
+  },
+  {
+    "schema": "public",
+    "name": "admin_list_gold_promo_codes",
+    "args": ""
+  },
+  {
+    "schema": "public",
+    "name": "admin_list_ledger",
+    "args": "p_limit integer"
+  },
+  {
+    "schema": "public",
+    "name": "admin_list_legal_pages",
+    "args": ""
+  },
+  {
+    "schema": "public",
+    "name": "admin_list_near_topup_threshold",
+    "args": "p_kind text"
+  },
+  {
+    "schema": "public",
+    "name": "admin_list_payments",
+    "args": "p_limit integer"
+  },
+  {
+    "schema": "public",
+    "name": "admin_list_payouts",
+    "args": "p_status text"
+  },
+  {
+    "schema": "public",
+    "name": "admin_list_reader_crm_cohort",
+    "args": "p_kind text, p_days integer, p_limit integer, p_min_gold numeric"
+  },
+  {
+    "schema": "public",
+    "name": "admin_list_reader_rank_defs",
+    "args": ""
+  },
+  {
+    "schema": "public",
+    "name": "admin_list_reports",
+    "args": "p_status text"
+  },
+  {
+    "schema": "public",
+    "name": "admin_list_takedowns",
+    "args": "p_status text"
+  },
+  {
+    "schema": "public",
+    "name": "admin_list_topup_cycles",
+    "args": "p_limit integer"
+  },
+  {
+    "schema": "public",
+    "name": "admin_list_users",
+    "args": ""
+  },
+  {
+    "schema": "public",
+    "name": "admin_list_works",
+    "args": ""
+  },
+  {
+    "schema": "public",
+    "name": "admin_mock_pay_payout",
+    "args": "p_payout uuid, p_note text"
+  },
+  {
+    "schema": "public",
+    "name": "admin_moderation_counts",
+    "args": ""
+  },
+  {
+    "schema": "public",
+    "name": "admin_notify_reader",
+    "args": "p_user uuid, p_title text, p_body text"
+  },
+  {
+    "schema": "public",
+    "name": "admin_notify_writer_issue",
+    "args": "p_author uuid, p_work uuid, p_chapter uuid, p_message text"
+  },
+  {
+    "schema": "public",
+    "name": "admin_reject_chapter",
+    "args": "p_chapter uuid, p_note text"
+  },
+  {
+    "schema": "public",
+    "name": "admin_reject_work",
+    "args": "p_work uuid, p_note text"
+  },
+  {
+    "schema": "public",
+    "name": "admin_reset_topup_cycle",
+    "args": "p_user uuid, p_reason text"
+  },
+  {
+    "schema": "public",
+    "name": "admin_review_author",
+    "args": "p_author uuid, p_decision text, p_reason text"
+  },
+  {
+    "schema": "public",
+    "name": "admin_review_payout",
+    "args": "p_payout uuid, p_status text, p_note text"
+  },
+  {
+    "schema": "public",
+    "name": "admin_review_report",
+    "args": "p_id uuid, p_status text, p_note text"
+  },
+  {
+    "schema": "public",
+    "name": "admin_review_takedown",
+    "args": "p_id uuid, p_status text, p_note text"
+  },
+  {
+    "schema": "public",
+    "name": "admin_set_author_status",
+    "args": "p_author uuid, p_status text, p_reason text"
+  },
+  {
+    "schema": "public",
+    "name": "admin_set_comment_status",
+    "args": "p_comment uuid, p_status text, p_note text"
+  },
+  {
+    "schema": "public",
+    "name": "admin_set_profile_crm",
+    "args": "p_user uuid, p_notes text, p_tags text[]"
+  },
+  {
+    "schema": "public",
+    "name": "admin_set_topup_deal",
+    "args": "p_user uuid, p_deal text"
+  },
+  {
+    "schema": "public",
+    "name": "admin_set_work_status",
+    "args": "p_work uuid, p_status text, p_note text"
+  },
+  {
+    "schema": "public",
+    "name": "admin_set_writer_tier",
+    "args": "p_author uuid, p_tier text, p_reason text, p_lock_months integer"
+  },
+  {
+    "schema": "public",
+    "name": "admin_topup_cycle_report",
+    "args": ""
+  },
+  {
+    "schema": "public",
+    "name": "admin_update_payout_platform_settings",
+    "args": "p_minimum_payout numeric, p_payout_extra_fee numeric, p_hold_days integer, p_diamond_to_gold_rate numeric"
+  },
+  {
+    "schema": "public",
+    "name": "admin_update_topup_cycle_settings",
+    "args": "p_patch jsonb"
+  },
+  {
+    "schema": "public",
+    "name": "admin_upsert_coin_pack",
+    "args": "p_id uuid, p_name text, p_coins numeric, p_bonus_coins numeric, p_amount_thb numeric, p_active boolean, p_bonus_claim_limit integer"
+  },
+  {
+    "schema": "public",
+    "name": "admin_upsert_gold_promo_code",
+    "args": "p_code text, p_label text, p_gold_per_redeem numeric, p_total_gold_limit numeric, p_active boolean, p_max_users integer, p_allowed_emails text[]"
+  },
+  {
+    "schema": "public",
+    "name": "admin_upsert_legal_page",
+    "args": "p_id text, p_title text, p_version text, p_effective_label text, p_body_html text"
+  },
+  {
+    "schema": "public",
+    "name": "admin_upsert_reader_rank_def",
+    "args": "p_id text, p_label text, p_min_lifetime numeric, p_min_cycles integer, p_frame text, p_sort_order integer, p_bonus_percent numeric"
+  },
+  {
+    "schema": "public",
+    "name": "admin_upsert_writer_deal_code",
+    "args": "p_code text, p_label text, p_tier text, p_lock_months integer, p_active boolean, p_note text"
+  },
+  {
+    "schema": "public",
+    "name": "admin_upsert_writer_deal_code",
+    "args": "p_code text, p_label text, p_tier text, p_lock_months integer, p_active boolean, p_status text, p_note text"
+  },
+  {
+    "schema": "public",
+    "name": "admin_upsert_writer_tier_def",
+    "args": "p_id text, p_label text, p_promote_target integer, p_maintain_need integer, p_fee_bps integer, p_payouts_per_month integer, p_payout_min integer, p_payout_max integer, p_can_promo_banner boolean"
+  },
+  {
+    "schema": "public",
+    "name": "admin_verify_author_bank",
+    "args": "p_document uuid, p_note text"
+  },
+  {
+    "schema": "public",
+    "name": "apply_reader_topup_cycle",
+    "args": "p_user uuid, p_paid_amount numeric, p_source_tx uuid"
+  },
+  {
+    "schema": "public",
+    "name": "apply_referral_code",
+    "args": "p_code text"
+  },
+  {
+    "schema": "public",
+    "name": "audit_change",
+    "args": ""
+  },
+  {
+    "schema": "public",
+    "name": "author_fee_bps",
+    "args": "p_author uuid"
+  },
+  {
+    "schema": "public",
+    "name": "author_follow_toggle",
+    "args": "p_author uuid"
+  },
+  {
+    "schema": "public",
+    "name": "author_public_card",
+    "args": "p_author uuid"
+  },
+  {
+    "schema": "public",
+    "name": "author_record_sale",
+    "args": "p_author uuid, p_gold numeric"
+  },
+  {
+    "schema": "public",
+    "name": "author_set_banner",
+    "args": "p_url text, p_path text"
+  },
+  {
+    "schema": "public",
+    "name": "author_set_profile",
+    "args": "p_bio text, p_display_name text"
+  },
+  {
+    "schema": "public",
+    "name": "can_author_manage_work",
+    "args": "p_author_id uuid"
+  },
+  {
+    "schema": "public",
+    "name": "can_read_chapter",
+    "args": "p_chapter uuid"
+  },
+  {
+    "schema": "public",
+    "name": "chapter_visible",
+    "args": "p_chapter uuid"
+  },
+  {
+    "schema": "public",
+    "name": "check_balanced",
+    "args": ""
+  },
+  {
+    "schema": "public",
+    "name": "check_in_calendar",
+    "args": ""
+  },
+  {
+    "schema": "public",
+    "name": "check_ledger_insert",
+    "args": ""
+  },
+  {
+    "schema": "public",
+    "name": "claim_check_in",
+    "args": ""
+  },
+  {
+    "schema": "public",
+    "name": "close_my_account",
+    "args": ""
+  },
+  {
+    "schema": "public",
+    "name": "convert_diamond_to_gold",
+    "args": "p_amount numeric"
+  },
+  {
+    "schema": "public",
+    "name": "credit_referral_reward",
+    "args": "p_referee uuid, p_paid_coins numeric, p_source_tx uuid"
+  },
+  {
+    "schema": "public",
+    "name": "demo_admin_review_author",
+    "args": "p_author uuid, p_decision text, p_reason text"
+  },
+  {
+    "schema": "public",
+    "name": "ensure_author_tier_state",
+    "args": "p_author uuid"
+  },
+  {
+    "schema": "public",
+    "name": "ensure_referral_code",
+    "args": ""
+  },
+  {
+    "schema": "public",
+    "name": "get_legal_page",
+    "args": "p_id text"
+  },
+  {
+    "schema": "public",
+    "name": "guard_chapter",
+    "args": ""
+  },
+  {
+    "schema": "public",
+    "name": "hide_chapter",
+    "args": "p_chapter uuid"
+  },
+  {
+    "schema": "public",
+    "name": "is_admin",
+    "args": "p_role text"
+  },
+  {
+    "schema": "public",
+    "name": "is_blocked_from_commenting",
+    "args": "p_chapter uuid, p_work uuid"
+  },
+  {
+    "schema": "public",
+    "name": "list_active_coin_packs",
+    "args": ""
+  },
+  {
+    "schema": "public",
+    "name": "list_author_avatars",
+    "args": "p_author_ids uuid[]"
+  },
+  {
+    "schema": "public",
+    "name": "list_my_devices",
+    "args": ""
+  },
+  {
+    "schema": "public",
+    "name": "list_my_notifications",
+    "args": "p_limit integer"
+  },
+  {
+    "schema": "public",
+    "name": "log_chapter_edit",
+    "args": "p_chapter uuid, p_summary text"
+  },
+  {
+    "schema": "public",
+    "name": "lookup_writer_deal",
+    "args": "p_code text"
+  },
+  {
+    "schema": "public",
+    "name": "mark_my_notifications_read",
+    "args": ""
+  },
+  {
+    "schema": "public",
+    "name": "max_user_devices",
+    "args": ""
+  },
+  {
+    "schema": "public",
+    "name": "mock_topup",
+    "args": "p_user uuid, p_pack uuid, p_request uuid"
+  },
+  {
+    "schema": "public",
+    "name": "month_key_bangkok",
+    "args": "p_at timestamp with time zone"
+  },
+  {
+    "schema": "public",
+    "name": "my_referral_info",
+    "args": ""
+  },
+  {
+    "schema": "public",
+    "name": "my_wallet",
+    "args": ""
+  },
+  {
+    "schema": "public",
+    "name": "my_writer_finance",
+    "args": ""
+  },
+  {
+    "schema": "public",
+    "name": "on_auth_user",
+    "args": ""
+  },
+  {
+    "schema": "public",
+    "name": "owns_work",
+    "args": "p_work uuid"
+  },
+  {
+    "schema": "public",
+    "name": "publish_chapter",
+    "args": "p_chapter uuid, p_publish_at timestamp with time zone"
+  },
+  {
+    "schema": "public",
+    "name": "rate_work",
+    "args": "p_work uuid, p_stars integer"
+  },
+  {
+    "schema": "public",
+    "name": "reader_achievement",
+    "args": ""
+  },
+  {
+    "schema": "public",
+    "name": "reader_cosmetic_rank",
+    "args": "p_lifetime numeric, p_cycles integer"
+  },
+  {
+    "schema": "public",
+    "name": "reader_rank_label",
+    "args": "p_rank text"
+  },
+  {
+    "schema": "public",
+    "name": "reader_topup_cycle_status",
+    "args": ""
+  },
+  {
+    "schema": "public",
+    "name": "reader_verify_phone",
+    "args": "p_phone text"
+  },
+  {
+    "schema": "public",
+    "name": "record_chapter_view",
+    "args": "p_chapter uuid"
+  },
+  {
+    "schema": "public",
+    "name": "redeem_gold_promo_code",
+    "args": "p_code text"
+  },
+  {
+    "schema": "public",
+    "name": "register_user_device",
+    "args": "p_device_key text, p_label text, p_platform text, p_user_agent text"
+  },
+  {
+    "schema": "public",
+    "name": "reject_mutation",
+    "args": ""
+  },
+  {
+    "schema": "public",
+    "name": "reject_negative_tickets",
+    "args": ""
+  },
+  {
+    "schema": "public",
+    "name": "request_payout",
+    "args": "p_amount numeric, p_bank_document uuid, p_request uuid"
+  },
+  {
+    "schema": "public",
+    "name": "revoke_current_user_device",
+    "args": "p_device_key text"
+  },
+  {
+    "schema": "public",
+    "name": "revoke_other_user_devices",
+    "args": "p_keep_device_key text"
+  },
+  {
+    "schema": "public",
+    "name": "revoke_user_device",
+    "args": "p_device_id uuid"
+  },
+  {
+    "schema": "public",
+    "name": "rls_auto_enable",
+    "args": ""
+  },
+  {
+    "schema": "public",
+    "name": "soft_mock_topup_pack",
+    "args": "p_pack uuid, p_user uuid"
+  },
+  {
+    "schema": "public",
+    "name": "submit_chapter_for_review",
+    "args": "p_chapter uuid, p_publish_at timestamp with time zone"
+  },
+  {
+    "schema": "public",
+    "name": "submit_takedown",
+    "args": "p_work_url text, p_claim text, p_evidence text, p_reporter_name text, p_reporter_email text, p_reporter_phone text"
+  },
+  {
+    "schema": "public",
+    "name": "tip_writer",
+    "args": "p_work uuid, p_amount numeric"
+  },
+  {
+    "schema": "public",
+    "name": "touch_user_device",
+    "args": "p_device_key text"
+  },
+  {
+    "schema": "public",
+    "name": "unlock_chapter",
+    "args": "p_chapter uuid, p_expected_price numeric"
+  },
+  {
+    "schema": "public",
+    "name": "unlock_work",
+    "args": "p_work uuid, p_expected_price numeric"
+  },
+  {
+    "schema": "public",
+    "name": "wallet_balance",
+    "args": "p_user uuid"
+  },
+  {
+    "schema": "public",
+    "name": "work_visible",
+    "args": "p_work uuid"
+  },
+  {
+    "schema": "public",
+    "name": "writer_achievement",
+    "args": "p_author uuid"
+  },
+  {
+    "schema": "public",
+    "name": "writer_available",
+    "args": "p_author uuid"
+  },
+  {
+    "schema": "public",
+    "name": "writer_block_user",
+    "args": "p_user uuid, p_note text"
+  },
+  {
+    "schema": "public",
+    "name": "writer_list_blocks",
+    "args": "p_limit integer"
+  },
+  {
+    "schema": "public",
+    "name": "writer_list_comments",
+    "args": "p_status text, p_include_deleted boolean, p_limit integer"
+  },
+  {
+    "schema": "public",
+    "name": "writer_list_reports",
+    "args": "p_limit integer"
+  },
+  {
+    "schema": "public",
+    "name": "writer_require_author",
+    "args": ""
+  },
+  {
+    "schema": "public",
+    "name": "writer_sales_daily",
+    "args": "p_from timestamp with time zone, p_to timestamp with time zone"
+  },
+  {
+    "schema": "public",
+    "name": "writer_sales_history",
+    "args": "p_from timestamp with time zone, p_to timestamp with time zone, p_limit integer"
+  },
+  {
+    "schema": "public",
+    "name": "writer_save_work_access",
+    "args": "p_work_id uuid, p_require_phone boolean, p_country_mode text, p_country_codes text[]"
+  },
+  {
+    "schema": "public",
+    "name": "writer_set_chapter_content",
+    "args": "p_chapter uuid, p_body text"
+  },
+  {
+    "schema": "public",
+    "name": "writer_set_chapter_pages",
+    "args": "p_chapter uuid, p_paths text[]"
+  },
+  {
+    "schema": "public",
+    "name": "writer_set_comment_status",
+    "args": "p_comment uuid, p_status text, p_note text"
+  },
+  {
+    "schema": "public",
+    "name": "writer_tier_for_month_sales",
+    "args": "p_sales numeric"
+  },
+  {
+    "schema": "public",
+    "name": "writer_unblock_user",
+    "args": "p_user uuid"
+  },
+  {
+    "schema": "public",
+    "name": "writer_unlock_count",
+    "args": ""
+  },
+  {
+    "schema": "public",
+    "name": "writer_update_chapter",
+    "args": "p_chapter uuid, p_title text, p_description text, p_number integer, p_pricing text, p_coin_price integer, p_reading_format text, p_follow_to_read boolean"
+  },
+  {
+    "schema": "public",
+    "name": "writer_upsert_bank_document",
+    "args": "p_storage_path text"
+  },
+  {
+    "schema": "public",
+    "name": "writer_upsert_payout_profile",
+    "args": "p_method text, p_currency text, p_bank_name text, p_account_name text, p_bank_account_number text, p_crypto_network text, p_crypto_address text, p_accept_terms boolean"
+  },
+  {
+    "schema": "public",
+    "name": "writer_upsert_work",
+    "args": "p_payload jsonb"
+  }
+]

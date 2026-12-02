@@ -33,6 +33,7 @@ const STATIC_PATHS: Array<{ path: string; changefreq: string; priority: string }
   // TWILIGHT_COLLECTION_HIDDEN
   // { path: '/events', changefreq: 'weekly', priority: '0.6' },
   { path: '/help', changefreq: 'monthly', priority: '0.4' },
+  { path: '/guide', changefreq: 'monthly', priority: '0.4' },
   { path: '/legal/tos', changefreq: 'monthly', priority: '0.3' },
   { path: '/legal/privacy', changefreq: 'monthly', priority: '0.3' },
   { path: '/legal/coins', changefreq: 'monthly', priority: '0.3' },

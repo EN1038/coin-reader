@@ -26,6 +26,7 @@ import { ProfilePage } from './pages/ProfilePage';
 import { LegalTosPage } from './pages/LegalTosPage';
 import { LegalPrivacyPage } from './pages/LegalPrivacyPage';
 import { LegalCoinsPage } from './pages/LegalCoinsPage';
+import { GuidePage } from './pages/GuidePage';
 import { LegalTakedownPage } from './pages/LegalTakedownPage';
 import { HelpPage } from './pages/HelpPage';
 import { ReportPage } from './pages/ReportPage';
@@ -152,6 +153,7 @@ export default function App() {
             <Route path="me/settings/devices" element={<DevicesPage />} />
             <Route path="me/settings/delete" element={<DeleteAccountPage />} />
             <Route path="help" element={<HelpPage />} />
+            <Route path="guide" element={<GuidePage />} />
             <Route path="help/report" element={<ReportPage />} />
             <Route path="authors/:authorId" element={<AuthorPage />} />
             <Route path="legal/tos" element={<LegalTosPage />} />
