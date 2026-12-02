@@ -96,10 +96,22 @@ export function Select<T extends string>({
       const panel = listRef.current;
       if (!root) return;
       const trigger = root.getBoundingClientRect();
-      const panelH = panel?.offsetHeight || 280;
       const minW = trigger.width;
       const maxW = Math.min(360, window.innerWidth - 16);
-      const width = Math.max(minW, Math.min(maxW, panel?.scrollWidth || minW));
+      // Natural content width must not depend on the width we applied last time
+      // (scrollWidth feedback made the panel shrink/grow on every scroll).
+      let naturalW = minW;
+      if (panel) {
+        const prevWidth = panel.style.width;
+        const prevMinWidth = panel.style.minWidth;
+        panel.style.width = 'max-content';
+        panel.style.minWidth = '0';
+        naturalW = Math.ceil(panel.getBoundingClientRect().width);
+        panel.style.width = prevWidth;
+        panel.style.minWidth = prevMinWidth;
+      }
+      const panelH = panel?.offsetHeight || 280;
+      const width = Math.max(minW, Math.min(maxW, naturalW));
       let left = trigger.left;
       left = Math.max(8, Math.min(left, window.innerWidth - width - 8));
       const gap = 6;
@@ -110,12 +122,17 @@ export function Select<T extends string>({
         : Math.min(trigger.bottom + gap, window.innerHeight - 8);
       setPanelPos({ top, left, width });
     }
+    function onScroll(e: Event) {
+      // Scrolling the option list itself must not re-measure / resize the panel.
+      if (e.target instanceof Node && listRef.current?.contains(e.target)) return;
+      measure();
+    }
     measure();
     window.addEventListener('resize', measure);
-    window.addEventListener('scroll', measure, true);
+    window.addEventListener('scroll', onScroll, true);
     return () => {
       window.removeEventListener('resize', measure);
-      window.removeEventListener('scroll', measure, true);
+      window.removeEventListener('scroll', onScroll, true);
     };
   }, [open, filtered, searchable, query]);
 
