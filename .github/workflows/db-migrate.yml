@@ -1,0 +1,72 @@
+name: DB migrate
+
+# ใช้ runner ใน supabase/db-migrate.mjs รัน migration ใหม่ใน supabase/migrations/
+# - PR: ตรวจชื่อไฟล์/ลำดับ/ข้อห้ามเท่านั้น (ไม่แตะฐานข้อมูล)
+# - push เข้า main (หรือกดรันเอง): รันไฟล์ที่ยังไม่เคยรันบน production
+# ต้องตั้ง secret SUPABASE_DB_URL ใน environment "production" (connection string แบบ session pooler, port 5432)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'supabase/**'
+      - '.github/workflows/db-migrate.yml'
+  pull_request:
+    paths:
+      - 'supabase/**'
+      - '.github/workflows/db-migrate.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: db-migrate-production
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Migration files check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Check migration file rules
+        run: node supabase/db-migrate.mjs --check
+
+  apply:
+    name: Apply migrations to production
+    needs: check
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    environment: production
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: supabase/package-lock.json
+
+      - name: Install runner dependencies
+        run: npm ci
+        working-directory: supabase
+
+      - name: Show pending migrations
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: node db-migrate.mjs --dry-run
+        working-directory: supabase
+
+      - name: Apply pending migrations
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: node db-migrate.mjs
+        working-directory: supabase
