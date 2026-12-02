@@ -12,9 +12,10 @@
     "test:auth-session": "node --experimental-strip-types scripts/auth-session.test.ts",
     "test:takedown": "node --experimental-strip-types scripts/takedown-notice.test.ts",
     "test:errors": "node --experimental-strip-types scripts/error-translate.test.ts",
+    "test:error-parity": "node --experimental-strip-types scripts/error-parity.test.ts",
     "check:errors": "node scripts/check-error-usage.mjs src",
     "test:omise-security": "vitest run --config vitest.config.ts",
-    "test": "npm run test:auth-session && npm run test:takedown && npm run test:errors && npm run check:errors && npm run test:omise-security"
+    "test": "npm run test:auth-session && npm run test:takedown && npm run test:errors && npm run test:error-parity && npm run check:errors && npm run test:omise-security"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.119.0",

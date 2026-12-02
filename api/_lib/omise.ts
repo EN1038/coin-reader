@@ -287,8 +287,20 @@ export async function verifyOmiseWebhookSignature(
   return candidates.some((c) => timingSafeEqualStr(c, expected));
 }
 
+/**
+ * ตอบ JSON — error response (`ok:false`) ทุกครั้งจะมี `request_id` (error-messages spec §3.10)
+ * ฝั่ง client เก็บเป็น serverRequestId เพื่อเชื่อม log ฝั่ง client กับ log ฝั่ง Vercel
+ */
 export function json(data: unknown, status = 200, extraHeaders?: HeadersInit): Response {
-  return new Response(JSON.stringify(data), {
+  let body: unknown = data;
+  if (data && typeof data === 'object' && (data as { ok?: unknown }).ok === false) {
+    const requestId = (data as { request_id?: unknown }).request_id ?? globalThis.crypto.randomUUID().replace(/-/g, '').slice(0, 16);
+    body = { ...(data as object), request_id: requestId };
+    if (status >= 500) {
+      console.error(JSON.stringify({ level: 'error', request_id: requestId, status, error: (data as { error?: unknown }).error ?? null }));
+    }
+  }
+  return new Response(JSON.stringify(body), {
     status,
     headers: {
       'Content-Type': 'application/json; charset=utf-8',
