@@ -140,7 +140,7 @@ export function WriterRegisterPage() {
     };
     const invalid = validateLightApply(payload);
     if (invalid) {
-      toast.error(invalid);
+      notifyCode(invalid);
       return;
     }
     setBusy(true);

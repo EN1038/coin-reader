@@ -422,7 +422,7 @@ export function WriterPayoutPage() {
   async function onSaveProfile(opts?: { bankBookPath?: string }) {
     const invalid = validatePayoutProfile(profile);
     if (invalid) {
-      toast.error(invalid);
+      notifyCode(invalid);
       return false;
     }
     if (!api.upsertPayoutProfile) {
@@ -459,15 +459,18 @@ export function WriterPayoutPage() {
       return;
     }
     if (amount < minPayout || amount > maxPayout) {
-      toast.error(`ถอนได้ ${minPayout.toLocaleString()}–${maxPayout.toLocaleString()} Diamond`);
+      notifyCode('VAL-166', { min: minPayout.toLocaleString(), max: maxPayout.toLocaleString() });
       return;
     }
     if (amount + payoutFee > available) {
-      toast.error(
-        payoutFee > 0
-          ? `AVAILABLE ไม่พอ — ถอน ${amount.toLocaleString('th-TH')} D ต้องมีอย่างน้อย ${(amount + payoutFee).toLocaleString('th-TH')} D`
-          : 'Diamond ที่ถอนได้ไม่พอ',
-      );
+      if (payoutFee > 0) {
+        notifyCode('VAL-199', {
+          amount: amount.toLocaleString('th-TH'),
+          total: (amount + payoutFee).toLocaleString('th-TH'),
+        });
+      } else {
+        notifyCode('VAL-169');
+      }
       return;
     }
 
@@ -496,11 +499,11 @@ export function WriterPayoutPage() {
       } else if (code.includes('AUTHOR_FUNDS_HELD') || code.includes('ยอดถูกระงับ')) {
         notifyCode('PAY-202');
       } else if (code.includes('BELOW_MINIMUM') || code.includes('PAYOUT_UNAVAILABLE')) {
-        toast.error(`ถอนได้ ${minPayout.toLocaleString()}–${maxPayout.toLocaleString()} Diamond หรือ AVAILABLE ไม่พอ`);
+        notifyCode('VAL-167', { min: minPayout.toLocaleString(), max: maxPayout.toLocaleString() });
       } else if (code.includes('PAYOUT_MONTHLY_LIMIT')) {
-        toast.error(`เกินโควต้าฟรี — ต้องมี AVAILABLE พอสำหรับค่าธรรมเนียม ${extraFee} D`);
+        notifyCode('VAL-168', { fee: extraFee });
       } else if (code.includes('INSUFFICIENT') || code.includes('AVAILABLE')) notifyCode('VAL-169');
-      else toast.error(code || 'ขอถอนไม่สำเร็จ');
+      else notifyError(err, { scope: 'payout' });
     } finally {
       setBusy(false);
     }
@@ -925,15 +928,18 @@ export function WriterPayoutPage() {
                     return;
                   }
                   if (amount < minPayout || amount > maxPayout) {
-                    toast.error(`ถอนได้ ${minPayout.toLocaleString()}–${maxPayout.toLocaleString()} Diamond`);
+                    notifyCode('VAL-166', { min: minPayout.toLocaleString(), max: maxPayout.toLocaleString() });
                     return;
                   }
                   if (amount + payoutFee > available) {
-                    toast.error(
-                      payoutFee > 0
-                        ? `AVAILABLE ไม่พอ — ถอน ${amount.toLocaleString('th-TH')} D ต้องมีอย่างน้อย ${(amount + payoutFee).toLocaleString('th-TH')} D`
-                        : 'Diamond ที่ถอนได้ไม่พอ',
-                    );
+                    if (payoutFee > 0) {
+                      notifyCode('VAL-199', {
+                        amount: amount.toLocaleString('th-TH'),
+                        total: (amount + payoutFee).toLocaleString('th-TH'),
+                      });
+                    } else {
+                      notifyCode('VAL-169');
+                    }
                     return;
                   }
                   issueOtp({ toast: false });

@@ -1,4 +1,5 @@
 import { LEGAL_ENTITY_NAME } from './brand';
+import type { ErrorCode } from './errors/codes';
 
 export const THAI_BANKS = [
   'กสิกรไทย',
@@ -83,20 +84,21 @@ export function digitsOnly(value: string): string {
   return value.replace(/\D/g, '');
 }
 
-export function validateLightApply(input: ApplyAuthorInput): string | null {
-  if (!input.display_name.trim()) return 'กรุณาระบุนามปากกา';
-  if (!input.accept_terms) return 'กรุณายอมรับข้อกำหนด Creator';
+/** คืนรหัสข้อผิดพลาดจาก catalog (ใช้ notifyCode) หรือ null ถ้าผ่าน */
+export function validateLightApply(input: ApplyAuthorInput): ErrorCode | null {
+  if (!input.display_name.trim()) return 'VAL-185';
+  if (!input.accept_terms) return 'VAL-186';
   const code = (input.marketing_code || '').trim();
-  if (!code) return 'กรุณาระบุรหัสแนะนำ (หากไม่มีใส่ 000)';
-  if (code.length > 40) return 'รหัสแนะนำยาวเกินไป';
+  if (!code) return 'VAL-187';
+  if (code.length > 40) return 'VAL-188';
   const url = (input.portfolio_url || '').trim();
-  if (!url) return 'กรุณาระบุลิงก์โซเชียล (Facebook / X ฯลฯ)';
-  if (url.length < 8) return 'ลิงก์โซเชียลไม่ถูกต้อง';
+  if (!url) return 'VAL-189';
+  if (url.length < 8) return 'VAL-190';
   try {
     const u = new URL(url);
-    if (!/^https?:$/.test(u.protocol)) return 'ลิงก์ต้องขึ้นต้นด้วย http หรือ https';
+    if (!/^https?:$/.test(u.protocol)) return 'VAL-016';
   } catch {
-    return 'ลิงก์โซเชียลไม่ถูกต้อง';
+    return 'VAL-190';
   }
   return null;
 }
@@ -106,26 +108,25 @@ export function payoutMinForMethod(_method: PayoutMethod): number {
   return 0;
 }
 
-export function validatePayoutProfile(input: WriterPayoutProfileInput): string | null {
-  if (!input.accept_terms) return 'กรุณายอมรับข้อตกลงและเงื่อนไขก่อนบันทึก';
-  if (input.method !== 'bank' && input.method !== 'crypto') return 'เลือกวิธีถอนเงิน';
+/** คืนรหัสข้อผิดพลาดจาก catalog (ใช้ notifyCode) หรือ null ถ้าผ่าน */
+export function validatePayoutProfile(input: WriterPayoutProfileInput): ErrorCode | null {
+  if (!input.accept_terms) return 'PAY-208';
+  if (input.method !== 'bank' && input.method !== 'crypto') return 'VAL-191';
   const name = input.account_name.trim();
-  if (name.length < 2) return 'กรุณาระบุชื่อบัญชี';
+  if (name.length < 2) return 'VAL-192';
 
   if (input.method === 'bank') {
-    if (input.currency !== 'THB') return 'สกุลเงินธนาคารรองรับเฉพาะบาท (THB)';
-    if (!input.bank_name.trim()) return 'เลือกธนาคาร';
+    if (input.currency !== 'THB') return 'VAL-193';
+    if (!input.bank_name.trim()) return 'VAL-194';
     const acct = digitsOnly(input.bank_account_number);
-    if (acct.length < 8 || acct.length > 15) return 'เลขบัญชีต้อง 8–15 หลัก';
+    if (acct.length < 8 || acct.length > 15) return 'VAL-195';
     return null;
   }
 
-  if (input.currency !== 'USDT') return 'คริปโตรองรับเฉพาะ USDT';
-  if (!CRYPTO_NETWORKS.includes(input.crypto_network as CryptoNetwork)) {
-    return 'เลือก Network (TRX / Polygon / Ethereum)';
-  }
+  if (input.currency !== 'USDT') return 'VAL-196';
+  if (!CRYPTO_NETWORKS.includes(input.crypto_network as CryptoNetwork)) return 'VAL-197';
   const addr = input.crypto_address.trim();
-  if (addr.length < 10) return 'กรุณาระบุ Address ให้ครบ';
+  if (addr.length < 10) return 'VAL-198';
   return null;
 }
 

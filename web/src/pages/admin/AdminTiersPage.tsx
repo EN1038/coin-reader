@@ -7,7 +7,7 @@ import { MockBanner } from '../../components/MockBanner';
 import { Select } from '../../components/Select';
 import { Switch } from '../../components/Switch';
 import { TextInput } from '../../components/TextInput';
-import { useApp, errMessage } from '../../context/AppContext';
+import { useApp } from '../../context/AppContext';
 import type {
   AdminUserRow,
   WriterDealCodeRow,
@@ -37,18 +37,6 @@ const LOCK_OPTIONS = [
   { value: '6', label: '6 เดือน' },
   { value: '12', label: '12 เดือน' },
 ] as const;
-
-function tierActionError(e: unknown) {
-  const msg = errMessage(e);
-  if (msg.includes('BASE_TIER_LOCKED')) return 'ระดับเริ่มต้น (t1) ลบไม่ได้';
-  if (msg.includes('LAST_TIER')) return 'ต้องเหลืออย่างน้อย 1 ระดับ';
-  if (msg.includes('TIER_IN_USE_AUTHORS')) return 'มี Creator ใช้อยู่ — ย้ายระดับก่อนลบ';
-  if (msg.includes('TIER_IN_USE_DEALS')) return 'มีรหัสดีลอ้างอิงอยู่ — เปลี่ยนดีลก่อนลบ';
-  if (msg.includes('TIER_IN_USE_HISTORY')) return 'มีประวัติใช้อยู่ — ลบไม่ได้';
-  if (msg.includes('TIER_LIMIT')) return 'ครบจำนวนระดับสูงสุดแล้ว';
-  if (msg.includes('TIER_NOT_FOUND')) return 'ไม่พบระดับนี้';
-  return msg;
-}
 
 function dealStatusLabel(status: WriterDealStatus) {
   if (status === 'suspended') return 'ระงับ';
@@ -151,7 +139,7 @@ export function AdminTiersPage() {
       await load();
       openEditDef(created);
     } catch (e) {
-      toast.error(tierActionError(e));
+      notifyError(e, { scope: 'tier' });
     } finally {
       setCreateBusy(false);
     }
@@ -175,7 +163,7 @@ export function AdminTiersPage() {
       if (editDef?.id === row.id) closeEditDef();
       await load();
     } catch (e) {
-      toast.error(tierActionError(e));
+      notifyError(e, { scope: 'tier' });
     } finally {
       setDeleteBusyId(null);
     }

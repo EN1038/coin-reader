@@ -9,7 +9,6 @@ import type {
 } from '../../lib/types';
 import { useSiteAsset } from '../../context/SiteAssetsContext';
 import { api } from '../../lib/supabase';
-import { errMessage } from '../../context/AppContext';
 import {
   CHAPTER_ARCHIVE_ACCEPT,
   chaptersFromArchive,
@@ -225,7 +224,7 @@ export function WriterChapterForm() {
         });
       }
       if (!drafts.length) {
-        toast.error(`ไม่พบภาพที่ใช้งานได้ใน ${kind}`);
+        notifyCode('VAL-159', { n: kind });
         setMultiDrafts([]);
         setMultiZipName('');
         return;
@@ -369,11 +368,8 @@ export function WriterChapterForm() {
       toast.ok(`สร้าง ${ok} ตอนแล้ว`);
       nav(`/writer/works/${work!.id}`);
     } catch (err) {
-      toast.error(
-        ok > 0
-          ? `${errMessage(err)} · สำเร็จไปแล้ว ${ok}/${total} ตอน`
-          : errMessage(err),
-      );
+      notifyError(err, { scope: 'chapterBatch' });
+      if (ok > 0) toast.info(`สำเร็จไปแล้ว ${ok}/${total} ตอน`);
     } finally {
       setProgress('');
       setSaving(false);

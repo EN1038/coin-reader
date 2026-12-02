@@ -500,7 +500,7 @@ function WrappedTab() {
     };
     for (const [k, v] of Object.entries(nums)) {
       const [lo, hi] = ranges[k];
-      if (!Number.isInteger(v) || v < lo || v > hi) { toast.error(`${k} ต้องเป็นจำนวนเต็ม ${lo}–${hi}`); return; }
+      if (!Number.isInteger(v) || v < lo || v > hi) { notifyCode('VAL-134', { field: k, min: lo, max: hi }); return; }
     }
     if (!draft.default_label_name.trim()) { notifyCode('VAL-135'); return; }
     setBusy(true);

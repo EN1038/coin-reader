@@ -271,7 +271,7 @@ export function AdminUsersPage() {
     const { target, next } = statusModal;
     const reason = modNote.trim();
     if (reason.length < 3) {
-      toast.error('กรอกเหตุผลอย่างน้อย 3 ตัวอักษร');
+      notifyCode('VAL-200');
       return;
     }
     const label = next === 'suspended' ? 'ระงับ' : 'แบน';

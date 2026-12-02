@@ -146,7 +146,7 @@ export function SeriesPage() {
         nav(`/auth/login?next=/works/${work.slug}`);
         return;
       }
-      toast.error(accessGate === 'country' ? 'เนื้อหานี้ถูกจำกัดตามประเทศของคุณ' : 'ต้องยืนยันเบอร์มือถือก่อนอ่าน');
+      notifyCode(accessGate === 'country' ? 'PERM-009' : 'PERM-010');
       return;
     }
     const state = episodeState(work, c, { unlocked: purchased[c.id], following: inShelf });

@@ -4,13 +4,14 @@ import { Checkbox } from '../components/Checkbox';
 import { MockBanner } from '../components/MockBanner';
 import { toast } from '../components/Toast';
 import { Topbar } from '../components/Topbar';
-import { useApp, errMessage } from '../context/AppContext';
+import { useApp } from '../context/AppContext';
 import {
   COPYRIGHT_CONTACT_PLACEHOLDER,
   copyrightContactIsPlaceholder,
   type CopyrightContact,
 } from '../lib/copyrightContact';
-import { TAKEDOWN_ERROR_TH, takedownNoticeError } from '../lib/takedownNotice';
+import { notifyError } from '../lib/errors';
+import { takedownNoticeError } from '../lib/takedownNotice';
 import { api, isMockMode } from '../lib/supabase';
 import { mockDb } from '../lib/mock/store';
 
@@ -55,7 +56,7 @@ export function LegalTakedownPage() {
       sworn,
     });
     if (problem) {
-      toast.error(TAKEDOWN_ERROR_TH[problem] || 'ข้อมูลไม่ครบ');
+      notifyError(problem, { scope: 'takedown' });
       return;
     }
     setBusy(true);
@@ -86,8 +87,7 @@ export function LegalTakedownPage() {
       setDoneId(id);
       toast.ok('รับคำขอ takedown แล้ว');
     } catch (err) {
-      const code = err instanceof Error ? err.message : '';
-      toast.error(TAKEDOWN_ERROR_TH[code] || errMessage(err) || 'บันทึกไม่สำเร็จ');
+      notifyError(err, { scope: 'takedown' });
     } finally {
       setBusy(false);
     }

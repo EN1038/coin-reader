@@ -3,7 +3,6 @@ import { useApp } from '../context/AppContext';
 import { Portal } from './Portal';
 import { Select } from './Select';
 import { TextInput } from './TextInput';
-import { toast } from './Toast';
 import { notifyCode } from '../lib/errors';
 
 type LimitMode = 'limited' | 'unlimited';
@@ -40,7 +39,7 @@ export function AutoUnlockSheet({
       return;
     }
     if (price != null && n < price) {
-      toast.error(`วงเงินต้องไม่น้อยกว่าราคาตอน (${price} Gold)`);
+      notifyCode('VAL-101', { n: price });
       return;
     }
     onConfirm(n);

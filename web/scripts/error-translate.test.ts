@@ -1,14 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
-import { toAppError, appErrorFromResponse, extractToken, isCode } from '../src/lib/errors/translate.ts';
+import { toAppError, isCode } from '../src/lib/errors/translate.ts';
 import { appErr } from '../src/lib/errors/AppError.ts';
-import { createErrorReporter, scrub } from '../src/lib/errors/report.ts';
-import {
-  ERRORS, RPC_TOKEN_TO_CODE, AUTH_CODE_TO_CODE, PG_CODE_TO_CODE, STORAGE_STATUS_TO_CODE,
-  HTTP_STATUS_TO_CODE, API_ERROR_TO_CODE, OMISE_FAILURE_TO_CODE, LEGACY_API_CODE_TO_CODE, SCOPE_OVERRIDES,
-} from '../src/lib/errors/codes.ts';
 
 // ---- จำลอง error ของ supabase-js (โครงสร้างเดียวกับของจริง) ----
 const authErr = (code: string, status: number, message: string, name = 'AuthApiError') =>
