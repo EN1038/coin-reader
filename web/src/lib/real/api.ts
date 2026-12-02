@@ -1,4 +1,5 @@
 import { ApiError } from '../types';
+import { toAppError } from '../errors/translate';
 import type { CoinReaderApi } from '../api';
 import { getSupabase } from '../supabase';
 import type {
@@ -845,10 +846,11 @@ export const realApi: CoinReaderApi = {
   async login(email, password) {
     const { error } = await sb().auth.signInWithPassword({ email, password });
     if (error) {
-      if (/not confirmed|email.*confirm/i.test(error.message)) {
+      const appErr = toAppError(error, { scope: 'login' });
+      if (appErr.code === 'AUTH-002') {
         throw new ApiError(401, 'EMAIL_PENDING', email.trim(), { email: email.trim() });
       }
-      throw new ApiError(401, 'UNAUTHORIZED', error.message);
+      throw appErr;
     }
     try {
       await enforceDeviceOrSignOut();
@@ -878,7 +880,7 @@ export const realApi: CoinReaderApi = {
       password,
       options: { data: { display_name: displayName, is_adult: isAdult, birth_date: birth } },
     });
-    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    if (error) throw toAppError(error, { scope: 'signup' });
     if (data.user) {
       const name = displayName.trim().slice(0, 80);
       const patch: { display_name?: string; is_adult: boolean; birth_date?: string | null } = {
@@ -911,7 +913,7 @@ export const realApi: CoinReaderApi = {
       email: normalized,
       options: { shouldCreateUser: false },
     });
-    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    if (error) throw toAppError(error, { scope: 'otp' });
   },
 
   async verifyEmailOtp(email, token) {
@@ -933,7 +935,7 @@ export const realApi: CoinReaderApi = {
         type: 'signup',
       }));
     }
-    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    if (error) throw toAppError(error, { scope: 'verify_otp' });
 
     await enforceDeviceOrSignOut();
     const u = await mapUser();
@@ -1933,7 +1935,7 @@ export const realApi: CoinReaderApi = {
   async requestPasswordReset(email) {
     const redirectTo = `${window.location.origin}/auth/reset`;
     const { error } = await sb().auth.resetPasswordForEmail(email.trim(), { redirectTo });
-    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    if (error) throw toAppError(error, { scope: 'reset' });
   },
 
   async updatePassword(newPassword, currentPassword) {
@@ -1944,10 +1946,10 @@ export const realApi: CoinReaderApi = {
         email: u.email,
         password: currentPassword,
       });
-      if (authErr) throw new ApiError(401, 'UNAUTHORIZED', 'รหัสผ่านปัจจุบันไม่ถูกต้อง');
+      if (authErr) throw toAppError(authErr, { scope: 'change_password' });
     }
     const { error } = await sb().auth.updateUser({ password: newPassword });
-    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    if (error) throw toAppError(error, { scope: 'change_password' });
   },
 
   async submitTakedown(input) {
@@ -2030,7 +2032,7 @@ export const realApi: CoinReaderApi = {
       email: u.email,
       password,
     });
-    if (authErr) throw new ApiError(401, 'UNAUTHORIZED', 'รหัสผ่านไม่ถูกต้อง');
+    if (authErr) throw toAppError(authErr, { scope: 'close_account' });
     const { error } = await sb().rpc('close_my_account');
     if (error) throw rpcErr(error.message);
     await sb().auth.signOut();

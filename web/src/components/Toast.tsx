@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from 'react';
 import { IconCheck, IconX } from './icons';
+import { setToastSink } from '../lib/errors/notify';
 
 export type ToastKind = 'ok' | 'danger' | 'note';
 
@@ -72,8 +73,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     pushRef = push;
+    setToastSink({ error: (m) => push(m, 'danger'), info: (m) => push(m, 'note'), ok: (m) => push(m, 'ok') });
     return () => {
       pushRef = null;
+      setToastSink(null);
       timers.current.forEach((h) => window.clearTimeout(h));
       timers.current.clear();
     };

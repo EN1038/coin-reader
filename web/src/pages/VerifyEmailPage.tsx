@@ -4,6 +4,7 @@ import { Topbar } from '../components/Topbar';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { DeviceLimitSheet } from '../components/DeviceLimitSheet';
 import { useApp, errMessage } from '../context/AppContext';
+import { toAppError } from '../lib/errors/translate';
 import { MockBanner } from '../components/MockBanner';
 import { BrandLogo } from '../components/BrandAssets';
 import { IconCheck, IconMail } from '../components/icons';
@@ -50,7 +51,16 @@ export function VerifyEmailPage() {
       toast.error('ระบบยังไม่รองรับ OTP');
       return false;
     }
-    await api.requestEmailOtp(normalized);
+    try {
+      await api.requestEmailOtp(normalized);
+    } catch (err) {
+      const e = toAppError(err, { scope: 'otp' });
+      // AUTH-006 = ไม่มีบัญชี/อีเมลไม่ถูกต้อง: ตอบเหมือนกรณีส่งสำเร็จ (กัน account enumeration)
+      if (e.code !== 'AUTH-006') throw e;
+      toast.info(e.display);
+      setCooldown(RESEND_COOLDOWN_SEC);
+      return true;
+    }
     setCooldown(RESEND_COOLDOWN_SEC);
     if (!silent) {
       toast.ok(isMock ? 'ส่งรหัสแล้ว (mock · ใช้ 123456)' : 'ส่งรหัสไปที่อีเมลแล้ว');
