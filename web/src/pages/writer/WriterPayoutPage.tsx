@@ -6,17 +6,18 @@ import { CoinAmount } from '../../components/CoinAmount';
 import { MockBanner } from '../../components/MockBanner';
 import { OtpInput } from '../../components/OtpInput';
 import { Select } from '../../components/Select';
+import { TextInput } from '../../components/TextInput';
 import { toast } from '../../components/Toast';
 import { useApp, errMessage } from '../../context/AppContext';
 import type { AdminPayoutRow, WriterFinanceInfo } from '../../lib/api';
 import { bankLogoSrc } from '../../lib/bankLogos';
 import { relativeTime } from '../../lib/format';
-import { optimizeImageFile } from '../../lib/optimizeImage';
-import { api, getSupabase, isMockMode, newIdempotencyKey } from '../../lib/supabase';
+import { api, isMockMode, newIdempotencyKey } from '../../lib/supabase';
 import type { AuthorRecord } from '../../lib/types';
 import { mockDb } from '../../lib/mock/store';
 import { PAYOUT_EXTRA_FEE_DIAMOND } from '../../lib/economy/achievements';
 import {
+  CRYPTO_NETWORKS,
   PAYOUT_BANK_MIN,
   PAYOUT_TERMS_TEXT,
   THAI_BANKS,
@@ -35,8 +36,8 @@ import {
   IconCoin,
   IconDiamond,
   IconRefresh,
+  IconSettings,
   IconTrend,
-  IconUpload,
   IconWarning,
   IconX,
 } from '../../components/icons';
@@ -51,115 +52,21 @@ function newOtpRef() {
   return `RT-${n}`;
 }
 
-type KycDoc = {
-  previewUrl: string;
-  blob: Blob;
-  mime: string;
-  name: string;
-  bytes: number;
-};
-
 function BankLogo({ name }: { name: string }) {
   const src = bankLogoSrc(name);
   if (!src) return <IconBank size={14} />;
   return <img src={src} alt="" width={20} height={20} loading="lazy" />;
 }
 
-/** KYC bucket allows jpeg/png/pdf — prefer smallest jpeg for photos. */
-async function compressKycImage(file: File): Promise<KycDoc> {
-  const out = await optimizeImageFile(file, {
-    maxEdge: 1600,
-    maxBytes: 700_000,
-    quality: 0.8,
-  });
-  let blob = out.blob;
-  let mime = out.mime;
-  let previewUrl = out.dataUrl;
-
-  if (mime === 'image/webp' || mime === 'image/gif') {
-    const bmp = await createImageBitmap(blob);
-    const canvas = document.createElement('canvas');
-    canvas.width = bmp.width;
-    canvas.height = bmp.height;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) throw new Error('ไม่สามารถแปลงรูปได้');
-    ctx.drawImage(bmp, 0, 0);
-    bmp.close();
-    const jpeg = await new Promise<Blob | null>((resolve) => {
-      canvas.toBlob((b) => resolve(b), 'image/jpeg', 0.82);
-    });
-    if (!jpeg) throw new Error('ไม่สามารถแปลงเป็น JPEG ได้');
-    blob = jpeg;
-    mime = 'image/jpeg';
-    previewUrl = URL.createObjectURL(jpeg);
-  }
-
-  const ext = mime.includes('png') ? 'png' : 'jpg';
-  return {
-    previewUrl,
-    blob,
-    mime,
-    name: `${file.name.replace(/\.[^.]+$/, '') || 'doc'}.${ext}`,
-    bytes: blob.size,
-  };
+function maskAccount(n: string | null | undefined) {
+  const d = (n ?? '').trim();
+  return d ? `***${d.slice(-4)}` : '—';
 }
 
-function formatBytes(n: number) {
-  if (n < 1024) return `${n} B`;
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(0)} KB`;
-  return `${(n / (1024 * 1024)).toFixed(1)} MB`;
-}
-
-function DocUploadField({
-  label,
-  hint,
-  doc,
-  busy,
-  onPick,
-  onClear,
-}: {
-  label: string;
-  hint: string;
-  doc: KycDoc | null;
-  busy?: boolean;
-  onPick: (file: File) => void;
-  onClear: () => void;
-}) {
-  const inputId = `wp-doc-${label.replace(/\s+/g, '-')}`;
-  return (
-    <div className="wp-doc-field">
-      <span className="field-label">{label}</span>
-      {doc ? (
-        <div className="wp-doc-preview">
-          <img src={doc.previewUrl} alt="" />
-          <div className="wp-doc-meta">
-            <strong>{doc.name}</strong>
-            <span className="muted">{formatBytes(doc.bytes)} · ย่อแล้ว</span>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={onClear} disabled={busy}>
-              ลบรูป
-            </button>
-          </div>
-        </div>
-      ) : (
-        <label htmlFor={inputId} className={`wp-doc-drop${busy ? ' is-busy' : ''}`}>
-          <IconUpload size={22} />
-          <strong>คลิกเพื่อแนบรูป</strong>
-          <span className="muted">{hint}</span>
-          <input
-            id={inputId}
-            type="file"
-            accept="image/*"
-            disabled={busy}
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              e.target.value = '';
-              if (f) onPick(f);
-            }}
-          />
-        </label>
-      )}
-    </div>
-  );
+function shortAddress(a: string | null | undefined) {
+  const s = (a ?? '').trim();
+  if (!s) return '—';
+  return s.length <= 14 ? s : `${s.slice(0, 6)}…${s.slice(-4)}`;
 }
 
 const DEFAULT_MAX_PAYOUT = 20000;
@@ -244,13 +151,9 @@ export function WriterPayoutPage() {
   const [typeFilter, setTypeFilter] = useState('all');
 
   const [withdrawOpen, setWithdrawOpen] = useState(false);
-  const [bankOpen, setBankOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [withdrawStep, setWithdrawStep] = useState<WithdrawStep>(1);
   const [withdrawKind, setWithdrawKind] = useState<WithdrawKind>('bank');
-  const [bankReason, setBankReason] = useState('');
-  const [bankConfirm, setBankConfirm] = useState(false);
-  const [idDoc, setIdDoc] = useState<KycDoc | null>(null);
-  const [bookDoc, setBookDoc] = useState<KycDoc | null>(null);
   const [termsOpen, setTermsOpen] = useState(false);
   const [otp, setOtp] = useState('');
   const [otpRef, setOtpRef] = useState(() => newOtpRef());
@@ -315,10 +218,10 @@ export function WriterPayoutPage() {
   const canAffordMin = available >= minBalanceNeeded;
   const totalDebit = Math.round((Number(amount) + payoutFee) * 100) / 100;
   const balanceAfter = Math.round((available - totalDebit) * 100) / 100;
-  const profileReady = Boolean(
-    finance?.payout_profile_complete
-      || (profile.account_name.trim() && digitsOnly(profile.bank_account_number).length >= 8),
-  );
+  /** Withdrawal is allowed only after the payout settings have been saved (server-side check too). */
+  const profileReady = Boolean(finance?.payout_profile_complete);
+  const saved = finance?.payout_profile ?? null;
+  const savedCrypto = saved?.method === 'crypto';
 
   const pendingRows = useMemo(
     () => list.filter((p) => p.status === 'pending' || p.status === 'approved'),
@@ -384,42 +287,11 @@ export function WriterPayoutPage() {
     setWithdrawOpen(true);
   }
 
-  function openBankChange() {
-    setBankReason('');
-    setBankConfirm(false);
-    setIdDoc(null);
-    setBookDoc(null);
-    setBankOpen(true);
+  function openSettings() {
+    setSettingsOpen(true);
   }
 
-  async function pickKycDoc(kind: 'id' | 'book', file: File) {
-    try {
-      const doc = await compressKycImage(file);
-      if (kind === 'id') setIdDoc(doc);
-      else setBookDoc(doc);
-      toast.ok(`ย่อรูปแล้ว (${formatBytes(doc.bytes)})`);
-    } catch (e) {
-      notifyError(e);
-    }
-  }
-
-  async function uploadKycBlob(kind: 'id' | 'book', doc: KycDoc, userId: string) {
-    const ext = doc.mime.includes('png') ? 'png' : 'jpg';
-    const path = `${userId}/${kind}-${crypto.randomUUID()}.${ext}`;
-    const client = getSupabase();
-    if (!client) {
-      // mock / offline — keep a stable path for upsertBankDocument
-      return `mock/${path}`;
-    }
-    const { error } = await client.storage.from('author-kyc').upload(path, doc.blob, {
-      contentType: doc.mime,
-      upsert: false,
-    });
-    if (error) throw new Error(error.message);
-    return path;
-  }
-
-  async function onSaveProfile(opts?: { bankBookPath?: string }) {
+  async function onSaveProfile() {
     const invalid = validatePayoutProfile(profile);
     if (invalid) {
       notifyCode(invalid);
@@ -431,16 +303,13 @@ export function WriterPayoutPage() {
     }
     setBusy(true);
     try {
-      if (opts?.bankBookPath && api.upsertBankDocument) {
-        await api.upsertBankDocument(opts.bankBookPath);
-      }
       await api.upsertPayoutProfile({
         ...profile,
         bank_account_number: digitsOnly(profile.bank_account_number),
         crypto_address: profile.crypto_address.trim(),
         account_name: profile.account_name.trim(),
       });
-      toast.ok('บันทึกช่องทางถอนเงินแล้ว');
+      toast.ok('บันทึกข้อมูลการถอนแล้ว');
       await load();
       return true;
     } catch (err) {
@@ -455,7 +324,7 @@ export function WriterPayoutPage() {
     if (!profileReady) {
       notifyCode('VAL-165');
       setWithdrawOpen(false);
-      openBankChange();
+      openSettings();
       return;
     }
     if (amount < minPayout || amount > maxPayout) {
@@ -495,7 +364,7 @@ export function WriterPayoutPage() {
       if (code.includes('PAYOUT_PROFILE_REQUIRED')) {
         notifyCode('VAL-165');
         setWithdrawOpen(false);
-        openBankChange();
+        openSettings();
       } else if (code.includes('AUTHOR_FUNDS_HELD') || code.includes('ยอดถูกระงับ')) {
         notifyCode('PAY-202');
       } else if (code.includes('BELOW_MINIMUM') || code.includes('PAYOUT_UNAVAILABLE')) {
@@ -539,31 +408,9 @@ export function WriterPayoutPage() {
     }
   }
 
-  async function onBankSave() {
-    if (!bankConfirm) {
-      notifyCode('VAL-171');
-      return;
-    }
-    if (bankReason.trim().length < 5) {
-      notifyCode('VAL-172');
-      return;
-    }
-    if (!idDoc || !bookDoc) {
-      notifyCode('VAL-173');
-      return;
-    }
-    const userId = author?.user_id || 'writer';
-    setBusy(true);
-    try {
-      await uploadKycBlob('id', idDoc, userId);
-      const bookPath = await uploadKycBlob('book', bookDoc, userId);
-      setBusy(false);
-      const ok = await onSaveProfile({ bankBookPath: bookPath });
-      if (ok) setBankOpen(false);
-    } catch (err) {
-      notifyError(err);
-      setBusy(false);
-    }
+  async function onSettingsSave() {
+    const ok = await onSaveProfile();
+    if (ok) setSettingsOpen(false);
   }
 
   if (gate) return gate;
@@ -573,6 +420,22 @@ export function WriterPayoutPage() {
     label: b,
     icon: <BankLogo name={b} />,
   }));
+  const networkOptions = CRYPTO_NETWORKS.map((n) => ({ value: n, label: n }));
+  const savedRows: Array<[string, string]> = !saved
+    ? []
+    : savedCrypto
+      ? [
+        ['ประเภท', 'คริปโต (USDT)'],
+        ['Network', saved.crypto_network || '—'],
+        ['ชื่อบัญชี', saved.account_name || '—'],
+        ['Address', shortAddress(saved.crypto_address)],
+      ]
+      : [
+        ['ประเภท', 'บัญชีธนาคาร (THB)'],
+        ['ธนาคาร', saved.bank_name || '—'],
+        ['ชื่อบัญชี', saved.account_name || '—'],
+        ['เลขบัญชี', maskAccount(saved.bank_account_number)],
+      ];
 
   return (
     <div className="writer-studio wp-page">
@@ -592,9 +455,9 @@ export function WriterPayoutPage() {
           </div>
         </div>
         <div className="wp-page-actions">
-          <button type="button" className="btn btn-ghost" onClick={openBankChange}>
-            <IconBank size={16} />
-            <span>ขอเปลี่ยนข้อมูลธนาคาร</span>
+          <button type="button" className="btn btn-ghost" onClick={openSettings}>
+            <IconSettings size={16} />
+            <span>ตั้งค่าข้อมูลการถอน</span>
           </button>
           <button type="button" className="btn btn-primary" onClick={openWithdraw}>
             <IconDiamond size={16} />
@@ -798,8 +661,8 @@ export function WriterPayoutPage() {
                 onClick={() => setWithdrawKind('bank')}
               >
                 <IconCash size={20} />
-                <strong>เงินสด (Bank)</strong>
-                <span>โอนเข้าบัญชีธนาคาร</span>
+                <strong>เงินสด / คริปโต</strong>
+                <span>โอนตามข้อมูลการถอนที่ตั้งค่าไว้</span>
               </button>
               <button
                 type="button"
@@ -814,36 +677,41 @@ export function WriterPayoutPage() {
 
             {withdrawKind === 'bank' ? (
               <div className="wp-form-grid">
-                <div className="field">
-                  <label>ธนาคาร</label>
-                  <Select
-                    size="sm"
-                    value={profile.bank_name}
-                    onChange={(v) => setProfileField('bank_name', v)}
-                    options={bankOptions}
-                    aria-label="ธนาคาร"
-                  />
+                <div className="field wp-field-full">
+                  {profileReady && saved ? (
+                    <>
+                      <div className="wp-review">
+                        {savedRows.map(([k, v]) => (
+                          <div key={k}><span className="muted">{k}</span><strong>{v}</strong></div>
+                        ))}
+                      </div>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        style={{ marginTop: 8 }}
+                        onClick={() => { setWithdrawOpen(false); openSettings(); }}
+                      >
+                        <IconSettings size={14} />
+                        <span>แก้ไขข้อมูลการถอน</span>
+                      </button>
+                    </>
+                  ) : (
+                    <div className="wp-alert">
+                      ยังไม่ได้ตั้งค่าข้อมูลการถอน — ต้องบันทึกช่องทางรับเงินก่อนจึงจะแจ้งถอนได้
+                      <div style={{ marginTop: 8 }}>
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-sm"
+                          onClick={() => { setWithdrawOpen(false); openSettings(); }}
+                        >
+                          <IconSettings size={14} />
+                          <span>ตั้งค่าข้อมูลการถอน</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
-                <div className="field">
-                  <label htmlFor="wp-acc-name">ชื่อบัญชี</label>
-                  <input
-                    id="wp-acc-name"
-                    value={profile.account_name}
-                    onChange={(e) => setProfileField('account_name', e.target.value)}
-                    placeholder="กรอกชื่อบัญชี"
-                  />
-                </div>
-                <div className="field">
-                  <label htmlFor="wp-acc-no">เลขบัญชี</label>
-                  <input
-                    id="wp-acc-no"
-                    inputMode="numeric"
-                    value={profile.bank_account_number}
-                    onChange={(e) => setProfileField('bank_account_number', digitsOnly(e.target.value).slice(0, 15))}
-                    placeholder="กรอกเลขบัญชี"
-                  />
-                </div>
-                <div className="field">
+                <div className="field wp-field-full">
                   <label htmlFor="wp-amt">
                     จำนวนที่ต้องการถอน (คงเหลือ: {available.toLocaleString('th-TH')} D)
                   </label>
@@ -923,8 +791,10 @@ export function WriterPayoutPage() {
                     void onConvertAll();
                     return;
                   }
-                  if (!profile.account_name.trim() || digitsOnly(profile.bank_account_number).length < 8) {
-                    notifyCode('VAL-174');
+                  if (!profileReady) {
+                    notifyCode('VAL-165');
+                    setWithdrawOpen(false);
+                    openSettings();
                     return;
                   }
                   if (amount < minPayout || amount > maxPayout) {
@@ -1004,10 +874,9 @@ export function WriterPayoutPage() {
         {withdrawStep === 3 && (
           <>
             <div className="wp-review">
-              <div><span className="muted">ประเภท</span><strong>เงินสด (Bank)</strong></div>
-              <div><span className="muted">ธนาคาร</span><strong>{profile.bank_name}</strong></div>
-              <div><span className="muted">ชื่อบัญชี</span><strong>{profile.account_name}</strong></div>
-              <div><span className="muted">เลขบัญชี</span><strong>{profile.bank_account_number}</strong></div>
+              {savedRows.map(([k, v]) => (
+                <div key={k}><span className="muted">{k}</span><strong>{v}</strong></div>
+              ))}
               <div><span className="muted">จำนวนที่ถอน</span><strong><CoinAmount value={amount} currency="diamond" size={16} /></strong></div>
               {payoutFee > 0 && (
                 <>
@@ -1041,98 +910,115 @@ export function WriterPayoutPage() {
         )}
       </PayoutModal>
 
-      {/* —— Bank change modal —— */}
+      {/* —— Payout settings modal —— */}
       <PayoutModal
-        open={bankOpen}
-        title="ส่งคำร้องขอเปลี่ยนข้อมูลธนาคาร"
-        onClose={() => !busy && setBankOpen(false)}
+        open={settingsOpen}
+        title="ตั้งค่าข้อมูลการถอน"
+        onClose={() => !busy && setSettingsOpen(false)}
         wide
       >
         <div className="wp-bank-hero">
-          <span className="wp-bank-hero-ic" aria-hidden><IconBank size={20} /></span>
+          <span className="wp-bank-hero-ic" aria-hidden><IconSettings size={20} /></span>
           <div className="wp-bank-hero-copy">
-            <strong>เปลี่ยนบัญชีได้ไม่เกิน 2 ครั้งใน 30 วัน</strong>
-            <p>แอดมินจะตรวจสอบเอกสารก่อนเปิดใช้งานช่องทางใหม่</p>
+            <strong>ต้องบันทึกข้อมูลการถอนก่อน จึงจะแจ้งถอนได้</strong>
+            <p>ขอข้อมูลเท่าที่จำเป็นเพื่อปกป้องความเป็นส่วนตัว · ไม่ต้องแนบบัตรประชาชนหรือสมุดบัญชี</p>
           </div>
+        </div>
+
+        <div className="wp-kind" role="group" aria-label="ช่องทางรับเงิน">
+          <button
+            type="button"
+            className={profile.method === 'bank' ? 'on' : ''}
+            onClick={() => setProfileField('method', 'bank')}
+          >
+            <IconBank size={20} />
+            <strong>บัญชีธนาคาร</strong>
+            <span>สกุลเงิน THB</span>
+          </button>
+          <button
+            type="button"
+            className={profile.method === 'crypto' ? 'on' : ''}
+            onClick={() => setProfileField('method', 'crypto')}
+          >
+            <IconCoin size={20} />
+            <strong>คริปโตเคอร์เรนซี</strong>
+            <span>สกุลเงิน USDT</span>
+          </button>
         </div>
 
         <div className="wp-form-grid">
-          <div className="field wp-field-full">
-            <label>ธนาคาร</label>
-            <Select
-              size="sm"
-              value={profile.bank_name}
-              onChange={(v) => setProfileField('bank_name', v)}
-              options={bankOptions}
-              aria-label="ธนาคาร"
+          <div className="field">
+            <label htmlFor="wp-set-currency">สกุลเงิน</label>
+            <TextInput
+              id="wp-set-currency"
+              value={profile.method === 'crypto' ? 'USDT' : 'THB'}
+              readOnly
+              aria-label="สกุลเงิน"
             />
           </div>
+          {profile.method === 'bank' ? (
+            <div className="field">
+              <label>ธนาคาร</label>
+              <Select
+                size="sm"
+                value={profile.bank_name}
+                onChange={(v) => setProfileField('bank_name', v)}
+                options={bankOptions}
+                aria-label="ธนาคาร"
+              />
+            </div>
+          ) : (
+            <div className="field">
+              <label>Network</label>
+              <Select
+                size="sm"
+                value={profile.crypto_network}
+                onChange={(v) => setProfileField('crypto_network', v as CryptoNetwork)}
+                options={networkOptions}
+                aria-label="Network"
+              />
+            </div>
+          )}
           <div className="field">
-            <label htmlFor="wp-bank-name">ชื่อ-นามสกุล (ตามสมุดบัญชี)</label>
-            <input
-              id="wp-bank-name"
+            <label htmlFor="wp-set-name">ชื่อบัญชี</label>
+            <TextInput
+              id="wp-set-name"
               value={profile.account_name}
               onChange={(e) => setProfileField('account_name', e.target.value)}
-              placeholder="เช่น นายสมชาย ใจดี"
+              placeholder={profile.method === 'bank' ? 'ชื่อ-นามสกุลตามสมุดบัญชี' : 'ชื่อเจ้าของบัญชี / วอลเล็ต'}
+              maxLength={120}
             />
           </div>
-          <div className="field">
-            <label htmlFor="wp-bank-no">เลขบัญชี</label>
-            <input
-              id="wp-bank-no"
-              inputMode="numeric"
-              value={profile.bank_account_number}
-              onChange={(e) => setProfileField('bank_account_number', digitsOnly(e.target.value).slice(0, 15))}
-              placeholder="กรอกเลขบัญชี"
-            />
-          </div>
-          <div className="field wp-field-full">
-            <label htmlFor="wp-bank-reason">เหตุผล / รายละเอียด</label>
-            <textarea
-              id="wp-bank-reason"
-              rows={4}
-              maxLength={1000}
-              value={bankReason}
-              onChange={(e) => setBankReason(e.target.value)}
-              placeholder="เช่น เปลี่ยนชื่อ · ปิด/เปิดบัญชี · สะกดชื่อผิด"
-            />
-            <p className="hint" style={{ textAlign: 'right' }}>{bankReason.length}/1000</p>
-          </div>
+          {profile.method === 'bank' ? (
+            <div className="field">
+              <label htmlFor="wp-set-no">เลขบัญชี</label>
+              <TextInput
+                id="wp-set-no"
+                inputMode="numeric"
+                value={profile.bank_account_number}
+                onChange={(e) => setProfileField('bank_account_number', digitsOnly(e.target.value).slice(0, 15))}
+                placeholder="กรอกเลขบัญชี (8–15 หลัก)"
+              />
+            </div>
+          ) : (
+            <div className="field">
+              <label htmlFor="wp-set-addr">Address</label>
+              <TextInput
+                id="wp-set-addr"
+                value={profile.crypto_address}
+                onChange={(e) => setProfileField('crypto_address', e.target.value.trim())}
+                placeholder="วางที่อยู่วอลเล็ต"
+                spellCheck={false}
+                autoComplete="off"
+              />
+            </div>
+          )}
         </div>
 
-        <div className="wp-doc-grid">
-          <DocUploadField
-            label="สำเนาบัตรประชาชน"
-            hint="JPG/PNG/WEBP · ระบบจะย่อให้อัตโนมัติ"
-            doc={idDoc}
-            busy={busy}
-            onPick={(f) => { void pickKycDoc('id', f); }}
-            onClear={() => setIdDoc(null)}
-          />
-          <DocUploadField
-            label="สำเนาสมุดบัญชี"
-            hint="หน้าแรกที่มีชื่อ–เลขบัญชี · ย่อรูปให้อัตโนมัติ"
-            doc={bookDoc}
-            busy={busy}
-            onPick={(f) => { void pickKycDoc('book', f); }}
-            onClear={() => setBookDoc(null)}
-          />
-        </div>
-        <p className="hint wp-doc-hint">
-          แนะนำให้เขียนกำกับลงในรูปว่า “สำเนาถูกต้อง” และ “ใช้สำหรับการถอนเงิน Readtoon.com” พร้อมวันที่และลายเซ็น
+        <p className="hint">
+          ถอนขั้นต่ำ {minPayout.toLocaleString('th-TH')} D ต่อครั้ง
+          {profile.method === 'crypto' ? ' · โอนเป็น USDT ตาม Network ที่เลือก ตรวจสอบ Address ให้ถูกต้องก่อนบันทึก' : ''}
         </p>
-
-        <Checkbox
-          checked={bankConfirm}
-          onChange={setBankConfirm}
-          className="writer-terms auth-adult-check"
-          aria-label="ยืนยันข้อมูลบัญชี"
-        >
-          ข้าพเจ้ายืนยันว่าข้อมูลถูกต้อง และใช้สำหรับการถอนเงินผ่านระบบเท่านั้น
-          <span className="muted" style={{ display: 'block', marginTop: 4, fontSize: 12 }}>
-            {PAYOUT_TERMS_TEXT}
-          </span>
-        </Checkbox>
 
         <Checkbox
           checked={profile.accept_terms}
@@ -1152,23 +1038,25 @@ export function WriterPayoutPage() {
           >
             ข้อตกลงและเงื่อนไขการถอนเงิน
           </button>
+          <span className="muted" style={{ display: 'block', marginTop: 4, fontSize: 12 }}>
+            {PAYOUT_TERMS_TEXT}
+          </span>
         </Checkbox>
 
         <div className="wp-modal-actions">
-          <button type="button" className="btn btn-ghost" onClick={() => setBankOpen(false)} disabled={busy}>
+          <button type="button" className="btn btn-ghost" onClick={() => setSettingsOpen(false)} disabled={busy}>
             ยกเลิก
           </button>
           <button
             type="button"
             className="btn btn-primary"
             disabled={busy || !profile.accept_terms}
-            onClick={() => { void onBankSave(); }}
+            onClick={() => { void onSettingsSave(); }}
           >
-            {busy ? 'กำลังบันทึก…' : 'บันทึกช่องทาง'}
+            {busy ? 'กำลังบันทึก…' : 'บันทึกข้อมูลการถอน'}
           </button>
         </div>
       </PayoutModal>
-
       <PayoutModal
         open={termsOpen}
         title="ข้อตกลงและเงื่อนไขการถอนเงิน"
@@ -1179,7 +1067,7 @@ export function WriterPayoutPage() {
           <ul>
             <li>ข้อมูลบัญชี/วอลเล็ตต้องเป็นของเจ้าของบัญชี Creator เท่านั้น</li>
             <li>แพลตฟอร์มโอนตามช่องทางที่ระบุหลังแอดมินอนุมัติ</li>
-            <li>การแนบเอกสารใช้เพื่อยืนยันตัวตนและบัญชี · ไม่เผยแพร่สาธารณะ</li>
+            <li>ไม่ต้องแนบเอกสารเพิ่ม · ข้อมูลบัญชี/วอลเล็ตใช้เพื่อการโอนเงินเท่านั้นและไม่เผยแพร่สาธารณะ</li>
             <li>หากข้อมูลไม่ถูกต้องหรือมีข้อสงสัย แพลตฟอร์มอาจปฏิเสธหรือระงับการถอน</li>
             <li>การใช้งานต่อเนื่องถือว่ายอมรับเงื่อนไขฉบับล่าสุดของระบบถอนเงิน</li>
           </ul>

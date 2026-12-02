@@ -373,6 +373,7 @@ export const ERRORS = {
 'VAL-201': { th: 'กรุณาเลือกประเภทผลงานและแนวที่ถนัด', audience: 'writer' },
 'VAL-202': { th: 'ให้คะแนนได้ 1–5', audience: 'reader' },
 'VAL-203': { th: 'คำแนะนำตัวยาวเกินไป', audience: 'writer' },
+  'VAL-204': { th: 'ลิงก์รูปภาพต้องขึ้นต้นด้วย https:// และไม่มีช่องว่าง', audience: 'admin' },
   'WRT-001': { th: 'ยังไม่มีภาพในตอนนี้ กรุณาอัปโหลดอย่างน้อย 1 ภาพ', audience: 'writer' },
   'WRT-002': { th: 'ยังไม่มีเนื้อหานิยายในตอนนี้', audience: 'writer' },
   'WRT-003': { th: 'เรื่องนี้ต้องส่งตรวจก่อนเผยแพร่ตอน', audience: 'writer' },

@@ -11,6 +11,7 @@ import {
   type CopyrightContact,
 } from '../../lib/copyrightContact';
 import { LEGAL_PAGE_DEFAULTS, isPlaceholderLegalBody } from '../../lib/legalDefaults';
+import { uploadLegalImage } from '../../lib/legalAssets';
 import { sanitizeRichHtml } from '../../lib/richText';
 import { api } from '../../lib/supabase';
 import type { LegalPageDoc, LegalPageId } from '../../lib/types';
@@ -257,10 +258,11 @@ export function AdminLegalPagesPage() {
               placeholder={tab === 'guide' ? 'เขียนเนื้อหาคู่มือ…' : 'เขียนเนื้อหานโยบาย…'}
               ariaLabel={tab === 'guide' ? 'เนื้อหาคู่มือ' : 'เนื้อหานโยบาย'}
               allowImages={tab === 'guide'}
+              uploadImage={tab === 'guide' ? uploadLegalImage : undefined}
             />
             {tab === 'guide' ? (
               <p className="muted" style={{ fontSize: 12, margin: '6px 0 0' }}>
-                ใส่รูปประกอบ: กดปุ่ม "ดูโค้ด" ในแถบเครื่องมือ แล้วแทรก {'<img src="https://…" alt="คำอธิบายรูป">'} — รองรับเฉพาะลิงก์ https
+                ใส่รูปประกอบ: กดปุ่ม "อัปโหลดรูปภาพ" (ไอคอนรูปภาพ) ในแถบเครื่องมือ เลือกไฟล์ PNG / JPEG / WebP จากเครื่อง แล้วใส่คำอธิบายรูป
               </p>
             ) : null}
           </div>
