@@ -55,6 +55,14 @@ function slugify(raw: string) {
   return raw.trim().toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '');
 }
 
+const MAX_SLUG_ATTEMPTS = 20;
+
+/** Postgres unique violation on works.slug (message comes from supabase RPC / insert). */
+function isSlugTakenError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err ?? '');
+  return /works_slug_key|duplicate key value.*slug/i.test(msg);
+}
+
 const WORK_STATUS_OPTIONS: { value: WorkAdminStatus; label: string }[] = [
   { value: 'draft', label: 'แบบร่าง' },
   { value: 'pending_review', label: 'รออนุมัติ' },
@@ -213,11 +221,10 @@ export function WriterWorkForm({
     }
     setBusy(true);
     try {
-      const saved = await api.saveWriterWork({
+      const baseSave = {
         id: isNew ? undefined : workId,
         title: title.trim(),
         original_title: originalTitle.trim(),
-        slug: cleanSlug,
         short_synopsis: shortSynopsis.trim().slice(0, 140),
         synopsis: sanitizeRichHtml(synopsis),
         kind: isNew ? 'manga' : kind,
@@ -234,7 +241,28 @@ export function WriterWorkForm({
         require_phone_verify: requirePhone,
         country_access_mode: countryMode,
         country_codes: countryMode === 'none' ? [] : countryCodes,
-      });
+      };
+
+      // Slug is globally unique. When it was generated from the title (user never edited it),
+      // retry with -2, -3, ... so a title that is already used elsewhere still saves.
+      let attemptSlug = cleanSlug;
+      let saved: Awaited<ReturnType<typeof api.saveWriterWork>> | null = null;
+      for (let attempt = 1; ; attempt++) {
+        try {
+          saved = await api.saveWriterWork({ ...baseSave, slug: attemptSlug });
+          break;
+        } catch (err) {
+          if (!isSlugTakenError(err)) throw err;
+          if (slugTouched || attempt >= MAX_SLUG_ATTEMPTS) {
+            throw new Error('ลิงก์ URL นี้ถูกใช้แล้ว กรุณาเปลี่ยนเป็นลิงก์อื่น');
+          }
+          attemptSlug = `${cleanSlug}-${attempt + 1}`;
+        }
+      }
+      if (attemptSlug !== cleanSlug) {
+        setSlug(attemptSlug);
+        toast.info(`ลิงก์ /works/${cleanSlug} ถูกใช้แล้ว จึงใช้ /works/${attemptSlug} แทน`);
+      }
       toast.ok(isNew ? 'ส่งการ์ตูนเข้าคิวรอตรวจสอบแล้ว' : 'บันทึกเรื่องแล้ว');
       if (embedded) {
         onSaved?.();
