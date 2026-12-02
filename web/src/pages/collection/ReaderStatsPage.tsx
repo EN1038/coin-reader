@@ -4,8 +4,9 @@ import { Topbar } from '../../components/Topbar';
 import { Select } from '../../components/Select';
 import { Switch } from '../../components/Switch';
 import { toast } from '../../components/Toast';
-import { errMessage, useApp } from '../../context/AppContext';
+import { useApp } from '../../context/AppContext';
 import { api } from '../../lib/supabase';
+import { notifyError } from '../../lib/errors';
 
 const PERIOD_OPTIONS = [
   { value: 'this_month', label: 'เดือนนี้' },
@@ -40,7 +41,7 @@ export function ReaderStatsPage() {
       }
       setStats(await api.collectionReaderStats(undefined, nextPeriod));
     } catch (err) {
-      toast.error(errMessage(err));
+      notifyError(err);
     } finally {
       setLoading(false);
     }
@@ -59,7 +60,7 @@ export function ReaderStatsPage() {
       });
       toast.ok('บันทึกความเป็นส่วนตัวแล้ว');
     } catch (err) {
-      toast.error(errMessage(err));
+      notifyError(err);
     }
   }
 

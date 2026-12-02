@@ -32,8 +32,7 @@ import { CoinAmount } from '../../components/CoinAmount';
 import { profilePathFor } from '../../lib/profileSlug';
 import { api } from '../../lib/supabase';
 import type { AuthorRecord } from '../../lib/types';
-import { toast } from '../../components/Toast';
-import { errMessage } from '../../context/AppContext';
+import { notifyError } from '../../lib/errors';
 
 const CREATOR_BRAND = 'Stock Comic Creator';
 
@@ -379,7 +378,7 @@ export function WriterLayout() {
                       await logout();
                       navigate('/');
                     } catch (e) {
-                      toast.error(errMessage(e));
+                      notifyError(e);
                     }
                   })();
                 }}

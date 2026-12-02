@@ -4,9 +4,10 @@ import { Select } from '../../components/Select';
 import { Switch } from '../../components/Switch';
 import { TextInput } from '../../components/TextInput';
 import { toast } from '../../components/Toast';
-import { errMessage } from '../../context/AppContext';
+
 import { acceptCollectionAssetFromStorage, prepareCollectionAsset, registerValidatedCollectionAsset } from '../../lib/collectionAssets';
 import { api, getSupabase } from '../../lib/supabase';
+import { notifyError, notifyCode } from '../../lib/errors';
 
 const RULE_OPTIONS = [
   { value: 'first_qualified_read', label: 'อ่านตอนแรก' },
@@ -87,7 +88,7 @@ export function AdminAchievementsPage() {
         setOutbox(await api.adminListCollectionOutbox(null, 50));
       }
     } catch (err) {
-      toast.error(errMessage(err));
+      notifyError(err);
     }
   }
 
@@ -98,7 +99,7 @@ export function AdminAchievementsPage() {
   async function save() {
     if (!api.adminUpsertAchievement) return;
     if (!draft.code.trim() || !draft.title.trim()) {
-      toast.error('กรอก code และชื่อความสำเร็จ');
+      notifyCode('VAL-108');
       return;
     }
     setBusy(true);
@@ -132,7 +133,7 @@ export function AdminAchievementsPage() {
       setDraft(emptyDraft());
       await load();
     } catch (err) {
-      toast.error(errMessage(err));
+      notifyError(err);
     } finally {
       setBusy(false);
     }
@@ -141,7 +142,7 @@ export function AdminAchievementsPage() {
   async function grant() {
     if (!api.adminGrantAchievement) return;
     if (!grantUserId.trim() || !grantAchievementId) {
-      toast.error('เลือกความสำเร็จและกรอก user id');
+      notifyCode('VAL-109');
       return;
     }
     setBusy(true);
@@ -149,7 +150,7 @@ export function AdminAchievementsPage() {
       await api.adminGrantAchievement(grantUserId.trim(), grantAchievementId, 'admin-manual');
       toast.ok('มอบความสำเร็จแล้ว');
     } catch (err) {
-      toast.error(errMessage(err));
+      notifyError(err);
     } finally {
       setBusy(false);
     }
@@ -158,7 +159,7 @@ export function AdminAchievementsPage() {
   async function runHistorical() {
     if (!api.adminEvaluateAchievementHistorical) return;
     if (!grantAchievementId) {
-      toast.error('เลือกความสำเร็จก่อน');
+      notifyCode('VAL-110');
       return;
     }
     setBusy(true);
@@ -167,7 +168,7 @@ export function AdminAchievementsPage() {
       toast.ok(`Historical: scanned ${Number(res.scanned ?? 0)}, granted ${Number(res.granted ?? 0)}`);
       await load();
     } catch (err) {
-      toast.error(errMessage(err));
+      notifyError(err);
     } finally {
       setBusy(false);
     }
@@ -181,7 +182,7 @@ export function AdminAchievementsPage() {
       toast.ok(`Retry outbox: ${Number(res.ok ?? 0)}/${Number(res.processed ?? 0)}`);
       await load();
     } catch (err) {
-      toast.error(errMessage(err));
+      notifyError(err);
     } finally {
       setBusy(false);
     }
@@ -191,7 +192,7 @@ export function AdminAchievementsPage() {
     if (!file) return;
     const client = getSupabase();
     if (!client) {
-      toast.error('Supabase client ไม่พร้อม');
+      notifyCode('SYS-001');
       return;
     }
     setBusy(true);
@@ -218,7 +219,7 @@ export function AdminAchievementsPage() {
       setDraft({ ...draft, icon_object_path: path });
       toast.ok('อัปโหลดไอคอนแล้ว');
     } catch (err) {
-      toast.error(errMessage(err));
+      notifyError(err);
     } finally {
       setBusy(false);
     }

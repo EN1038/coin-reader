@@ -3,12 +3,12 @@ import { useEffect, useMemo, useState } from 'react';
 import type { AuthorRecord, WriterAchievementInfo } from '../../lib/types';
 import type { WriterFinanceInfo, WriterTierDefRow } from '../../lib/api';
 import { api } from '../../lib/supabase';
-import { errMessage, useApp } from '../../context/AppContext';
-import { toast } from '../../components/Toast';
+import { useApp } from '../../context/AppContext';
 import { PageLoading } from '../../components/PageLoading';
 import { CoinAmount } from '../../components/CoinAmount';
 import { IconScales } from '../../components/icons';
 import { requireApprovedAuthor } from './WriterLayout';
+import { notifyError } from '../../lib/errors';
 
 function sharePct(feeBps: number) {
   return Math.round(100 - feeBps / 100);
@@ -50,7 +50,7 @@ export function WriterCommissionPage() {
         setAch(achievement);
         setFinance(fin);
       } catch (e) {
-        if (!cancelled) toast.error(errMessage(e));
+        if (!cancelled) notifyError(e);
       } finally {
         if (!cancelled) setLoading(false);
       }

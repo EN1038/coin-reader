@@ -31,6 +31,7 @@ import {
 } from '../lib/identityCardExport';
 import { api } from '../lib/supabase';
 import type { CollectionOwnershipRow } from '../lib/types';
+import { notifyError, notifyCode } from '../lib/errors';
 
 type Rec = Record<string, unknown>;
 
@@ -322,7 +323,7 @@ export function IdentityCardEditor({ kind, fallbackName }: Props) {
       await navigator.clipboard.writeText(shareUrl);
       toast.ok('คัดลอกลิงก์แล้ว');
     } catch {
-      toast.error('คัดลอกไม่สำเร็จ — เลือกข้อความในช่องลิงก์แล้วคัดลอกเอง');
+      notifyCode('SYS-016');
     }
   }
 
@@ -345,7 +346,7 @@ export function IdentityCardEditor({ kind, fallbackName }: Props) {
       downloadBlob(exportIdentityCardSvg(model, size), identityExportFilename(model, size, 'svg'));
       toast.ok('ดาวน์โหลด SVG (สำรอง) แล้ว');
     } catch (err) {
-      toast.error(errMessage(err));
+      notifyError(err);
     }
   }
 

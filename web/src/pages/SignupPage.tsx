@@ -2,8 +2,8 @@ import { useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Topbar } from '../components/Topbar';
 import { ThemeToggle } from '../components/ThemeToggle';
-import { useApp, errMessage, pendingEmailFromError } from '../context/AppContext';
-import { isCode } from '../lib/errors';
+import { useApp, pendingEmailFromError } from '../context/AppContext';
+import { isCode, notifyError, notifyCode } from '../lib/errors';
 import { MockBanner } from '../components/MockBanner';
 import { BrandLogo } from '../components/BrandAssets';
 import { PasswordInput } from '../components/PasswordInput';
@@ -11,7 +11,6 @@ import { Checkbox } from '../components/Checkbox';
 import { Select } from '../components/Select';
 import { IconArrowRight, IconCheck, IconUserPlus } from '../components/icons';
 import { toast } from '../components/Toast';
-import { notifyCode } from '../lib/errors';
 import { evaluatePassword } from '../lib/passwordStrength';
 import {
   ageFromBirthDate,
@@ -96,11 +95,11 @@ export function SignupPage() {
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!strength.acceptable) {
-      toast.error('ตั้งรหัสผ่านให้ครบเงื่อนไขความปลอดภัยก่อน');
+      notifyCode('VAL-007');
       return;
     }
     if (password !== confirmPassword) {
-      toast.error('รหัสผ่านทั้งสองช่องไม่ตรงกัน');
+      notifyCode('VAL-006');
       return;
     }
     if (!birthOk || !birthIso) {
@@ -108,7 +107,7 @@ export function SignupPage() {
       return;
     }
     if (!acceptedTerms) {
-      toast.error('กรุณายอมรับข้อกำหนดและนโยบายความเป็นส่วนตัว');
+      notifyCode('VAL-010');
       return;
     }
     setBusy(true);
@@ -123,7 +122,7 @@ export function SignupPage() {
         nav(`/auth/verify?email=${encodeURIComponent(pending)}&next=${encodeURIComponent(next)}`);
         return;
       }
-      toast.error(errMessage(err));
+      notifyError(err);
     } finally {
       setBusy(false);
     }

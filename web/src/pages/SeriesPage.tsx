@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../lib/supabase';
 import type { Author, Chapter, Work } from '../lib/types';
-import { isCode } from '../lib/errors';
+import { isCode, notifyError, notifyCode } from '../lib/errors';
 import { useApp, errMessage } from '../context/AppContext';
 import { CommentThread } from '../components/CommentThread';
 import { Cover } from '../components/CoverCard';
@@ -190,7 +190,7 @@ export function SeriesPage() {
       }
       await refresh();
     } catch (e) {
-      toast.error(errMessage(e));
+      notifyError(e);
     } finally {
       setBusy(false);
     }
@@ -211,7 +211,7 @@ export function SeriesPage() {
       return;
     }
     if (!api.followAuthor) {
-      toast.error('ยังไม่รองรับการติดตาม');
+      notifyCode('SYS-015');
       return;
     }
     setFollowBusy(true);
@@ -220,7 +220,7 @@ export function SeriesPage() {
       setCreator({ ...creator, following: r.following, follower_count: r.follower_count });
       toast.ok(r.following ? 'ติดตามแล้ว' : 'เลิกติดตามแล้ว');
     } catch (e) {
-      toast.error(errMessage(e));
+      notifyError(e);
     } finally {
       setFollowBusy(false);
     }
@@ -246,8 +246,8 @@ export function SeriesPage() {
       await refresh();
     } catch (e) {
       if (isCode(e, 'PAY-001')) {
-        toast.error('Gold ไม่พอสำหรับสนับสนุน');
-      } else toast.error(errMessage(e));
+        notifyCode('PAY-001');
+      } else notifyError(e);
     } finally {
       setBusy(false);
     }

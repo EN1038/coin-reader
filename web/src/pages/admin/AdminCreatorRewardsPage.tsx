@@ -4,8 +4,9 @@ import { Select } from '../../components/Select';
 import { TextInput } from '../../components/TextInput';
 import { CollectionAssetImage } from '../../components/CollectionAssetImage';
 import { toast } from '../../components/Toast';
-import { errMessage } from '../../context/AppContext';
+
 import { api } from '../../lib/supabase';
+import { notifyError, notifyCode } from '../../lib/errors';
 
 export function AdminCreatorRewardsPage() {
   const [rows, setRows] = useState<Array<Record<string, unknown>>>([]);
@@ -21,7 +22,7 @@ export function AdminCreatorRewardsPage() {
     try {
       setRows(await api.adminListCreatorRewards(status || null, 100));
     } catch (err) {
-      toast.error(errMessage(err));
+      notifyError(err);
     }
   }
 
@@ -37,14 +38,14 @@ export function AdminCreatorRewardsPage() {
       setRevisions(revs);
       setHistory(hist);
     } catch (err) {
-      toast.error(errMessage(err));
+      notifyError(err);
     }
   }
 
   async function review(id: string, action: string) {
     if (!api.adminReviewCreatorReward) return;
     if ((action === 'reject' || action === 'suspend') && !note.trim()) {
-      toast.error('ระบุเหตุผลสำหรับปฏิเสธหรือระงับ');
+      notifyCode('VAL-120');
       return;
     }
     setBusy(true);
@@ -55,7 +56,7 @@ export function AdminCreatorRewardsPage() {
       await load();
       if (selected === id) await openDetail(id);
     } catch (err) {
-      toast.error(errMessage(err));
+      notifyError(err);
     } finally {
       setBusy(false);
     }

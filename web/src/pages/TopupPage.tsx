@@ -7,7 +7,7 @@ import { MockBanner } from '../components/MockBanner';
 import { PageLoading } from '../components/PageLoading';
 import { Topbar } from '../components/Topbar';
 import { TopupCycleBar } from '../components/TopupCycleBar';
-import { useApp, errMessage } from '../context/AppContext';
+import { useApp } from '../context/AppContext';
 import { useSiteAsset } from '../context/SiteAssetsContext';
 import { toast } from '../components/Toast';
 import {
@@ -291,7 +291,7 @@ export function TopupPage() {
             if (Date.now() - started > QR_TTL_MS) {
               stopPoll();
               setQrExpired(true);
-              toast.error('QR หมดอายุแล้ว');
+              notifyCode('PAY-108');
               return;
             }
             const st = await syncOmisePayment(paymentId, { maxAttempts: 3 });
@@ -314,7 +314,7 @@ export function TopupPage() {
               clearPendingOmiseTopup();
               if (st.status === 'expired') {
                 setQrExpired(true);
-                toast.error('QR หมดอายุแล้ว');
+                notifyCode('PAY-108');
                 return;
               }
               const failed = notifyCode(mapOmiseFailure(st.status));
@@ -340,7 +340,7 @@ export function TopupPage() {
   async function startOmise() {
     if (!pack || !omisePath) return;
     if (!getSupabase()) {
-      toast.error('ยังเชื่อมต่อระบบไม่ได้');
+      notifyCode('SYS-001');
       return;
     }
     setBusy(true);
@@ -374,7 +374,7 @@ export function TopupPage() {
       }
       const qrSrc = created.qr_image || '';
       if (!qrSrc) {
-        toast.error('โหลดรูป QR ไม่สำเร็จ ลองใหม่');
+        notifyCode('PAY-107');
         return;
       }
       const createdAt = new Date().toISOString();
@@ -406,7 +406,7 @@ export function TopupPage() {
       toast.info('สแกน QR ด้วยแอปธนาคารเพื่อชำระ');
       startPoll(next.paymentId, next.chargeId, next.coins, next.bonusCoins);
     } catch (e) {
-      toast.error(errMessage(e));
+      notifyError(e);
     } finally {
       setBusy(false);
     }
@@ -415,7 +415,7 @@ export function TopupPage() {
   async function payMock() {
     if (!pack || !mockPath) return;
     if (!slipName) {
-      toast.error('อัปโหลดสลิปจำลองก่อนยืนยัน');
+      notifyCode('PAY-016');
       return;
     }
     setBusy(true);

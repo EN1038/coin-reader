@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Topbar } from '../components/Topbar';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { DeviceLimitSheet } from '../components/DeviceLimitSheet';
-import { useApp, errMessage } from '../context/AppContext';
+import { useApp } from '../context/AppContext';
 import { toAppError } from '../lib/errors/translate';
 import { MockBanner } from '../components/MockBanner';
 import { BrandLogo } from '../components/BrandAssets';
@@ -11,7 +11,7 @@ import { IconCheck, IconMail } from '../components/icons';
 import { toast } from '../components/Toast';
 import { api } from '../lib/supabase';
 import { devicesFromLimitError } from '../lib/device';
-import { isCode } from '../lib/errors';
+import { isCode, notifyError, notifyCode } from '../lib/errors';
 import type { UserDevice } from '../lib/types';
 
 const RESEND_COOLDOWN_SEC = 60;
@@ -44,11 +44,11 @@ export function VerifyEmailPage() {
   const sendOtp = useCallback(async (target: string, silent?: boolean) => {
     const normalized = target.trim();
     if (!normalized) {
-      toast.error('กรุณากรอกอีเมล');
+      notifyCode('VAL-004');
       return false;
     }
     if (!api.requestEmailOtp) {
-      toast.error('ระบบยังไม่รองรับ OTP');
+      notifyCode('SYS-015');
       return false;
     }
     try {
@@ -79,7 +79,7 @@ export function VerifyEmailPage() {
         }
       })
       .catch((err) => {
-        toast.error(errMessage(err));
+        notifyError(err);
       });
   }, [autoSent, emailParam, sendOtp, isMock]);
 
@@ -89,7 +89,7 @@ export function VerifyEmailPage() {
     try {
       await sendOtp(email);
     } catch (err) {
-      toast.error(errMessage(err));
+      notifyError(err);
     } finally {
       setBusy(false);
     }
@@ -100,15 +100,15 @@ export function VerifyEmailPage() {
     const normalized = email.trim();
     const token = code.trim();
     if (!normalized) {
-      toast.error('กรุณากรอกอีเมล');
+      notifyCode('VAL-004');
       return;
     }
     if (!/^\d{6}$/.test(token)) {
-      toast.error('กรอกรหัส 6 หลักจากอีเมล');
+      notifyCode('VAL-005');
       return;
     }
     if (!api.verifyEmailOtp) {
-      toast.error('ระบบยังไม่รองรับ OTP');
+      notifyCode('SYS-015');
       return;
     }
     setBusy(true);
@@ -131,7 +131,7 @@ export function VerifyEmailPage() {
         toast.info('เลือกเครื่องที่จะออกจากระบบเพื่อใช้เครื่องนี้');
         return;
       }
-      toast.error(errMessage(err));
+      notifyError(err);
     } finally {
       setBusy(false);
     }
@@ -139,7 +139,7 @@ export function VerifyEmailPage() {
 
   async function onPickDevice(deviceId: string) {
     if (!api.replaceDeviceSlot) {
-      toast.error('ระบบยังไม่รองรับการสลับอุปกรณ์');
+      notifyCode('SYS-015');
       return;
     }
     setClaimBusy(true);
@@ -150,7 +150,7 @@ export function VerifyEmailPage() {
       toast.ok('ยืนยันอีเมลสำเร็จ');
       nav(next);
     } catch (e) {
-      toast.error(errMessage(e));
+      notifyError(e);
     } finally {
       setClaimBusy(false);
     }

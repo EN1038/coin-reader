@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Topbar } from '../components/Topbar';
-import { useApp, errMessage } from '../context/AppContext';
+import { useApp } from '../context/AppContext';
 import { api } from '../lib/supabase';
 import { BrandMascot } from '../components/BrandAssets';
 import { IconCheck } from '../components/icons';
-import { toast } from '../components/Toast';
 import { toAppError } from '../lib/errors/translate';
+import { notifyError } from '../lib/errors';
 
 export function ForgotPasswordPage() {
   const { isMock } = useApp();
@@ -28,7 +28,7 @@ export function ForgotPasswordPage() {
         setSent(true);
         return;
       }
-      toast.error(errMessage(err) || 'ไม่สามารถส่งคำขอได้');
+      notifyError(err);
     } finally {
       setBusy(false);
     }

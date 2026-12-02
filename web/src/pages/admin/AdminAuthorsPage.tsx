@@ -12,9 +12,10 @@ import { IconX } from '../../components/icons';
 import { SearchInput, TextInput } from '../../components/TextInput';
 import { api } from '../../lib/supabase';
 import type { AuthorRecord, AuthorStatus } from '../../lib/types';
-import { errMessage } from '../../context/AppContext';
+
 import { toast } from '../../components/Toast';
 import { PageLoading } from '../../components/PageLoading';
+import { notifyError, notifyCode } from '../../lib/errors';
 
 type AuthorFilter = 'all' | AuthorStatus;
 
@@ -56,7 +57,7 @@ export function AdminAuthorsPage() {
     try {
       setList(await api.listAuthors('all'));
     } catch (e) {
-      toast.error(errMessage(e));
+      notifyError(e);
     } finally {
       setLoading(false);
     }
@@ -87,7 +88,7 @@ export function AdminAuthorsPage() {
       setSelected(null);
       await reload();
     } catch (e) {
-      toast.error(errMessage(e));
+      notifyError(e);
     } finally {
       setBusy(false);
     }
@@ -102,7 +103,7 @@ export function AdminAuthorsPage() {
       setRejectReason('เอกสารไม่ครบถ้วน กรุณาสมัครใหม่');
       await reload();
     } catch (e) {
-      toast.error(errMessage(e));
+      notifyError(e);
     } finally {
       setBusy(false);
     }
@@ -110,7 +111,7 @@ export function AdminAuthorsPage() {
 
   async function suspend(id: string) {
     if (!api.setAuthorStatus) {
-      toast.error('API ระงับ Creator ยังไม่พร้อม');
+      notifyCode('SYS-015');
       return;
     }
     setBusy(true);
@@ -120,7 +121,7 @@ export function AdminAuthorsPage() {
       setSelected(null);
       await reload();
     } catch (e) {
-      toast.error(errMessage(e));
+      notifyError(e);
     } finally {
       setBusy(false);
     }
@@ -128,7 +129,7 @@ export function AdminAuthorsPage() {
 
   async function reactivate(id: string) {
     if (!api.setAuthorStatus) {
-      toast.error('API เปิดใช้งาน Creator ยังไม่พร้อม');
+      notifyCode('SYS-015');
       return;
     }
     setBusy(true);
@@ -138,7 +139,7 @@ export function AdminAuthorsPage() {
       setSelected(null);
       await reload();
     } catch (e) {
-      toast.error(errMessage(e));
+      notifyError(e);
     } finally {
       setBusy(false);
     }

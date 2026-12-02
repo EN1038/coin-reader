@@ -7,10 +7,11 @@ import { Select } from '../../components/Select';
 import { Switch } from '../../components/Switch';
 import { IconPlus } from '../../components/icons';
 import { TextInput } from '../../components/TextInput';
-import { useApp, errMessage } from '../../context/AppContext';
+import { useApp } from '../../context/AppContext';
 import type { CoinPack } from '../../lib/types';
 import { api, isMockMode } from '../../lib/supabase';
 import { toast } from '../../components/Toast';
+import { notifyError, notifyCode } from '../../lib/errors';
 
 type BonusMode = 'every' | 'limited';
 
@@ -46,13 +47,13 @@ export function AdminCoinPacksPage() {
 
   async function load() {
     if (!api.adminListCoinPacks) {
-      toast.error('API แพ็กเกจยังไม่พร้อม');
+      notifyCode('SYS-015');
       return;
     }
     try {
       setRows(await api.adminListCoinPacks());
     } catch (e) {
-      toast.error(errMessage(e));
+      notifyError(e);
     }
   }
 
@@ -89,7 +90,7 @@ export function AdminCoinPacksPage() {
     if (!api.adminUpsertCoinPack) return;
     const name = form.name.trim();
     if (!name) {
-      toast.error('กรอกชื่อแพ็ก');
+      notifyCode('VAL-112');
       return;
     }
     const coins = Math.round(Number(form.coins) * 100) / 100;
@@ -99,19 +100,19 @@ export function AdminCoinPacksPage() {
       ? 0
       : Math.max(1, Math.floor(Number(form.bonusTimes) || 1));
     if (!(coins >= 0.01)) {
-      toast.error('ยอดฐานอย่างน้อย 0.01');
+      notifyCode('VAL-113');
       return;
     }
     if (!(bonus >= 0)) {
-      toast.error('โบนัสต้องไม่ติดลบ');
+      notifyCode('VAL-114');
       return;
     }
     if (!(thb >= 0.01)) {
-      toast.error('ราคาบาทอย่างน้อย 0.01');
+      notifyCode('VAL-115');
       return;
     }
     if (bonus > 0 && form.bonusMode === 'limited' && !(bonusClaimLimit >= 1)) {
-      toast.error('จำนวนครั้งโบนัสอย่างน้อย 1');
+      notifyCode('VAL-116');
       return;
     }
     setBusy(true);
@@ -131,7 +132,7 @@ export function AdminCoinPacksPage() {
       closeModal();
       await load();
     } catch (e) {
-      toast.error(errMessage(e));
+      notifyError(e);
     } finally {
       setBusy(false);
     }
@@ -152,7 +153,7 @@ export function AdminCoinPacksPage() {
       toast.ok(row.active ? `ปิด ${row.name}` : `เปิด ${row.name}`);
       await load();
     } catch (e) {
-      toast.error(errMessage(e));
+      notifyError(e);
     }
   }
 

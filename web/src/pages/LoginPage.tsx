@@ -3,8 +3,8 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Topbar } from '../components/Topbar';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { DeviceLimitSheet } from '../components/DeviceLimitSheet';
-import { useApp, errMessage, pendingEmailFromError } from '../context/AppContext';
-import { isCode } from '../lib/errors';
+import { useApp, pendingEmailFromError } from '../context/AppContext';
+import { isCode, notifyError, notifyCode } from '../lib/errors';
 import type { UserDevice } from '../lib/types';
 import { devicesFromLimitError } from '../lib/device';
 import { MockBanner } from '../components/MockBanner';
@@ -52,7 +52,7 @@ export function LoginPage() {
         toast.info('เลือกเครื่องที่จะออกจากระบบเพื่อใช้เครื่องนี้');
         return;
       }
-      toast.error(errMessage(err));
+      notifyError(err);
     } finally {
       setBusy(false);
     }
@@ -60,7 +60,7 @@ export function LoginPage() {
 
   async function onPickDevice(deviceId: string) {
     if (!api.replaceDeviceSlot) {
-      toast.error('ระบบยังไม่รองรับการสลับอุปกรณ์');
+      notifyCode('SYS-015');
       return;
     }
     setClaimBusy(true);
@@ -71,7 +71,7 @@ export function LoginPage() {
       toast.ok('เข้าสู่ระบบแล้ว');
       nav(next);
     } catch (err) {
-      toast.error(errMessage(err));
+      notifyError(err);
     } finally {
       setClaimBusy(false);
     }

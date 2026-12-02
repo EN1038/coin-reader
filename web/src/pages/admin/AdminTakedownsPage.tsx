@@ -3,10 +3,11 @@ import { Badge } from '../../components/Badge';
 import { AdminPageHeader } from '../../components/AdminModal';
 import { PillMenu } from '../../components/PillMenu';
 import { toast } from '../../components/Toast';
-import { useApp, errMessage } from '../../context/AppContext';
+import { useApp } from '../../context/AppContext';
 import type { AdminTakedownRow } from '../../lib/api';
 import { api, isMockMode } from '../../lib/supabase';
 import { mockDb } from '../../lib/mock/store';
+import { notifyError } from '../../lib/errors';
 
 type TdFilter = 'all' | 'received' | 'reviewing' | 'resolved' | 'rejected';
 
@@ -51,7 +52,7 @@ export function AdminTakedownsPage() {
         setList([]);
       }
     } catch (e) {
-      toast.error(errMessage(e));
+      notifyError(e);
       setList([]);
     } finally {
       setLoading(false);
@@ -87,7 +88,7 @@ export function AdminTakedownsPage() {
         decision === 'resolved' ? 'ปิดเรื่องแล้ว · งานถูกตั้งเป็น takedown' : `อัปเดตเป็น ${decision}`,
       );
     } catch (e) {
-      toast.error(errMessage(e));
+      notifyError(e);
     } finally {
       setBusyId(null);
     }

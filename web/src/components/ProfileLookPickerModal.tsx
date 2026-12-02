@@ -5,9 +5,10 @@ import { CollectionAssetImage } from './CollectionAssetImage';
 import { Select } from './Select';
 import { toast } from './Toast';
 import { UserAvatar } from './UserAvatar';
-import { errMessage, useApp } from '../context/AppContext';
+import { useApp } from '../context/AppContext';
 import { api } from '../lib/supabase';
 import type { CollectionEquipmentInfo, CollectionItemType, CollectionOwnershipRow } from '../lib/types';
+import { notifyError } from '../lib/errors';
 
 function ownedOfType(items: CollectionOwnershipRow[], type: CollectionItemType) {
   return items.filter(
@@ -59,7 +60,7 @@ export function ProfileLookPickerModal({
         setBackgroundId(eq.background_item_id ?? '');
         setBgFailed(false);
       } catch (err) {
-        if (!cancelled) toast.error(errMessage(err));
+        if (!cancelled) notifyError(err);
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -86,7 +87,7 @@ export function ProfileLookPickerModal({
       onSaved?.();
       onClose();
     } catch (err) {
-      toast.error(errMessage(err));
+      notifyError(err);
     } finally {
       setSaving(false);
     }

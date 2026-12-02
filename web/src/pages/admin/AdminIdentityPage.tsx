@@ -7,8 +7,9 @@ import { Switch } from '../../components/Switch';
 import { TextArea, TextInput } from '../../components/TextInput';
 import { toast } from '../../components/Toast';
 import { IconPencil, IconPlus, IconRefresh, IconSave } from '../../components/icons';
-import { errMessage } from '../../context/AppContext';
+
 import { api } from '../../lib/supabase';
+import { notifyError, notifyCode } from '../../lib/errors';
 
 type Rec = Record<string, unknown>;
 type Tab = 'rules' | 'templates' | 'wrapped';
@@ -81,7 +82,7 @@ function RulesTab() {
     try {
       setRows(await api.adminListIdentityRules());
     } catch (err) {
-      toast.error(errMessage(err));
+      notifyError(err);
     }
   }, []);
   useEffect(() => { void load(); }, [load]);
@@ -104,14 +105,14 @@ function RulesTab() {
   async function save() {
     if (!api.adminUpsertIdentityRule) return;
     const slug = draft.slug.trim().toLowerCase();
-    if (!slugOk(slug)) { toast.error('slug ใช้ a-z 0-9 และ - (2–80 ตัว)'); return; }
-    if (!draft.display_name.trim()) { toast.error('กรอกชื่อที่แสดง'); return; }
+    if (!slugOk(slug)) { notifyCode('VAL-125'); return; }
+    if (!draft.display_name.trim()) { notifyCode('VAL-126'); return; }
     const aff = Number(draft.min_affinity);
     const pri = Number(draft.priority);
-    if (!(aff > 0 && aff <= 100)) { toast.error('Min affinity ต้องมากกว่า 0 และไม่เกิน 100'); return; }
-    if (!Number.isInteger(pri) || pri < 0 || pri > 10000) { toast.error('Priority ต้องเป็นจำนวนเต็ม 0–10000'); return; }
-    if (draft.match_kind === 'category' && !draft.category_slug.trim()) { toast.error('ระบุ category slug'); return; }
-    if (draft.match_kind !== 'category' && !draft.match_value) { toast.error('เลือกค่าที่ต้องการจับคู่'); return; }
+    if (!(aff > 0 && aff <= 100)) { notifyCode('VAL-127'); return; }
+    if (!Number.isInteger(pri) || pri < 0 || pri > 10000) { notifyCode('VAL-128'); return; }
+    if (draft.match_kind === 'category' && !draft.category_slug.trim()) { notifyCode('VAL-129'); return; }
+    if (draft.match_kind !== 'category' && !draft.match_value) { notifyCode('VAL-130'); return; }
 
     setBusy(true);
     try {
@@ -130,7 +131,7 @@ function RulesTab() {
       setDraft(EMPTY_RULE);
       await load();
     } catch (err) {
-      toast.error(errMessage(err));
+      notifyError(err);
     } finally {
       setBusy(false);
     }
@@ -144,7 +145,7 @@ function RulesTab() {
       toast.ok(on ? 'เปิดใช้ Rule' : 'ปิด Rule');
       await load();
     } catch (err) {
-      toast.error(errMessage(err));
+      notifyError(err);
     } finally {
       setBusy(false);
     }
@@ -278,7 +279,7 @@ function TemplatesTab() {
     try {
       setRows(await api.adminListCardTemplates());
     } catch (err) {
-      toast.error(errMessage(err));
+      notifyError(err);
     }
   }, []);
   useEffect(() => { void load(); }, [load]);
@@ -303,10 +304,10 @@ function TemplatesTab() {
   async function save() {
     if (!api.adminUpsertCardTemplate) return;
     const slug = draft.slug.trim().toLowerCase();
-    if (!slugOk(slug)) { toast.error('slug ใช้ a-z 0-9 และ - (2–80 ตัว)'); return; }
-    if (!draft.name.trim()) { toast.error('กรอกชื่อเทมเพลต'); return; }
-    if (!/^#[0-9a-f]{6}$/i.test(draft.accent.trim())) { toast.error('สี Accent ต้องเป็นรูปแบบ #RRGGBB'); return; }
-    if (draft.fields.length === 0) { toast.error('เลือกอย่างน้อย 1 ฟิลด์ที่เทมเพลตรองรับ'); return; }
+    if (!slugOk(slug)) { notifyCode('VAL-125'); return; }
+    if (!draft.name.trim()) { notifyCode('VAL-131'); return; }
+    if (!/^#[0-9a-f]{6}$/i.test(draft.accent.trim())) { notifyCode('VAL-132'); return; }
+    if (draft.fields.length === 0) { notifyCode('VAL-133'); return; }
     setBusy(true);
     try {
       await api.adminUpsertCardTemplate(draft.id, {
@@ -322,7 +323,7 @@ function TemplatesTab() {
       setDraft(EMPTY_TPL);
       await load();
     } catch (err) {
-      toast.error(errMessage(err));
+      notifyError(err);
     } finally {
       setBusy(false);
     }
@@ -336,7 +337,7 @@ function TemplatesTab() {
       toast.ok(on ? 'เปิดใช้เทมเพลต' : 'ปิดเทมเพลต');
       await load();
     } catch (err) {
-      toast.error(errMessage(err));
+      notifyError(err);
     } finally {
       setBusy(false);
     }
@@ -480,7 +481,7 @@ function WrappedTab() {
     try {
       apply(await api.adminWrappedSettings(null));
     } catch (err) {
-      toast.error(errMessage(err));
+      notifyError(err);
     }
   }, [apply]);
   useEffect(() => { void load(); }, [load]);
@@ -501,7 +502,7 @@ function WrappedTab() {
       const [lo, hi] = ranges[k];
       if (!Number.isInteger(v) || v < lo || v > hi) { toast.error(`${k} ต้องเป็นจำนวนเต็ม ${lo}–${hi}`); return; }
     }
-    if (!draft.default_label_name.trim()) { toast.error('กรอกชื่อ Label เริ่มต้น'); return; }
+    if (!draft.default_label_name.trim()) { notifyCode('VAL-135'); return; }
     setBusy(true);
     try {
       apply(await api.adminWrappedSettings({
@@ -513,7 +514,7 @@ function WrappedTab() {
       }));
       toast.ok('บันทึกการตั้งค่าแล้ว');
     } catch (err) {
-      toast.error(errMessage(err));
+      notifyError(err);
     } finally {
       setBusy(false);
     }

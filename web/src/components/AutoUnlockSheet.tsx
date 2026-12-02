@@ -4,6 +4,7 @@ import { Portal } from './Portal';
 import { Select } from './Select';
 import { TextInput } from './TextInput';
 import { toast } from './Toast';
+import { notifyCode } from '../lib/errors';
 
 type LimitMode = 'limited' | 'unlimited';
 
@@ -35,7 +36,7 @@ export function AutoUnlockSheet({
     }
     const n = Number(limitText);
     if (!Number.isInteger(n) || n <= 0) {
-      toast.error('กรอกวงเงินเป็นจำนวนเต็มมากกว่า 0 Gold');
+      notifyCode('VAL-100');
       return;
     }
     if (price != null && n < price) {

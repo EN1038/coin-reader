@@ -3,13 +3,13 @@ import { api } from '../../lib/supabase';
 import type { HeroBanner } from '../../lib/types';
 import { Switch } from '../../components/Switch';
 import { SearchInput, TextInput } from '../../components/TextInput';
-import { errMessage } from '../../context/AppContext';
+
 import { AdminEditButton } from '../../components/AdminEditButton';
 import { AdminModal, AdminPageHeader } from '../../components/AdminModal';
 import { Badge } from '../../components/Badge';
 import { useSiteAsset } from '../../context/SiteAssetsContext';
 import { optimizeImageFile } from '../../lib/optimizeImage';
-import { toast } from '../../components/Toast';
+import { notifyError } from '../../lib/errors';
 
 export function AdminBannersPage() {
   const heroFallback = useSiteAsset('hero_fallback');
@@ -92,7 +92,7 @@ export function AdminBannersPage() {
       });
       setForm((f) => ({ ...f, image_url: out.dataUrl }));
     } catch (err) {
-      toast.error(errMessage(err));
+      notifyError(err);
     }
   }
 
@@ -114,7 +114,7 @@ export function AdminBannersPage() {
       closeModal();
       await reload();
     } catch (err) {
-      toast.error(errMessage(err));
+      notifyError(err);
     } finally {
       setBusy(false);
     }
@@ -128,7 +128,7 @@ export function AdminBannersPage() {
       if (form.id === id) closeModal();
       await reload();
     } catch (err) {
-      toast.error(errMessage(err));
+      notifyError(err);
     } finally {
       setBusy(false);
     }

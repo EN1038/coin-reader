@@ -6,9 +6,10 @@ import { MockBanner } from '../../components/MockBanner';
 import { PageLoading } from '../../components/PageLoading';
 import { TextArea, SearchInput, TextInput } from '../../components/TextInput';
 import { toast } from '../../components/Toast';
-import { useApp, errMessage } from '../../context/AppContext';
+import { useApp } from '../../context/AppContext';
 import { api, isMockMode } from '../../lib/supabase';
 import type { TopupCycleReportInfo, TopupCycleSettingsInfo, TopupCycleUserRow } from '../../lib/types';
+import { notifyError, notifyCode } from '../../lib/errors';
 
 type CycleTab = 'overview' | 'users' | 'settings';
 
@@ -135,7 +136,7 @@ export function AdminTopupCyclePage() {
       setNear(n);
       if (r) setSettings({ ...r.settings });
     } catch (e) {
-      toast.error(errMessage(e));
+      notifyError(e);
     } finally {
       setLoading(false);
     }
@@ -148,11 +149,11 @@ export function AdminTopupCyclePage() {
   async function saveSettings() {
     if (!api.adminUpdateTopupCycleSettings || !settings) return;
     if (settings.full_threshold <= settings.mid_threshold) {
-      toast.error('เป้าเต็มต้องมากกว่าเป้ากลาง');
+      notifyCode('VAL-151');
       return;
     }
     if (settings.mid_threshold < 0 || settings.full_threshold < 1) {
-      toast.error('เป้าต้องไม่ติดลบ');
+      notifyCode('VAL-141');
       return;
     }
     setBusy(true);
@@ -162,7 +163,7 @@ export function AdminTopupCyclePage() {
       toast.ok('บันทึกเกณฑ์หลอดแล้ว');
       await load();
     } catch (e) {
-      toast.error(errMessage(e));
+      notifyError(e);
     } finally {
       setBusy(false);
     }
@@ -181,7 +182,7 @@ export function AdminTopupCyclePage() {
   async function confirmReset() {
     if (!resetTarget || !api.adminResetTopupCycle) return;
     if (resetReason.trim().length < 5) {
-      toast.error('เหตุผลอย่างน้อย 5 ตัวอักษ');
+      notifyCode('VAL-152');
       return;
     }
     setResetBusy(true);
@@ -191,7 +192,7 @@ export function AdminTopupCyclePage() {
       closeReset();
       await load();
     } catch (e) {
-      toast.error(errMessage(e));
+      notifyError(e);
     } finally {
       setResetBusy(false);
     }
@@ -384,7 +385,7 @@ export function AdminTopupCyclePage() {
                           toast.ok(`ตั้งดีลเป็น ${next === 'special' ? 'พิเศษ' : 'ปกติ'}`);
                           await load();
                         } catch (e) {
-                          toast.error(errMessage(e));
+                          notifyError(e);
                         } finally {
                           setBusy(false);
                         }
@@ -493,7 +494,7 @@ export function AdminTopupCyclePage() {
                 value={resetReason}
                 onChange={(e) => setResetReason(e.target.value)}
                 rows={3}
-                placeholder="อย่างน้อย 5 ตัวอักษ เช่น ทดสอบ / เคลียร์หลอดผิดพลาด"
+                placeholder="อย่างน้อย 5 ตัวอักษร เช่น ทดสอบ / เคลียร์หลอดผิดพลาด"
                 aria-label="เหตุผลรีเซ็ตหลอด"
               />
             </div>

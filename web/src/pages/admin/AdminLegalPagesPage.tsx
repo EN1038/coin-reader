@@ -4,7 +4,7 @@ import { AdminPageHeader } from '../../components/AdminModal';
 import { RichTextEditor } from '../../components/RichTextEditor';
 import { TextInput } from '../../components/TextInput';
 import { toast } from '../../components/Toast';
-import { errMessage } from '../../context/AppContext';
+
 import {
   COPYRIGHT_CONTACT_PLACEHOLDER,
   copyrightContactIsPlaceholder,
@@ -14,6 +14,7 @@ import { LEGAL_PAGE_DEFAULTS, isPlaceholderLegalBody } from '../../lib/legalDefa
 import { sanitizeRichHtml } from '../../lib/richText';
 import { api } from '../../lib/supabase';
 import type { LegalPageDoc, LegalPageId } from '../../lib/types';
+import { notifyError, notifyCode } from '../../lib/errors';
 
 const TABS: { id: LegalPageId; label: string; path: string }[] = [
   { id: 'tos', label: 'ข้อกำหนดการใช้', path: '/legal/tos' },
@@ -79,7 +80,7 @@ export function AdminLegalPagesPage() {
         : current;
       setForm(toForm(resolved));
     } catch (e) {
-      toast.error(errMessage(e));
+      notifyError(e);
       setForm(toForm(LEGAL_PAGE_DEFAULTS[tab]));
     } finally {
       setLoading(false);
@@ -114,7 +115,7 @@ export function AdminLegalPagesPage() {
   async function onSave(e: React.FormEvent) {
     e.preventDefault();
     if (!api.adminUpsertLegalPage) {
-      toast.error('API ยังไม่รองรับการแก้หน้านโยบาย');
+      notifyCode('SYS-015');
       return;
     }
     setBusy(true);
@@ -130,7 +131,7 @@ export function AdminLegalPagesPage() {
       setForm(toForm(saved));
       toast.ok('บันทึกนโยบายแล้ว');
     } catch (err) {
-      toast.error(errMessage(err));
+      notifyError(err);
     } finally {
       setBusy(false);
     }
@@ -157,7 +158,7 @@ export function AdminLegalPagesPage() {
         onSubmit={(e) => {
           e.preventDefault();
           if (!api.adminUpsertCopyrightContact) {
-            toast.error('API ยังไม่รองรับผู้รับแจ้งละเมิด');
+            notifyCode('SYS-015');
             return;
           }
           setContactBusy(true);
@@ -166,7 +167,7 @@ export function AdminLegalPagesPage() {
               setContact(saved);
               toast.ok('บันทึกผู้รับแจ้งละเมิดแล้ว');
             })
-            .catch((err) => toast.error(errMessage(err)))
+            .catch((err) => notifyError(err))
             .finally(() => setContactBusy(false));
         }}
       >

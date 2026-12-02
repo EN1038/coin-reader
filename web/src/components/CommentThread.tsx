@@ -2,11 +2,12 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../lib/supabase';
 import type { ReaderComment } from '../lib/types';
-import { useApp, errMessage } from '../context/AppContext';
+import { useApp } from '../context/AppContext';
 import { relativeTime } from '../lib/format';
 import { toast } from './Toast';
 import { UserAvatar } from './UserAvatar';
 import { IconChat, IconEyeOff, IconHeart, IconTrash } from './icons';
+import { notifyError, notifyCode } from '../lib/errors';
 
 type CommentThreadProps = {
   chapterId?: string;
@@ -82,7 +83,7 @@ export function CommentThread({
       return;
     }
     if (!text.trim()) {
-      toast.error('กรุณาเขียนความเห็นก่อนส่ง');
+      notifyCode('VAL-021');
       return;
     }
     setBusy(true);
@@ -94,7 +95,7 @@ export function CommentThread({
       setText('');
       toast.ok('ส่งความเห็นแล้ว');
     } catch (err) {
-      toast.error(errMessage(err));
+      notifyError(err);
     } finally {
       setBusy(false);
     }
@@ -109,7 +110,7 @@ export function CommentThread({
       const next = await api.toggleCommentLike(id);
       setRows((list) => list.map((r) => (r.id === id ? next : r)));
     } catch (err) {
-      toast.error(errMessage(err));
+      notifyError(err);
     }
   }
 
@@ -129,7 +130,7 @@ export function CommentThread({
       setRows((list) => list.filter((r) => r.id !== id));
       toast.ok(status === 'hidden' ? 'ปิดคอมเมนต์แล้ว' : 'ลบคอมเมนต์แล้ว');
     } catch (err) {
-      toast.error(errMessage(err));
+      notifyError(err);
     } finally {
       setModBusyId(null);
     }

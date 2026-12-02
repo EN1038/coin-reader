@@ -4,7 +4,7 @@ import type { Category, CategoryIconKey } from '../../lib/types';
 import { CategoryIcon } from '../../components/icons';
 import { Switch } from '../../components/Switch';
 import { SearchInput, TextInput } from '../../components/TextInput';
-import { errMessage } from '../../context/AppContext';
+
 import { mockDb } from '../../lib/mock/store';
 import { isMockMode } from '../../lib/supabase';
 import { useApp } from '../../context/AppContext';
@@ -13,6 +13,7 @@ import { AdminModal, AdminPageHeader } from '../../components/AdminModal';
 import { PillMenu } from '../../components/PillMenu';
 import { Badge } from '../../components/Badge';
 import { toast } from '../../components/Toast';
+import { notifyError } from '../../lib/errors';
 
 const ICON_OPTIONS: { value: CategoryIconKey; label: string }[] = [
   { value: 'book', label: 'หนังสือ' },
@@ -137,7 +138,7 @@ export function AdminCategoriesPage() {
       toast.ok('บันทึกหมวดแล้ว');
       await reload();
     } catch (err) {
-      toast.error(errMessage(err));
+      notifyError(err);
     } finally {
       setBusy(false);
     }
@@ -152,7 +153,7 @@ export function AdminCategoriesPage() {
       toast.ok('ลบหมวดแล้ว');
       await reload();
     } catch (err) {
-      toast.error(errMessage(err));
+      notifyError(err);
     } finally {
       setBusy(false);
     }
@@ -173,7 +174,7 @@ export function AdminCategoriesPage() {
       toast.ok(!row.requires_adult ? `เปิด ${row.name} สำหรับ 18+` : `ยกเลิก 18+ ของ ${row.name}`);
       await reload();
     } catch (err) {
-      toast.error(errMessage(err));
+      notifyError(err);
     } finally {
       setBusy(false);
     }

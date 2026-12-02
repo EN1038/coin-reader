@@ -1,10 +1,11 @@
 import { useRef, useState } from 'react';
 import { AdminPageHeader } from '../../components/AdminModal';
-import { errMessage } from '../../context/AppContext';
+
 import { useSiteAssets } from '../../context/SiteAssetsContext';
 import { optimizeImageFile } from '../../lib/optimizeImage';
 import { SITE_ASSET_DEFAULTS, SITE_ASSET_META, type SiteAssetKey } from '../../lib/siteAssets';
 import { toast } from '../../components/Toast';
+import { notifyError } from '../../lib/errors';
 
 export function AdminAssetsPage() {
   const { assets, setAsset, resetAsset, refresh } = useSiteAssets();
@@ -24,7 +25,7 @@ export function AdminAssetsPage() {
       await setAsset(key, out.dataUrl);
       toast.ok(`บันทึก «${meta?.label ?? key}» แล้ว`);
     } catch (e) {
-      toast.error(errMessage(e));
+      notifyError(e);
     } finally {
       setBusyKey(null);
     }
@@ -38,7 +39,7 @@ export function AdminAssetsPage() {
       await resetAsset(key);
       toast.ok(`รีเซ็ต «${meta?.label ?? key}» แล้ว`);
     } catch (e) {
-      toast.error(errMessage(e));
+      notifyError(e);
     } finally {
       setBusyKey(null);
     }

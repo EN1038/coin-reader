@@ -3,10 +3,11 @@ import { Badge } from '../../components/Badge';
 import { AdminPageHeader } from '../../components/AdminModal';
 import { PillMenu } from '../../components/PillMenu';
 import { toast } from '../../components/Toast';
-import { useApp, errMessage } from '../../context/AppContext';
+import { useApp } from '../../context/AppContext';
 import type { AdminHelpReportRow } from '../../lib/api';
 import { api, isMockMode } from '../../lib/supabase';
 import { mockDb } from '../../lib/mock/store';
+import { notifyError } from '../../lib/errors';
 
 type ReportFilter = 'all' | 'open' | 'reviewed';
 
@@ -48,7 +49,7 @@ export function AdminReportsPage() {
         setList([]);
       }
     } catch (e) {
-      toast.error(errMessage(e));
+      notifyError(e);
       setList([]);
     } finally {
       setLoading(false);
@@ -78,7 +79,7 @@ export function AdminReportsPage() {
       }
       toast.ok('ทำเครื่องหมายตรวจแล้ว');
     } catch (e) {
-      toast.error(errMessage(e));
+      notifyError(e);
     } finally {
       setBusyId(null);
     }

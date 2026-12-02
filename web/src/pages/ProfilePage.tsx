@@ -1,6 +1,6 @@
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
-import { errMessage, useApp } from '../context/AppContext';
+import { useApp } from '../context/AppContext';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { CoinAmount } from '../components/CoinAmount';
 import { useSiteAsset } from '../context/SiteAssetsContext';
@@ -31,6 +31,7 @@ import { ProfileLookPickerModal } from '../components/ProfileLookPickerModal';
 import { UserAvatar } from '../components/UserAvatar';
 import { PageLoading } from '../components/PageLoading';
 import { TWILIGHT_COLLECTION_HIDDEN } from '../lib/hiddenFeatures';
+import { notifyError, notifyCode } from '../lib/errors';
 
 function pageUrlLabel(raw: string): string {
   try {
@@ -243,7 +244,7 @@ export function ProfilePage() {
     const nextName = name.trim();
     if (!nextName) {
       setName(user.display_name);
-      toast.error('กรุณาระบุชื่อที่แสดง');
+      notifyCode('VAL-011');
       return;
     }
     if (nextName === user.display_name) return;
@@ -257,7 +258,7 @@ export function ProfilePage() {
       }
     } catch (err) {
       setName(user.display_name);
-      toast.error(errMessage(err));
+      notifyError(err);
     } finally {
       setNameBusy(false);
     }
@@ -269,7 +270,7 @@ export function ProfilePage() {
     const prevBio = (author.bio ?? '').trim();
     if (nextBio === prevBio) return;
     if (nextBio.length > 2000) {
-      toast.error('คำแนะนำตัวยาวเกินไป');
+      notifyCode('WRT-014');
       setBio(author.bio ?? '');
       return;
     }
@@ -281,7 +282,7 @@ export function ProfilePage() {
       toast.ok('อัปเดตคำแนะนำตัวแล้ว');
     } catch (e) {
       setBio(author.bio ?? '');
-      toast.error(errMessage(e));
+      notifyError(e);
     } finally {
       setBioBusy(false);
     }

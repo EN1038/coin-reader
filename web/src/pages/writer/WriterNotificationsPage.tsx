@@ -2,10 +2,11 @@ import { useOutletContext } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import { PageLoading } from '../../components/PageLoading';
 import { toast } from '../../components/Toast';
-import { errMessage } from '../../context/AppContext';
+
 import type { AuthorRecord, AppNotification } from '../../lib/types';
 import { api } from '../../lib/supabase';
 import { requireApprovedAuthor } from './WriterLayout';
+import { notifyError } from '../../lib/errors';
 
 export function WriterNotificationsPage() {
   const { author } = useOutletContext<{ author?: AuthorRecord }>();
@@ -19,7 +20,7 @@ export function WriterNotificationsPage() {
       const list = await api.listNotifications?.(50) ?? [];
       setRows(list);
     } catch (e) {
-      toast.error(errMessage(e));
+      notifyError(e);
     } finally {
       setLoading(false);
     }
@@ -36,7 +37,7 @@ export function WriterNotificationsPage() {
       toast.ok(n > 0 ? `อ่านแล้ว ${n} รายการ` : 'ไม่มีรายการใหม่');
       await load();
     } catch (e) {
-      toast.error(errMessage(e));
+      notifyError(e);
     }
   }
 

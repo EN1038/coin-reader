@@ -6,10 +6,11 @@ import { BrandLogo } from '../components/BrandAssets';
 import { PasswordInput } from '../components/PasswordInput';
 import { IconCheck } from '../components/icons';
 import { toast } from '../components/Toast';
-import { useApp, errMessage } from '../context/AppContext';
+import { useApp } from '../context/AppContext';
 import { api, getSupabase, isMockMode } from '../lib/supabase';
 import { evaluatePassword } from '../lib/passwordStrength';
 import { MockBanner } from '../components/MockBanner';
+import { notifyError, notifyCode } from '../lib/errors';
 
 export function ResetPasswordPage() {
   const { isMock, refresh } = useApp();
@@ -70,11 +71,11 @@ export function ResetPasswordPage() {
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!strength.acceptable) {
-      toast.error('ตั้งรหัสผ่านให้ครบเงื่อนไขความปลอดภัยก่อน');
+      notifyCode('VAL-007');
       return;
     }
     if (password !== confirm) {
-      toast.error('รหัสผ่านทั้งสองช่องไม่ตรงกัน');
+      notifyCode('VAL-006');
       return;
     }
     setBusy(true);
@@ -91,7 +92,7 @@ export function ResetPasswordPage() {
       setDone(true);
       toast.ok('ตั้งรหัสผ่านใหม่แล้ว');
     } catch (err) {
-      toast.error(errMessage(err));
+      notifyError(err);
     } finally {
       setBusy(false);
     }

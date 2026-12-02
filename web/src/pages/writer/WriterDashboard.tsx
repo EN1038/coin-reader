@@ -10,7 +10,6 @@ import { PageLoading } from '../../components/PageLoading';
 import { SearchInput } from '../../components/TextInput';
 import { Select } from '../../components/Select';
 import { UserAvatar } from '../../components/UserAvatar';
-import { toast } from '../../components/Toast';
 import {
   IconCash,
   IconChevronRight,
@@ -25,8 +24,9 @@ import { relativeTime } from '../../lib/format';
 import { profilePathFor } from '../../lib/profileSlug';
 import { api } from '../../lib/supabase';
 import type { AuthorRecord, WriterChapter, WriterWork } from '../../lib/types';
-import { errMessage, useApp } from '../../context/AppContext';
+import { useApp } from '../../context/AppContext';
 import { requireApprovedAuthor } from './WriterLayout';
+import { notifyError } from '../../lib/errors';
 
 const MONTHS = [
   { value: '1', label: 'มกราคม' },
@@ -331,7 +331,7 @@ export function WriterDashboard() {
         );
         if (!cancelled) setViewsTotal(viewSums.reduce((a, b) => a + b, 0));
       } catch (e) {
-        if (!cancelled) toast.error(errMessage(e));
+        if (!cancelled) notifyError(e);
       } finally {
         if (!cancelled) setLoading(false);
       }

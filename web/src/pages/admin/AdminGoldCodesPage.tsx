@@ -5,10 +5,11 @@ import { Badge } from '../../components/Badge';
 import { MockBanner } from '../../components/MockBanner';
 import { TextArea, TextInput } from '../../components/TextInput';
 import { IconPlus } from '../../components/icons';
-import { useApp, errMessage } from '../../context/AppContext';
+import { useApp } from '../../context/AppContext';
 import type { GoldPromoCodeRow } from '../../lib/api';
 import { api, isMockMode } from '../../lib/supabase';
 import { toast } from '../../components/Toast';
+import { notifyError, notifyCode } from '../../lib/errors';
 
 function parseEmails(raw: string): string[] {
   return [...new Set(
@@ -53,13 +54,13 @@ export function AdminGoldCodesPage() {
 
   async function load() {
     if (!api.adminListGoldPromoCodes) {
-      toast.error('API โค้ดแจก Gold ยังไม่พร้อม');
+      notifyCode('SYS-015');
       return;
     }
     try {
       setRows(await api.adminListGoldPromoCodes());
     } catch (e) {
-      toast.error(errMessage(e));
+      notifyError(e);
     }
   }
 
@@ -94,19 +95,19 @@ export function AdminGoldCodesPage() {
     if (!api.adminUpsertGoldPromoCode) return;
     const c = form.code.trim().toUpperCase();
     if (!c) {
-      toast.error('กรอกชื่อโค้ด');
+      notifyCode('VAL-122');
       return;
     }
     if (form.goldPer < 0.01) {
-      toast.error('ยอด Gold ต่อคนต้องอย่างน้อย 0.01');
+      notifyCode('VAL-123');
       return;
     }
     if (form.totalLimit < form.goldPer) {
-      toast.error('ลิมิตรวมต้องไม่น้อยกว่ายอดต่อคน');
+      notifyCode('VAL-124');
       return;
     }
     if (form.maxUsers.trim() !== '' && !(maxUsersNum != null && maxUsersNum >= 1)) {
-      toast.error('จำนวนคนใช้ได้อย่างน้อย 1 หรือเว้นว่าง');
+      notifyCode('PAY-307');
       return;
     }
     setBusy(true);
@@ -129,7 +130,7 @@ export function AdminGoldCodesPage() {
       closeModal();
       await load();
     } catch (e) {
-      toast.error(errMessage(e));
+      notifyError(e);
     } finally {
       setBusy(false);
     }
@@ -150,7 +151,7 @@ export function AdminGoldCodesPage() {
       toast.ok(row.active ? `ปิด ${row.code}` : `เปิด ${row.code}`);
       await load();
     } catch (e) {
-      toast.error(errMessage(e));
+      notifyError(e);
     }
   }
 

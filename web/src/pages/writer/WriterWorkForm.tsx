@@ -33,12 +33,13 @@ import {
   IconTrash,
 } from '../../components/icons';
 import { useSiteAsset } from '../../context/SiteAssetsContext';
-import { errMessage } from '../../context/AppContext';
+
 import { api } from '../../lib/supabase';
 import { kindLabel, relativeTime } from '../../lib/format';
 import { sanitizeRichHtml } from '../../lib/richText';
 import { requireApprovedAuthor } from './WriterLayout';
 import { toast } from '../../components/Toast';
+import { notifyError, notifyCode } from '../../lib/errors';
 
 function formatSideDate(iso: string) {
   return new Date(iso).toLocaleString('th-TH', {
@@ -159,7 +160,7 @@ export function WriterWorkForm({
         setCountryCodes(w.country_codes ?? []);
       })
       .catch((e) => {
-        if (!cancelled) toast.error(errMessage(e));
+        if (!cancelled) notifyError(e);
       });
     return () => { cancelled = true; };
   }, [isNew, workId, coverDefault]);
@@ -192,31 +193,31 @@ export function WriterWorkForm({
       setCoverBlob(out.blob);
       setCoverDirty(true);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'อัปโหลดรูปไม่สำเร็จ');
+      notifyError(e);
     }
   }
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!originalTitle.trim()) {
-      toast.error('กรุณากรอกชื่อต้นฉบับ');
+      notifyCode('VAL-180');
       return;
     }
     if (!categoryIds.length) {
-      toast.error('เลือกอย่างน้อย 1 หมวดหมู่');
+      notifyCode('VAL-181');
       return;
     }
     const cleanSlug = slugify(slug || title);
     if (!cleanSlug) {
-      toast.error('ลิงก์ URL ไม่ถูกต้อง (ตัวพิมพ์เล็กและขีดกลางเท่านั้น)');
+      notifyCode('VAL-182');
       return;
     }
     if (origin === 'original' && !rightsAttested) {
-      toast.error('กรุณายืนยันว่าคุณมีสิทธิ์เผยแพร่งานนี้');
+      notifyCode('VAL-183');
       return;
     }
     if (isNew && (!coverDirty || !coverBlob)) {
-      toast.error('กรุณาอัปโหลดรูปปกก่อนบันทึก — ไม่ใช้รูปปกเริ่มต้นของเว็บ');
+      notifyCode('VAL-184');
       return;
     }
     setBusy(true);
@@ -270,7 +271,7 @@ export function WriterWorkForm({
         nav(saved?.id ? `/writer/works/${saved.id}` : '/writer/works');
       }
     } catch (err) {
-      toast.error(errMessage(err));
+      notifyError(err);
     } finally {
       setBusy(false);
     }

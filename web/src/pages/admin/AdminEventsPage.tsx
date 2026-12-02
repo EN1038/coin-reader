@@ -3,8 +3,9 @@ import { Link } from 'react-router-dom';
 import { Select } from '../../components/Select';
 import { TextInput } from '../../components/TextInput';
 import { toast } from '../../components/Toast';
-import { errMessage } from '../../context/AppContext';
+
 import { api } from '../../lib/supabase';
+import { notifyError, notifyCode } from '../../lib/errors';
 
 const EVENT_TYPES = [
   { value: 'website_launch', label: 'Website Launch' },
@@ -38,7 +39,7 @@ export function AdminEventsPage() {
     try {
       setRows(await api.adminListEvents());
     } catch (err) {
-      toast.error(errMessage(err));
+      notifyError(err);
     }
   }
 
@@ -47,7 +48,7 @@ export function AdminEventsPage() {
   async function save() {
     if (!api.adminUpsertEvent) return;
     if (!draft.slug.trim() || !draft.name.trim()) {
-      toast.error('กรอก slug และชื่อ');
+      notifyCode('VAL-121');
       return;
     }
     setBusy(true);
@@ -60,7 +61,7 @@ export function AdminEventsPage() {
       setDraft({ ...draft, slug: '', name: '', description: '' });
       await load();
     } catch (err) {
-      toast.error(errMessage(err));
+      notifyError(err);
     } finally {
       setBusy(false);
     }
@@ -74,7 +75,7 @@ export function AdminEventsPage() {
       toast.ok(`สถานะ → ${status}`);
       await load();
     } catch (err) {
-      toast.error(errMessage(err));
+      notifyError(err);
     } finally {
       setBusy(false);
     }

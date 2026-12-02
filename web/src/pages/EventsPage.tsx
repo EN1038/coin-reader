@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Topbar } from '../components/Topbar';
-import { toast } from '../components/Toast';
-import { errMessage } from '../context/AppContext';
+
 import { api } from '../lib/supabase';
+import { notifyError } from '../lib/errors';
 
 type Ev = Record<string, unknown>;
 
@@ -27,7 +27,7 @@ export function EventsPage() {
         const data = await api.collectionListEvents();
         if (!cancelled) setRows(data);
       } catch (err) {
-        if (!cancelled) toast.error(errMessage(err));
+        if (!cancelled) notifyError(err);
       } finally {
         if (!cancelled) setLoading(false);
       }

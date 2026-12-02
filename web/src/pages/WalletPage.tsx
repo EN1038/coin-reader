@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../lib/supabase';
 import type { LedgerEntry, LedgerKind, TopupCycleStatusInfo } from '../lib/types';
-import { useApp, errMessage } from '../context/AppContext';
+import { useApp } from '../context/AppContext';
 import { CoinAmount } from '../components/CoinAmount';
 import { PageLoading } from '../components/PageLoading';
 import { Topbar } from '../components/Topbar';
@@ -11,6 +11,7 @@ import { useSiteAsset } from '../context/SiteAssetsContext';
 import { profilePathFor } from '../lib/profileSlug';
 import { IconChevronRight } from '../components/icons';
 import { toast } from '../components/Toast';
+import { notifyError, notifyCode } from '../lib/errors';
 
 const KIND: Record<LedgerKind, string> = {
   topup: 'เติม Gold',
@@ -85,12 +86,12 @@ export function WalletPage() {
   async function onRedeemPromo(e: React.FormEvent) {
     e.preventDefault();
     if (!api.redeemGoldPromoCode) {
-      toast.error('ระบบแลกโค้ดยังไม่พร้อม');
+      notifyCode('SYS-015');
       return;
     }
     const code = promoCode.trim();
     if (!code) {
-      toast.error('กรอกโค้ด');
+      notifyCode('VAL-107');
       return;
     }
     setPromoBusy(true);
@@ -103,7 +104,7 @@ export function WalletPage() {
       const list = await api.listLedger().catch(() => []);
       setLedger(list.filter((e) => e.currency !== 'diamond'));
     } catch (err) {
-      toast.error(errMessage(err));
+      notifyError(err);
     } finally {
       setPromoBusy(false);
       setLedgerLoading(false);

@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Topbar } from '../components/Topbar';
 import { toast } from '../components/Toast';
-import { errMessage, useApp } from '../context/AppContext';
+import { useApp } from '../context/AppContext';
 import { api } from '../lib/supabase';
+import { notifyError } from '../lib/errors';
 
 export function EventDetailPage() {
   const { slug } = useParams();
@@ -21,7 +22,7 @@ export function EventDetailPage() {
         setProgress(await api.collectionEventProgress(String(data.id)));
       }
     } catch (err) {
-      toast.error(errMessage(err));
+      notifyError(err);
     }
   }
 
@@ -35,7 +36,7 @@ export function EventDetailPage() {
       toast.ok('เข้าร่วมกิจกรรมแล้ว');
       await load();
     } catch (err) {
-      toast.error(errMessage(err));
+      notifyError(err);
     } finally {
       setBusy(false);
     }

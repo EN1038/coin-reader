@@ -3,9 +3,10 @@ import type { SessionUser, Work } from '../lib/types';
 import { isCountryAllowed, needsPhoneVerify } from '../lib/access';
 import { detectCountryCode } from '../lib/countries';
 import { api } from '../lib/supabase';
-import { errMessage } from '../context/AppContext';
+
 import { toast } from './Toast';
 import { IconGlobe, IconPhone } from './icons';
+import { notifyError, notifyCode } from '../lib/errors';
 
 type GateKind = 'country' | 'phone' | null;
 
@@ -74,7 +75,7 @@ export function WorkAccessGatePanel({
             e.preventDefault();
             void (async () => {
               if (!api.verifyReaderPhone) {
-                toast.error('ระบบยืนยันเบอร์ยังไม่พร้อม');
+                notifyCode('SYS-015');
                 return;
               }
               setBusy(true);
@@ -87,7 +88,7 @@ export function WorkAccessGatePanel({
                   phone_verified_at: r.phone_verified_at,
                 });
               } catch (err) {
-                toast.error(errMessage(err));
+                notifyError(err);
               } finally {
                 setBusy(false);
               }

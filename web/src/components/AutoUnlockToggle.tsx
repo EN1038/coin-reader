@@ -2,10 +2,11 @@ import { useEffect, useState } from 'react';
 import { api } from '../lib/supabase';
 import type { AutoUnlockState } from '../lib/types';
 import { AUTO_UNLOCK_CONSENT_VERSION, autoUnlockLimitLabel } from '../lib/autoUnlock';
-import { errMessage } from '../context/AppContext';
+
 import { AutoUnlockSheet } from './AutoUnlockSheet';
 import { IconBolt } from './icons';
 import { toast } from './Toast';
+import { notifyError } from '../lib/errors';
 
 /**
  * Auto-unlock control for the reader.
@@ -64,7 +65,7 @@ export function AutoUnlockToggle({
       toast.ok('เปิดปลดล็อกอัตโนมัติแล้ว');
       onEnabled?.();
     } catch (err) {
-      toast.error(errMessage(err));
+      notifyError(err);
     } finally {
       setBusy(false);
     }
@@ -77,7 +78,7 @@ export function AutoUnlockToggle({
       setState(next);
       toast.ok('ปิดปลดล็อกอัตโนมัติแล้ว');
     } catch (err) {
-      toast.error(errMessage(err));
+      notifyError(err);
     } finally {
       setBusy(false);
     }

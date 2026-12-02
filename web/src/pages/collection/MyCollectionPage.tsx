@@ -6,10 +6,11 @@ import { SearchInput } from '../../components/TextInput';
 import { UserAvatar } from '../../components/UserAvatar';
 import { CollectionAssetImage } from '../../components/CollectionAssetImage';
 import { toast } from '../../components/Toast';
-import { errMessage, useApp } from '../../context/AppContext';
+import { useApp } from '../../context/AppContext';
 import { api } from '../../lib/supabase';
 import type { CollectionEquipSlot, CollectionOwnershipRow, CollectionRarity, CollectionItemType } from '../../lib/types';
 import { profilePathFor } from '../../lib/profileSlug';
+import { notifyError } from '../../lib/errors';
 
 const TYPE_OPTIONS: Array<{ value: CollectionItemType | ''; label: string }> = [
   { value: '', label: 'ทุกประเภท' },
@@ -71,7 +72,7 @@ export function MyCollectionPage() {
     try {
       setItems(await api.collectionListOwned());
     } catch (err) {
-      toast.error(errMessage(err));
+      notifyError(err);
     } finally {
       setLoading(false);
     }
@@ -99,7 +100,7 @@ export function MyCollectionPage() {
       toast.ok('บันทึกการใช้งานแล้ว');
       await load();
     } catch (err) {
-      toast.error(errMessage(err));
+      notifyError(err);
     } finally {
       setBusyId(null);
     }
@@ -113,7 +114,7 @@ export function MyCollectionPage() {
       toast.ok('กลับไปใช้ค่าเริ่มต้นแล้ว');
       await load();
     } catch (err) {
-      toast.error(errMessage(err));
+      notifyError(err);
     } finally {
       setBusyId(null);
     }

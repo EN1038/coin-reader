@@ -14,10 +14,11 @@ import { MockBanner } from '../../components/MockBanner';
 import { Select } from '../../components/Select';
 import { SearchInput, TextInput } from '../../components/TextInput';
 import { toast } from '../../components/Toast';
-import { useApp, errMessage } from '../../context/AppContext';
+import { useApp } from '../../context/AppContext';
 import type { ReaderRankDefRow } from '../../lib/api';
 import type { ReaderCrmCohortKind, ReaderCrmCohortRow } from '../../lib/types';
 import { api, isMockMode } from '../../lib/supabase';
+import { notifyError, notifyCode } from '../../lib/errors';
 
 type ReaderTab = 'ranks' | 'crm';
 
@@ -92,26 +93,26 @@ export function AdminReaderRanksPage() {
 
   async function loadRanks() {
     if (!api.adminListReaderRankDefs) {
-      toast.error('API ยศนักอ่านยังไม่พร้อม — รัน migration 0071');
+      notifyCode('SYS-015');
       return;
     }
     try {
       setRows(await api.adminListReaderRankDefs());
     } catch (e) {
-      toast.error(errMessage(e));
+      notifyError(e);
     }
   }
 
   async function loadCrm() {
     if (!api.adminListReaderCrmCohort) {
-      toast.error('API CRM ยังไม่พร้อม — รัน migration 0068');
+      notifyCode('SYS-015');
       return;
     }
     setCrmBusy(true);
     try {
       setCrmRows(await api.adminListReaderCrmCohort(kind, days, 200, minGold));
     } catch (e) {
-      toast.error(errMessage(e));
+      notifyError(e);
     } finally {
       setCrmBusy(false);
     }
@@ -146,16 +147,16 @@ export function AdminReaderRanksPage() {
   async function save() {
     if (!edit || !api.adminUpsertReaderRankDef) return;
     if (!edit.label.trim()) {
-      toast.error('กรอกชื่อยศ');
+      notifyCode('VAL-140');
       return;
     }
     if (edit.min_lifetime < 0 || edit.min_cycles < 0) {
-      toast.error('เป้าต้องไม่ติดลบ');
+      notifyCode('VAL-141');
       return;
     }
     const bonus = Number(edit.bonus_percent);
     if (!(bonus >= 0) || bonus > 100 || !Number.isFinite(bonus)) {
-      toast.error('โบนัสยศต้องอยู่ระหว่าง 0–100%');
+      notifyCode('VAL-142');
       return;
     }
     setBusy(true);
@@ -178,7 +179,7 @@ export function AdminReaderRanksPage() {
       closeEdit();
       await loadRanks();
     } catch (e) {
-      toast.error(errMessage(e));
+      notifyError(e);
     } finally {
       setBusy(false);
     }
@@ -378,7 +379,7 @@ export function AdminReaderRanksPage() {
                             );
                             toast.ok(`ส่งแจ้งเตือนถึง ${r.display_name || r.email}`);
                           } catch (e) {
-                            toast.error(errMessage(e));
+                            notifyError(e);
                           } finally {
                             setCrmBusy(false);
                           }
@@ -402,7 +403,7 @@ export function AdminReaderRanksPage() {
                             );
                             await loadCrm();
                           } catch (e) {
-                            toast.error(errMessage(e));
+                            notifyError(e);
                           } finally {
                             setCrmBusy(false);
                           }

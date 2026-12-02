@@ -3,11 +3,12 @@ import { Badge } from '../../components/Badge';
 import { AdminPageHeader } from '../../components/AdminModal';
 import { PillMenu } from '../../components/PillMenu';
 import { MockBanner } from '../../components/MockBanner';
-import { useApp, errMessage } from '../../context/AppContext';
+import { useApp } from '../../context/AppContext';
 import type { AdminPayoutRow, PayoutPlatformSettings } from '../../lib/api';
 import { api, isMockMode } from '../../lib/supabase';
 import { TextInput } from '../../components/TextInput';
 import { toast } from '../../components/Toast';
+import { notifyError, notifyCode } from '../../lib/errors';
 
 type PayoutFilter = 'all' | 'pending' | 'approved' | 'rejected' | 'paid';
 
@@ -42,19 +43,19 @@ export function AdminPayoutsPage() {
       setHoldText(String(s.hold_days ?? 0));
       setRateText(String(s.diamond_to_gold_rate ?? 1));
     } catch (e) {
-      toast.error(errMessage(e));
+      notifyError(e);
     }
   }
 
   async function load() {
     if (!api.listPayouts) {
-      toast.error('API listPayouts ยังไม่พร้อม');
+      notifyCode('SYS-015');
       return;
     }
     try {
       setList(await api.listPayouts(status));
     } catch (e) {
-      toast.error(errMessage(e));
+      notifyError(e);
     }
   }
 
@@ -70,7 +71,7 @@ export function AdminPayoutsPage() {
 
   async function saveSettings() {
     if (!api.adminUpdatePayoutPlatformSettings) {
-      toast.error('API ตั้งค่าถอนยังไม่พร้อม — รัน migration 0077');
+      notifyCode('SYS-015');
       return;
     }
     const minimum_payout = Math.round(Number(minText) * 100) / 100;
@@ -78,19 +79,19 @@ export function AdminPayoutsPage() {
     const hold_days = Math.floor(Number(holdText));
     const diamond_to_gold_rate = Math.round(Number(rateText) * 1e6) / 1e6;
     if (!(minimum_payout >= 0.01) || !Number.isFinite(minimum_payout)) {
-      toast.error('ขั้นต่ำถอนอย่างน้อย 0.01 D');
+      notifyCode('VAL-136');
       return;
     }
     if (!(payout_extra_fee >= 0) || !Number.isFinite(payout_extra_fee)) {
-      toast.error('ค่าธรรมเนียมต้องไม่ติดลบ');
+      notifyCode('VAL-137');
       return;
     }
     if (!Number.isFinite(hold_days) || hold_days < 0 || hold_days > 365) {
-      toast.error('hold_days ต้องอยู่ระหว่าง 0–365');
+      notifyCode('VAL-138');
       return;
     }
     if (!(diamond_to_gold_rate > 0) || diamond_to_gold_rate > 1000 || !Number.isFinite(diamond_to_gold_rate)) {
-      toast.error('อัตรา Diamond→Gold ต้องมากกว่า 0');
+      notifyCode('VAL-139');
       return;
     }
     setSettingsBusy(true);
@@ -110,7 +111,7 @@ export function AdminPayoutsPage() {
         `บันทึก · ขั้นต่ำ ${saved.minimum_payout} · fee ${saved.payout_extra_fee} · hold ${saved.hold_days} วัน · D→G ${saved.diamond_to_gold_rate}`,
       );
     } catch (e) {
-      toast.error(errMessage(e));
+      notifyError(e);
     } finally {
       setSettingsBusy(false);
     }
@@ -136,7 +137,7 @@ export function AdminPayoutsPage() {
       }
       await load();
     } catch (e) {
-      toast.error(errMessage(e));
+      notifyError(e);
     } finally {
       setBusy('');
     }
