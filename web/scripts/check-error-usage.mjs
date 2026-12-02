@@ -34,6 +34,6 @@ for (const [id, list] of Object.entries(hits)) {
 }
 // ระหว่าง migrate: BASELINE=<จำนวน> เพื่อ "ห้ามเพิ่ม" แล้วลดเป็น 0 ทีละ phase
 // baseline ปัจจุบัน (Phase 2): ห้ามเพิ่มจากนี้ — ลดลงเรื่อย ๆ จนเป็น 0 (Phase 3–4)
-const DEFAULT_BASELINE = 462;
+const DEFAULT_BASELINE = 375; // Phase 3: ลดจาก 462 (no-raw-message-wrap = 0)
 const baseline = Number(process.env.BASELINE ?? DEFAULT_BASELINE);
 process.exit(bad > baseline ? 1 : 0);

@@ -4,7 +4,7 @@ import { Topbar } from '../components/Topbar';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { DeviceLimitSheet } from '../components/DeviceLimitSheet';
 import { useApp, errMessage, pendingEmailFromError } from '../context/AppContext';
-import { ApiError } from '../lib/types';
+import { isCode } from '../lib/errors';
 import type { UserDevice } from '../lib/types';
 import { devicesFromLimitError } from '../lib/device';
 import { MockBanner } from '../components/MockBanner';
@@ -33,13 +33,13 @@ export function LoginPage() {
       nav(next);
     } catch (err) {
       const pending = pendingEmailFromError(err)
-        || (err instanceof ApiError && err.code === 'EMAIL_PENDING' ? email.trim() : null);
+        || (isCode(err, 'AUTH-002') ? email.trim() : null);
       if (pending) {
         toast.info('บัญชียังไม่ยืนยันอีเมล — กรอกรหัส OTP');
         nav(`/auth/verify?email=${encodeURIComponent(pending)}&next=${encodeURIComponent(next)}`);
         return;
       }
-      if (err instanceof ApiError && err.code === 'DEVICE_LIMIT') {
+      if (isCode(err, 'AUTH-014')) {
         let devices = devicesFromLimitError(err);
         if (!devices.length && api.listDevices) {
           try {

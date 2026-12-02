@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../lib/supabase';
 import type { Author, Chapter, Work } from '../lib/types';
-import { ApiError } from '../lib/types';
+import { isCode } from '../lib/errors';
 import { useApp, errMessage } from '../context/AppContext';
 import { CommentThread } from '../components/CommentThread';
 import { Cover } from '../components/CoverCard';
@@ -118,7 +118,7 @@ export function SeriesPage() {
     if (!slug) return;
     setError('');
     load(slug).catch((e) => {
-      if (e instanceof ApiError && e.status === 404) setError('ไม่พบเรื่อง');
+      if (isCode(e, 'CNT-001')) setError('ไม่พบเรื่อง');
       else setError(errMessage(e) || 'โหลดเรื่องไม่สำเร็จ');
     });
   }, [slug, user]);
@@ -181,7 +181,7 @@ export function SeriesPage() {
           setSheet(null);
           nav(readPath(c));
         } catch (e) {
-          if (e instanceof ApiError && e.code === 'INSUFFICIENT_COINS') {
+          if (isCode(e, 'PAY-001')) {
             setSheet({ chapter: c, insufficient: true });
             return;
           }
@@ -245,7 +245,7 @@ export function SeriesPage() {
       toast.ok(`สนับสนุน ${work.author_name} ${tipAmount} Gold แล้ว`);
       await refresh();
     } catch (e) {
-      if (e instanceof ApiError && e.code === 'INSUFFICIENT_COINS') {
+      if (isCode(e, 'PAY-001')) {
         toast.error('Gold ไม่พอสำหรับสนับสนุน');
       } else toast.error(errMessage(e));
     } finally {

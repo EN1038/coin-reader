@@ -5,7 +5,7 @@ import { authBootstrapAction, isProvisionalSessionUser, isTransientAuthFailure }
 import { api, getSupabase, isMockMode } from '../lib/supabase';
 import type { SessionUser } from '../lib/types';
 import { ApiError } from '../lib/types';
-import { toAppError } from '../lib/errors/translate';
+import { isCode, toAppError } from '../lib/errors/translate';
 
 interface AppCtx {
   user: SessionUser | null;
@@ -217,7 +217,7 @@ export function errMessage(e: unknown): string {
 
 /** Email attached to EMAIL_PENDING errors (message or extra.email). */
 export function pendingEmailFromError(e: unknown): string | null {
-  if (!(e instanceof ApiError) || e.code !== 'EMAIL_PENDING') return null;
+  if (!(e instanceof ApiError) || !isCode(e, 'AUTH-002')) return null;
   const fromExtra = typeof e.extra?.email === 'string' ? e.extra.email : '';
   const fromMsg = e.message?.includes('@') ? e.message : '';
   return (fromExtra || fromMsg || '').trim() || null;

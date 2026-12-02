@@ -11,7 +11,7 @@ import { IconCheck, IconMail } from '../components/icons';
 import { toast } from '../components/Toast';
 import { api } from '../lib/supabase';
 import { devicesFromLimitError } from '../lib/device';
-import { ApiError } from '../lib/types';
+import { isCode } from '../lib/errors';
 import type { UserDevice } from '../lib/types';
 
 const RESEND_COOLDOWN_SEC = 60;
@@ -118,7 +118,7 @@ export function VerifyEmailPage() {
       toast.ok('ยืนยันอีเมลสำเร็จ');
       nav(next);
     } catch (err) {
-      if (err instanceof ApiError && err.code === 'DEVICE_LIMIT') {
+      if (isCode(err, 'AUTH-014')) {
         let devices = devicesFromLimitError(err);
         if (!devices.length && api.listDevices) {
           try {

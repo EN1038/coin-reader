@@ -1,5 +1,6 @@
-import { ApiError } from '../types';
-import { toAppError } from '../errors/translate';
+import { ApiError, type ApiErrorCode } from '../types';
+import { extractToken, isCode, toAppError } from '../errors/translate';
+import { appErr } from '../errors/AppError';
 import type { CoinReaderApi } from '../api';
 import { getSupabase } from '../supabase';
 import type {
@@ -48,18 +49,6 @@ function mapAutoUnlockState(data: unknown): AutoUnlockState {
     consent_version: row.consent_version ? String(row.consent_version) : null,
     enabled_at: row.enabled_at ? String(row.enabled_at) : null,
   };
-}
-
-function autoUnlockRpcError(error: { message?: string }): ApiError {
-  const msg = error.message || '';
-  if (msg.includes('INSUFFICIENT_COINS')) return new ApiError(402, 'INSUFFICIENT_COINS', 'Gold ไม่พอ');
-  if (msg.includes('PRICE_CHANGED')) return new ApiError(409, 'PRICE_CHANGED', 'ราคาตอนเปลี่ยนแล้ว');
-  if (msg.includes('AUTO_LIMIT_REACHED')) return new ApiError(409, 'AUTO_LIMIT_REACHED', 'วงเงินปลดล็อกอัตโนมัติหมดแล้ว');
-  if (msg.includes('AUTO_UNLOCK_OFF')) return new ApiError(409, 'AUTO_UNLOCK_OFF', 'ยังไม่ได้เปิดปลดล็อกอัตโนมัติ');
-  if (msg.includes('LOGIN_REQUIRED')) return new ApiError(401, 'UNAUTHORIZED');
-  if (msg.includes('CONSENT_REQUIRED')) return new ApiError(400, 'VALIDATION', 'ต้องยืนยันก่อนเปิดปลดล็อกอัตโนมัติ');
-  if (msg.includes('INVALID_LIMIT')) return new ApiError(400, 'VALIDATION', 'วงเงินต้องมากกว่า 0 Gold');
-  return new ApiError(400, 'VALIDATION', msg);
 }
 
 const WALLET_KIND_LABEL: Record<string, { kind: LedgerKind; label: string }> = {
@@ -395,33 +384,28 @@ function mapChapter(row: Record<string, unknown>): Chapter {
 
 function sb() {
   const c = getSupabase();
-  if (!c) throw new ApiError(500, 'UNKNOWN', 'Supabase client ไม่พร้อม');
+  if (!c) throw appErr('SYS-001', 500);
   return c;
 }
 
-function rpcErr(message: string): ApiError {
-  const msg = message || 'UNKNOWN';
-  if (/LOGIN_REQUIRED/i.test(msg)) return new ApiError(401, 'UNAUTHORIZED');
-  if (/RATE_LIMIT/i.test(msg)) return new ApiError(429, 'RATE_LIMIT', 'ส่งคำขอจากอีเมลนี้ครบจำนวนที่รับได้ใน 24 ชั่วโมงแล้ว กรุณาลองใหม่ภายหลัง');
-  if (/GOOD_FAITH_REQUIRED/i.test(msg)) return new ApiError(400, 'VALIDATION', 'กรุณายืนยันคำรับรองโดยสุจริตก่อนส่ง');
-  if (/INVALID_EMAIL/i.test(msg)) return new ApiError(400, 'VALIDATION', 'อีเมลติดต่อไม่ถูกต้อง');
-  if (/CLAIM_TOO_SHORT/i.test(msg)) return new ApiError(400, 'VALIDATION', 'คำอธิบายต้องยาวอย่างน้อย 20 ตัวอักษร');
-  if (/FORBIDDEN/i.test(msg)) return new ApiError(403, 'UNAUTHORIZED', 'ไม่มีสิทธิ์');
-  if (/INSUFFICIENT_COINS/i.test(msg)) return new ApiError(402, 'INSUFFICIENT_COINS', 'Gold ไม่พอ');
-  if (/DEVICE_LIMIT/i.test(msg)) {
-    return new ApiError(
-      403,
-      'DEVICE_LIMIT',
-      `บัญชีนี้เข้าสู่ระบบครบ ${MAX_USER_DEVICES} อุปกรณ์แล้ว — เลือกเครื่องที่จะออกเพื่อใช้เครื่องนี้แทน`,
-      { limit: MAX_USER_DEVICES },
-    );
+/** ข้อผิดพลาดที่ UI ใช้ตรวจการทำงาน (control flow) ยังโยนเป็น ApiError ตามแผน Phase 3 */
+const CONTROL_STATUS: Record<string, number> = {
+  EMAIL_PENDING: 401,
+  DEVICE_LIMIT: 403,
+  DEVICE_REVOKED: 401,
+  ACCOUNT_SUSPENDED: 403,
+  ACCOUNT_BANNED: 403,
+  INSUFFICIENT_COINS: 402,
+};
+
+/** แปลข้อผิดพลาดจาก RPC / PostgREST ทั้งก้อน (ห้ามห่อ error.message) */
+function rpcErr(error: unknown, scope?: string): Error {
+  const msg = typeof error === 'string' ? error : (error as { message?: string } | null)?.message ?? '';
+  const token = extractToken(msg);
+  if (token && Object.prototype.hasOwnProperty.call(CONTROL_STATUS, token)) {
+    return new ApiError(CONTROL_STATUS[token], token as ApiErrorCode);
   }
-  if (/DEVICE_REVOKED/i.test(msg)) {
-    return new ApiError(401, 'DEVICE_REVOKED', 'อุปกรณ์นี้ถูกออกจากระบบแล้ว');
-  }
-  if (/NOT_FOUND|WORK_UNAVAILABLE|REFERRAL_NOT_FOUND/i.test(msg)) return new ApiError(404, 'NOT_FOUND', msg);
-  if (/ACCOUNT_UNAVAILABLE|UNAUTHORIZED/i.test(msg)) return new ApiError(401, 'UNAUTHORIZED', msg);
-  return new ApiError(400, 'VALIDATION', msg);
+  return toAppError(error, { scope });
 }
 
 /** PostgREST schema-cache miss — migration not applied yet */
@@ -456,14 +440,14 @@ async function registerCurrentDevice(): Promise<void> {
     p_platform: p.platform,
     p_user_agent: p.user_agent,
   });
-  if (error) throw rpcErr(error.message);
+  if (error) throw rpcErr(error, 'registerCurrentDevice');
 }
 
 async function touchCurrentDevice(): Promise<void> {
   // Hard timeout so a hung RPC never stalls background work / logout path.
   const rpc = Promise.resolve(sb().rpc('touch_user_device', { p_device_key: getDeviceKey() }));
   const { data, error } = await withTimeout(rpc, 3000, 'touch_user_device');
-  if (error) throw rpcErr(error.message);
+  if (error) throw rpcErr(error, 'touchCurrentDevice');
   // Soft miss when unregistered + at limit (0112) — not an error for session restore
   if (data && typeof data === 'object' && (data as { ok?: boolean; reason?: string }).ok === false) {
     const reason = String((data as { reason?: string }).reason || '');
@@ -473,7 +457,7 @@ async function touchCurrentDevice(): Promise<void> {
 
 async function listDevicesNow(): Promise<UserDevice[]> {
   const { data, error } = await sb().rpc('list_my_devices');
-  if (error) throw rpcErr(error.message);
+  if (error) throw rpcErr(error, 'listDevicesNow');
   const key = getDeviceKey();
   const rows = (Array.isArray(data) ? data : []) as Record<string, unknown>[];
   return rows.map((r): UserDevice => ({
@@ -492,7 +476,7 @@ async function enforceDeviceOrSignOut(): Promise<void> {
   try {
     await registerCurrentDevice();
   } catch (e) {
-    if (e instanceof ApiError && e.code === 'DEVICE_LIMIT') {
+    if (isCode(e, 'AUTH-014')) {
       let devices: UserDevice[] = [];
       try {
         devices = await listDevicesNow();
@@ -506,7 +490,7 @@ async function enforceDeviceOrSignOut(): Promise<void> {
         { limit: MAX_USER_DEVICES, devices },
       );
     }
-    if (e instanceof ApiError && e.code === 'DEVICE_REVOKED') {
+    if (isCode(e, 'AUTH-015')) {
       await sb().auth.signOut().catch(() => undefined);
       throw e;
     }
@@ -594,10 +578,10 @@ async function insertComment(input: {
   body: string;
 }): Promise<ReaderComment> {
   const u = await mapUser();
-  if (!u) throw new ApiError(401, 'UNAUTHORIZED');
+  if (!u) throw appErr('AUTH-003', 401);
   const text = input.body.trim();
   if (text.length < 1 || text.length > 1000) {
-    throw new ApiError(400, 'VALIDATION', 'ความเห็นว่างหรือยาวเกินไป');
+    throw appErr('VAL-021', 400);
   }
   const payload: Record<string, unknown> = {
     user_id: u.id,
@@ -610,15 +594,15 @@ async function insertComment(input: {
     const msg = error.message || '';
     // RLS reject when creator blocked this reader
     if (/row-level security|policy|violates/i.test(msg)) {
-      throw new ApiError(403, 'FORBIDDEN', 'คุณถูก Creator บล็อก ไม่สามารถคอมเมนต์ได้');
+      throw appErr('PERM-006', 403);
     }
-    throw new ApiError(400, 'VALIDATION', msg);
+    throw toAppError(error, { scope: 'body' });
   }
   const list = await hydrateComments([data as Record<string, unknown>]);
   return list[0]!;
 }
 
-function profileStatusError(status: string | null | undefined): ApiError | null {
+function profileStatusError(status: string | null | undefined): Error | null {
   if (!status || status === 'active') return null;
   if (status === 'suspended') {
     return new ApiError(403, 'ACCOUNT_SUSPENDED', 'บัญชีถูกระงับชั่วคราว — ติดต่อฝ่ายสนับสนุน');
@@ -648,7 +632,7 @@ function mapWriterDealRow(row: Record<string, unknown>) {
 /** Touch this browser after the session is already restored. Revocation still signs out. */
 function enforceDeviceInBackground(userId: string): void {
   void touchCurrentDevice().then(undefined, async (e: unknown) => {
-    if (!(e instanceof ApiError) || e.code !== 'DEVICE_REVOKED') return;
+    if (!isCode(e, 'AUTH-015')) return;
     const { data } = await sb().auth.getSession().catch(() => ({ data: { session: null } }));
     if (data.session?.user?.id !== userId) return;
     await sb().auth.signOut().catch(() => undefined);
@@ -828,7 +812,7 @@ export const realApi: CoinReaderApi = {
         if (u) enforceDeviceInBackground(u.id);
         return u;
       } catch (e) {
-        if (e instanceof ApiError && (e.code === 'ACCOUNT_SUSPENDED' || e.code === 'ACCOUNT_BANNED')) {
+        if (isCode(e, 'AUTH-012') || isCode(e, 'AUTH-013')) {
           return null;
         }
         throw e;
@@ -846,19 +830,19 @@ export const realApi: CoinReaderApi = {
   async login(email, password) {
     const { error } = await sb().auth.signInWithPassword({ email, password });
     if (error) {
-      const appErr = toAppError(error, { scope: 'login' });
-      if (appErr.code === 'AUTH-002') {
+      const authErr = toAppError(error, { scope: 'login' });
+      if (authErr.code === 'AUTH-002') {
         throw new ApiError(401, 'EMAIL_PENDING', email.trim(), { email: email.trim() });
       }
-      throw appErr;
+      throw authErr;
     }
     try {
       await enforceDeviceOrSignOut();
     const u = await mapUser();
-    if (!u) throw new ApiError(401, 'UNAUTHORIZED');
+    if (!u) throw appErr('AUTH-003', 401);
     return u;
     } catch (e) {
-      if (e instanceof ApiError && (e.code === 'ACCOUNT_SUSPENDED' || e.code === 'ACCOUNT_BANNED')) {
+      if (isCode(e, 'AUTH-012') || isCode(e, 'AUTH-013')) {
         await sb().auth.signOut().catch(() => undefined);
       }
       throw e;
@@ -870,7 +854,7 @@ export const realApi: CoinReaderApi = {
     let birth: string | null = null;
     if (birthDate) {
       const errMsg = validateSignupBirthDate(birthDate);
-      if (errMsg) throw new ApiError(400, 'VALIDATION', errMsg);
+      if (errMsg) throw appErr(errMsg, 400);
       birth = birthDate.trim();
       isAdult = isAdultFromBirthDate(birth);
     }
@@ -908,7 +892,7 @@ export const realApi: CoinReaderApi = {
 
   async requestEmailOtp(email) {
     const normalized = email.trim();
-    if (!normalized) throw new ApiError(400, 'VALIDATION', 'กรุณากรอกอีเมล');
+    if (!normalized) throw appErr('VAL-004', 400);
     const { error } = await sb().auth.signInWithOtp({
       email: normalized,
       options: { shouldCreateUser: false },
@@ -919,8 +903,8 @@ export const realApi: CoinReaderApi = {
   async verifyEmailOtp(email, token) {
     const normalized = email.trim();
     const code = token.trim();
-    if (!normalized) throw new ApiError(400, 'VALIDATION', 'กรุณากรอกอีเมล');
-    if (!/^\d{6}$/.test(code)) throw new ApiError(400, 'VALIDATION', 'รหัสต้องเป็นตัวเลข 6 หลัก');
+    if (!normalized) throw appErr('VAL-004', 400);
+    if (!/^\d{6}$/.test(code)) throw appErr('VAL-005', 400);
 
     let { error } = await sb().auth.verifyOtp({
       email: normalized,
@@ -939,7 +923,7 @@ export const realApi: CoinReaderApi = {
 
     await enforceDeviceOrSignOut();
     const u = await mapUser();
-    if (!u) throw new ApiError(401, 'UNAUTHORIZED', 'ยืนยันแล้ว แต่ยังไม่มีเซสชัน');
+    if (!u) throw appErr('AUTH-021', 401);
     return u;
   },
 
@@ -958,14 +942,14 @@ export const realApi: CoinReaderApi = {
 
   async revokeDevice(deviceId) {
     const { error } = await sb().rpc('revoke_user_device', { p_device_id: deviceId });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'revokeDevice');
   },
 
   async revokeOtherDevices() {
     const { data, error } = await sb().rpc('revoke_other_user_devices', {
       p_keep_device_key: getDeviceKey(),
     });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'revokeOtherDevices');
     const count = typeof data === 'object' && data && 'revoked_count' in data
       ? Number((data as { revoked_count: number }).revoked_count)
       : 0;
@@ -973,7 +957,7 @@ export const realApi: CoinReaderApi = {
   },
 
   async replaceDeviceSlot(revokeDeviceId) {
-    if (!revokeDeviceId) throw new ApiError(400, 'VALIDATION', 'เลือกอุปกรณ์ที่จะออกจากระบบ');
+    if (!revokeDeviceId) throw appErr('VAL-017', 400);
     const p = deviceRegisterPayload();
     // Prefer atomic RPC (0112): revoke chosen device + register this browser in one txn
     const { error: swapErr } = await sb().rpc('replace_user_device_slot', {
@@ -986,14 +970,14 @@ export const realApi: CoinReaderApi = {
     if (swapErr) {
       if (isMissingRpc(swapErr.message)) {
         const { error: revErr } = await sb().rpc('revoke_user_device', { p_device_id: revokeDeviceId });
-        if (revErr) throw rpcErr(revErr.message);
+        if (revErr) throw rpcErr(revErr, 'replaceDeviceSlot');
         await registerCurrentDevice();
       } else {
-        throw rpcErr(swapErr.message);
+        throw rpcErr(swapErr, 'replaceDeviceSlot');
       }
     }
     const u = await mapUser();
-    if (!u) throw new ApiError(401, 'UNAUTHORIZED');
+    if (!u) throw appErr('AUTH-003', 401);
     return u;
   },
 
@@ -1005,12 +989,12 @@ export const realApi: CoinReaderApi = {
     const client = sb();
     const { data: sessionData } = await client.auth.getSession();
     const session = sessionData.session;
-    if (!session?.user) throw new ApiError(401, 'UNAUTHORIZED');
+    if (!session?.user) throw appErr('AUTH-003', 401);
     const userId = session.user.id;
 
     const name = input.display_name.trim();
     if (!name || name.length > 80) {
-      throw new ApiError(400, 'VALIDATION', 'ชื่อต้องมีความยาว 1–80 ตัวอักษร');
+      throw appErr('VAL-011', 400);
     }
 
     const patch: { display_name: string; avatar_url?: string | null } = { display_name: name };
@@ -1042,23 +1026,23 @@ export const realApi: CoinReaderApi = {
     }
 
     const { error } = await client.from('profiles').update(patch).eq('id', userId);
-    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    if (error) throw toAppError(error, { scope: 'updateProfile' });
     const u = await mapUser();
-    if (!u) throw new ApiError(401, 'UNAUTHORIZED');
+    if (!u) throw appErr('AUTH-003', 401);
     return u;
   },
 
   async confirmAdult() {
     const client = sb();
     const { data: auth } = await client.auth.getUser();
-    if (!auth.user) throw new ApiError(401, 'UNAUTHORIZED');
+    if (!auth.user) throw appErr('AUTH-003', 401);
     const { error } = await client
       .from('profiles')
       .update({ is_adult: true })
       .eq('id', auth.user.id);
-    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    if (error) throw toAppError(error, { scope: 'confirmAdult' });
     const u = await mapUser();
-    if (!u) throw new ApiError(401, 'UNAUTHORIZED');
+    if (!u) throw appErr('AUTH-003', 401);
     return u;
   },
 
@@ -1072,7 +1056,7 @@ export const realApi: CoinReaderApi = {
       if (params?.popular) q = q.eq('popular', true);
       if (params?.isNew) q = q.eq('is_new', true);
       const { data, error } = await q;
-      if (error) throw new ApiError(500, 'UNKNOWN', error.message);
+      if (error) throw toAppError(error, { scope: 'listWorks' });
       const rows = (data as Record<string, unknown>[] ?? []);
       let list = rows.map(mapWork);
       if (params?.status) list = list.filter((w) => w.status === params.status);
@@ -1104,7 +1088,7 @@ export const realApi: CoinReaderApi = {
       return withAvatars.filter((w) => !workIsAdult(w.rating));
     } catch (e) {
       if (e instanceof ApiError) throw e;
-      throw new ApiError(500, 'UNKNOWN', e instanceof Error ? e.message : 'listWorks failed');
+      throw toAppError(e, { scope: 'listWorks' });
     }
   },
 
@@ -1114,8 +1098,8 @@ export const realApi: CoinReaderApi = {
     let q = sb().from('works').select('*');
     q = looksLikeId ? q.or(`slug.eq.${key},id.eq.${key}`) : q.eq('slug', key);
     const { data, error } = await q.maybeSingle();
-    if (error) throw new ApiError(500, 'UNKNOWN', error.message);
-    if (!data) throw new ApiError(404, 'NOT_FOUND');
+    if (error) throw toAppError(error, { scope: 'getWorkBySlug' });
+    if (!data) throw appErr('CNT-001', 404);
     const row = data as Record<string, unknown>;
     const covered = await hydrateWorkCover(mapWork(row), coverPathOf(row));
     const [withAvatar] = await hydrateWorkAuthorAvatars([covered]);
@@ -1124,8 +1108,8 @@ export const realApi: CoinReaderApi = {
 
   async getWork(id) {
     const { data, error } = await sb().from('works').select('*').eq('id', id).maybeSingle();
-    if (error) throw new ApiError(500, 'UNKNOWN', error.message);
-    if (!data) throw new ApiError(404, 'NOT_FOUND');
+    if (error) throw toAppError(error, { scope: 'getWork' });
+    if (!data) throw appErr('CNT-001', 404);
     const row = data as Record<string, unknown>;
     const covered = await hydrateWorkCover(mapWork(row), coverPathOf(row));
     const [withAvatar] = await hydrateWorkAuthorAvatars([covered]);
@@ -1139,23 +1123,23 @@ export const realApi: CoinReaderApi = {
       .eq('work_id', workId)
       .eq('status', 'published')
       .order('number');
-    if (error) throw new ApiError(500, 'UNKNOWN', error.message);
+    if (error) throw toAppError(error, { scope: 'listChapters' });
     return (data as Record<string, unknown>[] ?? []).map(mapChapter);
   },
 
   async getChapter(chapterId) {
     const { data, error } = await sb().from('chapters').select('*').eq('id', chapterId).maybeSingle();
-    if (error) throw new ApiError(500, 'UNKNOWN', error.message);
-    if (!data) throw new ApiError(404, 'NOT_FOUND');
+    if (error) throw toAppError(error, { scope: 'getChapter' });
+    if (!data) throw appErr('CNT-001', 404);
     return mapChapter(data as Record<string, unknown>);
   },
 
   async getChapterContent(chapterId) {
     const allowed = await this.isChapterUnlocked(chapterId);
-    if (!allowed) throw new ApiError(403, 'UNAUTHORIZED', 'ยังไม่ได้ปลดล็อกตอนนี้');
+    if (!allowed) throw appErr('PERM-011', 403);
     const { data, error } = await sb().from('chapter_contents').select('*').eq('chapter_id', chapterId).maybeSingle();
-    if (error) throw new ApiError(403, 'UNAUTHORIZED', error.message);
-    if (!data) throw new ApiError(404, 'NOT_FOUND');
+    if (error) throw toAppError(error, { scope: 'getChapterContent' });
+    if (!data) throw appErr('CNT-001', 404);
     return data as ChapterContent;
   },
 
@@ -1170,7 +1154,7 @@ export const realApi: CoinReaderApi = {
       .select('*')
       .eq('active', true)
       .order('amount_thb', { ascending: true });
-    if (e2) throw new ApiError(500, 'UNKNOWN', e2.message || error?.message || 'list packs failed');
+    if (e2) throw toAppError(e2, { scope: 'listCoinPacks' });
     return (rows ?? []).map(mapCoinPack);
   },
 
@@ -1178,8 +1162,8 @@ export const realApi: CoinReaderApi = {
     const { data, error } = await sb().rpc('admin_list_coin_packs');
     if (error) {
       const msg = error.message || '';
-      if (msg.includes('FORBIDDEN')) throw new ApiError(403, 'FORBIDDEN');
-      throw new ApiError(400, 'VALIDATION', msg);
+      if (msg.includes('FORBIDDEN')) throw appErr('PERM-001', 403);
+      throw toAppError(error, { scope: 'adminListCoinPacks' });
     }
     return ((data ?? []) as Array<Record<string, unknown>>).map(mapCoinPack);
   },
@@ -1196,21 +1180,21 @@ export const realApi: CoinReaderApi = {
     });
     if (error) {
       const msg = error.message || '';
-      if (msg.includes('FORBIDDEN')) throw new ApiError(403, 'FORBIDDEN', 'ต้องเป็น superadmin');
-      if (msg.includes('INVALID_NAME')) throw new ApiError(400, 'VALIDATION', 'ชื่อแพ็กไม่ถูกต้อง');
-      if (msg.includes('INVALID_COINS')) throw new ApiError(400, 'VALIDATION', 'จำนวน Gold ฐานไม่ถูกต้อง');
-      if (msg.includes('INVALID_BONUS')) throw new ApiError(400, 'VALIDATION', 'โบนัสไม่ถูกต้อง');
-      if (msg.includes('INVALID_BONUS_LIMIT')) throw new ApiError(400, 'VALIDATION', 'จำนวนครั้งโบนัสไม่ถูกต้อง');
-      if (msg.includes('INVALID_AMOUNT')) throw new ApiError(400, 'VALIDATION', 'ราคาบาทไม่ถูกต้อง');
-      if (msg.includes('NOT_FOUND')) throw new ApiError(404, 'NOT_FOUND', 'ไม่พบแพ็ก');
-      throw new ApiError(400, 'VALIDATION', msg);
+      if (msg.includes('FORBIDDEN')) throw appErr('PERM-005', 403);
+      if (msg.includes('INVALID_NAME')) throw appErr('PAY-308', 400);
+      if (msg.includes('INVALID_COINS')) throw appErr('PAY-308', 400);
+      if (msg.includes('INVALID_BONUS')) throw appErr('PAY-308', 400);
+      if (msg.includes('INVALID_BONUS_LIMIT')) throw appErr('PAY-308', 400);
+      if (msg.includes('INVALID_AMOUNT')) throw appErr('PAY-308', 400);
+      if (msg.includes('NOT_FOUND')) throw appErr('PAY-100', 404);
+      throw toAppError(error, { scope: 'adminUpsertCoinPack' });
     }
     return mapCoinPack(data as Record<string, unknown>);
   },
 
   async myWallet() {
     const { data, error } = await sb().rpc('my_wallet');
-    if (error) throw new ApiError(500, 'UNKNOWN', error.message);
+    if (error) throw toAppError(error, { scope: 'myWallet' });
     const balance = typeof data === 'number' ? data : (data as { balance?: number })?.balance ?? 0;
     let diamond = 0;
     try {
@@ -1226,7 +1210,7 @@ export const realApi: CoinReaderApi = {
   async listLedger() {
     const { data: auth } = await sb().auth.getUser();
     const uid = auth.user?.id;
-    if (!uid) throw new ApiError(401, 'UNAUTHORIZED');
+    if (!uid) throw appErr('AUTH-003', 401);
 
     const viaRpc = await sb().rpc('my_wallet_ledger', { p_limit: 50 });
     if (!viaRpc.error && Array.isArray(viaRpc.data)) {
@@ -1243,7 +1227,7 @@ export const realApi: CoinReaderApi = {
       .eq('user_id', uid)
       .order('created_at', { ascending: false })
       .limit(50);
-    if (error) throw new ApiError(500, 'UNKNOWN', error.message);
+    if (error) throw toAppError(error, { scope: 'listLedger' });
     return ((data ?? []) as Array<Record<string, unknown>>).map((row, i) => {
       const lt = row.ledger_transactions as { kind?: string; reason?: string; created_at?: string } | null;
       return mapWalletLedgerRow({
@@ -1265,9 +1249,9 @@ export const realApi: CoinReaderApi = {
     if (error) {
       const msg = error.message || '';
       if (/schema cache|Could not find|does not exist|PGRST202/i.test(msg)) {
-        throw new ApiError(400, 'VALIDATION', 'ยังไม่มี RPC ledger — รัน migration 0079');
+        throw appErr('SYS-002', 400);
       }
-      throw new ApiError(400, 'VALIDATION', msg);
+      throw toAppError(error, { scope: 'adminListLedger' });
     }
     return (Array.isArray(data) ? data as Array<Record<string, unknown>> : []).map(mapAdminLedgerRow);
   },
@@ -1279,9 +1263,9 @@ export const realApi: CoinReaderApi = {
     if (error) {
       const msg = error.message || '';
       if (/schema cache|Could not find|does not exist|PGRST202/i.test(msg)) {
-        throw new ApiError(400, 'VALIDATION', 'ยังไม่มี RPC payments — รัน migration 0079');
+        throw appErr('SYS-002', 400);
       }
-      throw new ApiError(400, 'VALIDATION', msg);
+      throw toAppError(error, { scope: 'adminListPayments' });
     }
     return (Array.isArray(data) ? data as Array<Record<string, unknown>> : []).map((r) => ({
       id: String(r.id),
@@ -1305,7 +1289,7 @@ export const realApi: CoinReaderApi = {
     if (error) {
       const msg = error.message || '';
       if (/schema cache|Could not find|does not exist|PGRST202/i.test(msg)) return null;
-      throw new ApiError(400, 'VALIDATION', msg);
+      throw toAppError(error, { scope: 'getLegalPage' });
     }
     if (!data) return null;
     return mapLegalPage(data as Record<string, unknown>);
@@ -1316,9 +1300,9 @@ export const realApi: CoinReaderApi = {
     if (error) {
       const msg = error.message || '';
       if (/schema cache|Could not find|does not exist|PGRST202/i.test(msg)) {
-        throw new ApiError(400, 'VALIDATION', 'ยังไม่มีตารางนโยบาย — รัน migration 0080');
+        throw appErr('SYS-002', 400);
       }
-      throw new ApiError(400, 'VALIDATION', msg);
+      throw toAppError(error, { scope: 'adminListLegalPages' });
     }
     return (Array.isArray(data) ? data as Array<Record<string, unknown>> : []).map(mapLegalPage);
   },
@@ -1331,7 +1315,7 @@ export const realApi: CoinReaderApi = {
       p_effective_label: input.effective_label,
       p_body_html: input.body_html,
     });
-    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    if (error) throw toAppError(error, { scope: 'adminUpsertLegalPage' });
     return mapLegalPage((data ?? {}) as Record<string, unknown>);
   },
 
@@ -1343,7 +1327,7 @@ export const realApi: CoinReaderApi = {
         const { COPYRIGHT_CONTACT_PLACEHOLDER } = await import('../copyrightContact');
         return { ...COPYRIGHT_CONTACT_PLACEHOLDER };
       }
-      throw new ApiError(400, 'VALIDATION', msg);
+      throw toAppError(error, { scope: 'getCopyrightContact' });
     }
     const row = (data ?? {}) as Record<string, unknown>;
     return {
@@ -1362,7 +1346,7 @@ export const realApi: CoinReaderApi = {
       p_phone: input.phone.trim(),
       p_email: input.email.trim(),
     });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'adminUpsertCopyrightContact');
     const row = (data ?? {}) as Record<string, unknown>;
     return {
       agent_name: String(row.agent_name ?? ''),
@@ -1381,7 +1365,7 @@ export const realApi: CoinReaderApi = {
       p_limit: Math.min(Math.max(input.limit ?? 100, 1), 200),
       p_offset: Math.max(input.offset ?? 0, 0),
     });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'collectionListDiscoverable');
     const rows = (Array.isArray(data) ? data : []) as Array<Record<string, unknown>>;
     return hydrateCollectionItems(rows.map(mapCollectionItem));
   },
@@ -1392,7 +1376,7 @@ export const realApi: CoinReaderApi = {
       'collection_list_owned',
       userId ? { p_user: userId } : {},
     );
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'collectionListOwned');
     const rows = (Array.isArray(data) ? data : []) as Array<Record<string, unknown>>;
     return hydrateCollectionItems(rows.map(mapCollectionOwnershipRow));
   },
@@ -1402,7 +1386,7 @@ export const realApi: CoinReaderApi = {
       'collection_get_equipment',
       userId ? { p_user: userId } : {},
     );
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'collectionGetEquipment');
     return mapCollectionEquipment((data ?? {}) as Record<string, unknown>);
   },
 
@@ -1410,7 +1394,7 @@ export const realApi: CoinReaderApi = {
     const { data, error } = await sb().rpc('collection_get_public_equipment', {
       p_user: userId,
     });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'collectionGetPublicEquipment');
     return hydrateCollectionPublicEquipment(mapCollectionPublicEquipment((data ?? {}) as Record<string, unknown>));
   },
 
@@ -1418,7 +1402,7 @@ export const realApi: CoinReaderApi = {
     const { data, error } = await sb().rpc('collection_equip_item', {
       p_item: itemId,
     });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'collectionEquipItem');
     return mapCollectionEquipment((data ?? {}) as Record<string, unknown>);
   },
 
@@ -1426,7 +1410,7 @@ export const realApi: CoinReaderApi = {
     const { data, error } = await sb().rpc('collection_unequip_slot', {
       p_slot: slot,
     });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'collectionUnequipSlot');
     return mapCollectionEquipment((data ?? {}) as Record<string, unknown>);
   },
 
@@ -1436,18 +1420,14 @@ export const realApi: CoinReaderApi = {
       p_progress: progress,
       p_signal: signal,
     });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'reportQualifiedReadProgress');
     return mapQualifiedReadResult((data ?? {}) as Record<string, unknown>);
   },
 
   async mockTopup(packId, _idempotencyKey) {
     // Soft-launch: no payment gateway — superadmin can mock an active CMS pack
     if (!this.softMockTopupPack) {
-      throw new ApiError(
-        403,
-        'FORBIDDEN',
-        'โหมดจริงปิดการเติมผ่าน gateway — ให้แอดมินใหญ่เติม Gold ที่ /admin/users',
-      );
+      throw appErr('PAY-102', 403);
     }
     const r = await this.softMockTopupPack(packId);
     return {
@@ -1468,12 +1448,12 @@ export const realApi: CoinReaderApi = {
     if (error) {
       const msg = error.message || '';
       if (msg.includes('FORBIDDEN')) {
-        throw new ApiError(403, 'FORBIDDEN', 'เติมจำลองจากแพ็ก CMS ได้เฉพาะแอดมินใหญ่');
+        throw appErr('PERM-005', 403);
       }
       if (msg.includes('PACK_NOT_FOUND')) {
-        throw new ApiError(404, 'NOT_FOUND', 'ไม่พบแพ็กที่เปิดอยู่ — ตั้งค่าที่ /admin/coin-packs');
+        throw appErr('PAY-100', 404);
       }
-      throw new ApiError(400, 'VALIDATION', msg);
+      throw toAppError(error, { scope: 'softMockTopupPack' });
     }
     const row = (data ?? {}) as Record<string, unknown>;
     return {
@@ -1496,9 +1476,9 @@ export const realApi: CoinReaderApi = {
       if (error) {
         const msg = error.message || '';
         if (msg.includes('INSUFFICIENT_COINS')) throw new ApiError(402, 'INSUFFICIENT_COINS', 'Gold ไม่พอ');
-        if (msg.includes('PRICE_CHANGED')) throw new ApiError(409, 'PRICE_CHANGED', 'ราคาเปลี่ยนแล้ว');
-        if (msg.includes('LOGIN_REQUIRED')) throw new ApiError(401, 'UNAUTHORIZED');
-        throw new ApiError(400, 'VALIDATION', msg);
+        if (msg.includes('PRICE_CHANGED')) throw appErr('PAY-002', 409);
+        if (msg.includes('LOGIN_REQUIRED')) throw appErr('AUTH-003', 401);
+        throw toAppError(error, { scope: 'unlockChapter' });
       }
       const row = (data ?? {}) as Record<string, unknown>;
       return {
@@ -1510,7 +1490,7 @@ export const realApi: CoinReaderApi = {
         work_id: input.work_id,
       } satisfies UnlockResult;
     }
-    if (!input.chapter_id) throw new ApiError(400, 'VALIDATION', 'ต้องระบุ chapter_id หรือ work_id');
+    if (!input.chapter_id) throw appErr('VAL-001', 400);
     const { data, error } = await sb().rpc('unlock_chapter', {
       p_chapter: input.chapter_id,
       p_expected_price: input.expected_price,
@@ -1518,9 +1498,9 @@ export const realApi: CoinReaderApi = {
     if (error) {
       const msg = error.message || '';
       if (msg.includes('INSUFFICIENT_COINS')) throw new ApiError(402, 'INSUFFICIENT_COINS', 'Gold ไม่พอ');
-      if (msg.includes('PRICE_CHANGED')) throw new ApiError(409, 'PRICE_CHANGED', 'ราคาเปลี่ยนแล้ว');
-      if (msg.includes('LOGIN_REQUIRED')) throw new ApiError(401, 'UNAUTHORIZED');
-      throw new ApiError(400, 'VALIDATION', msg);
+      if (msg.includes('PRICE_CHANGED')) throw appErr('PAY-002', 409);
+      if (msg.includes('LOGIN_REQUIRED')) throw appErr('AUTH-003', 401);
+      throw toAppError(error, { scope: 'unlockChapter' });
     }
     const row = (data ?? {}) as Record<string, unknown>;
     return {
@@ -1536,21 +1516,21 @@ export const realApi: CoinReaderApi = {
   async getMangaPageUrl(chapterId, pageNumber) {
     const pages = await this.getMangaPageUrls(chapterId);
     const hit = pages.find((p) => p.page_number === pageNumber);
-    if (!hit) throw new ApiError(404, 'NOT_FOUND');
+    if (!hit) throw appErr('CNT-001', 404);
     return hit;
   },
 
   async getMangaPageUrls(chapterId) {
     const allowed = await this.isChapterUnlocked(chapterId);
-    if (!allowed) throw new ApiError(403, 'UNAUTHORIZED', 'ยังไม่ได้ปลดล็อกตอนนี้');
+    if (!allowed) throw appErr('PERM-011', 403);
 
     const { data: pageRows, error } = await sb()
       .from('chapter_pages')
       .select('storage_path,page_number')
       .eq('chapter_id', chapterId)
       .order('page_number', { ascending: true });
-    if (error) throw new ApiError(500, 'UNKNOWN', error.message);
-    if (!pageRows?.length) throw new ApiError(404, 'NOT_FOUND');
+    if (error) throw toAppError(error, { scope: 'getMangaPageUrls' });
+    if (!pageRows?.length) throw appErr('CNT-001', 404);
 
     const SIGN_TTL = 300;
     const CHUNK = 100;
@@ -1563,11 +1543,7 @@ export const realApi: CoinReaderApi = {
         .storage.from('manga-pages')
         .createSignedUrls(chunk, SIGN_TTL);
       if (signErr) {
-        throw new ApiError(
-          500,
-          'UNKNOWN',
-          signErr.message || 'sign failed — storage ไม่ให้เซ็น URL (ตรวจ reader_select_readable_manga_pages)',
-        );
+        throw appErr('UPL-013', 500, signErr);
       }
       for (const row of signed ?? []) {
         if (row.path && row.signedUrl && !row.error) {
@@ -1581,11 +1557,7 @@ export const realApi: CoinReaderApi = {
       const path = String(row.storage_path);
       const url = signedByPath.get(path);
       if (!url) {
-        throw new ApiError(
-          500,
-          'UNKNOWN',
-          `sign failed for page ${row.page_number} — storage ไม่ให้เซ็น URL (ตรวจ reader_select_readable_manga_pages)`,
-        );
+        throw appErr('UPL-013', 500);
       }
       out.push({
         page_number: Number(row.page_number),
@@ -1599,15 +1571,15 @@ export const realApi: CoinReaderApi = {
 
   async listBookshelf() {
     const u = await mapUser();
-    if (!u) throw new ApiError(401, 'UNAUTHORIZED');
+    if (!u) throw appErr('AUTH-003', 401);
     const { data, error } = await sb().from('bookshelf').select('*').eq('user_id', u.id);
-    if (error) throw new ApiError(500, 'UNKNOWN', error.message);
+    if (error) throw toAppError(error, { scope: 'listBookshelf' });
     return (data ?? []) as BookshelfItem[];
   },
 
   async toggleBookshelf(workId) {
     const u = await mapUser();
-    if (!u) throw new ApiError(401, 'UNAUTHORIZED');
+    if (!u) throw appErr('AUTH-003', 401);
     const { data: existing } = await sb().from('bookshelf').select('*').eq('user_id', u.id).eq('work_id', workId).maybeSingle();
     if (existing) {
       await sb().from('bookshelf').delete().eq('user_id', u.id).eq('work_id', workId);
@@ -1626,13 +1598,13 @@ export const realApi: CoinReaderApi = {
 
   async listHistory() {
     const u = await mapUser();
-    if (!u) throw new ApiError(401, 'UNAUTHORIZED');
+    if (!u) throw appErr('AUTH-003', 401);
     const { data, error } = await sb()
       .from('reading_progress')
       .select('*')
       .eq('user_id', u.id)
       .order('updated_at', { ascending: false });
-    if (error) throw new ApiError(500, 'UNKNOWN', error.message);
+    if (error) throw toAppError(error, { scope: 'listHistory' });
     return (data ?? []) as ReadingProgress[];
   },
 
@@ -1657,7 +1629,7 @@ export const realApi: CoinReaderApi = {
 
   async autoUnlockState() {
     const { data, error } = await sb().rpc('my_auto_unlock_state');
-    if (error) throw new ApiError(500, 'UNKNOWN', error.message);
+    if (error) throw toAppError(error, { scope: 'autoUnlockState' });
     return mapAutoUnlockState(data);
   },
 
@@ -1667,7 +1639,7 @@ export const realApi: CoinReaderApi = {
       p_limit: input.enabled ? (input.limit ?? null) : null,
       p_consent_version: input.enabled ? (input.consent_version ?? null) : null,
     });
-    if (error) throw autoUnlockRpcError(error);
+    if (error) throw rpcErr(error, 'autoUnlock');
     return mapAutoUnlockState(data);
   },
 
@@ -1676,7 +1648,7 @@ export const realApi: CoinReaderApi = {
       p_chapter: input.chapter_id,
       p_expected_price: input.expected_price,
     });
-    if (error) throw autoUnlockRpcError(error);
+    if (error) throw rpcErr(error, 'autoUnlockChapter');
     const row = (data ?? {}) as Record<string, unknown>;
     return {
       free: Boolean(row.free),
@@ -1708,7 +1680,7 @@ export const realApi: CoinReaderApi = {
   },
   async checkInCalendar() {
     const { data, error } = await sb().rpc('check_in_calendar');
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'checkInCalendar');
     const row = data as Record<string, unknown>;
     return {
       month: String(row.month ?? ''),
@@ -1725,8 +1697,8 @@ export const realApi: CoinReaderApi = {
     const { data, error } = await sb().rpc('claim_check_in');
     if (error) {
       const msg = error.message || '';
-      if (msg.includes('CHECKIN_RETIRED')) throw new ApiError(400, 'VALIDATION', 'CHECKIN_RETIRED');
-      throw rpcErr(msg);
+      if (msg.includes('CHECKIN_RETIRED')) throw appErr('SYS-006', 400);
+      throw rpcErr(error, 'claimCheckIn');
     }
     const row = data as Record<string, unknown>;
     return {
@@ -1740,7 +1712,7 @@ export const realApi: CoinReaderApi = {
 
   async listComments(chapterId) {
     const { data, error } = await commentsQuery().eq('chapter_id', chapterId);
-    if (error) throw new ApiError(500, 'UNKNOWN', error.message);
+    if (error) throw toAppError(error, { scope: 'listComments' });
     return hydrateComments((data ?? []) as Array<Record<string, unknown>>);
   },
 
@@ -1753,11 +1725,11 @@ export const realApi: CoinReaderApi = {
       await sb().from('chapters').select('id').eq('work_id', workId)
     ).data?.map((r) => String((r as { id: string }).id)) ?? [];
     const workRes = await commentsQuery().eq('work_id', workId);
-    if (workRes.error) throw new ApiError(500, 'UNKNOWN', workRes.error.message);
+    if (workRes.error) throw toAppError(workRes.error, { scope: 'listWorkComments' });
     const chapterRes = chapterIds.length
       ? await commentsQuery().in('chapter_id', chapterIds)
       : { data: [] as unknown[], error: null };
-    if (chapterRes.error) throw new ApiError(500, 'UNKNOWN', chapterRes.error.message);
+    if (chapterRes.error) throw toAppError(chapterRes.error, { scope: 'listWorkComments' });
     const byId = new Map<string, Record<string, unknown>>();
     for (const row of [...(workRes.data ?? []), ...(chapterRes.data ?? [])]) {
       byId.set(String((row as { id: string }).id), row as Record<string, unknown>);
@@ -1771,7 +1743,7 @@ export const realApi: CoinReaderApi = {
 
   async toggleCommentLike(commentId) {
     const u = await mapUser();
-    if (!u) throw new ApiError(401, 'UNAUTHORIZED');
+    if (!u) throw appErr('AUTH-003', 401);
     const { data: existing } = await sb()
       .from('comment_likes')
       .select('comment_id')
@@ -1782,18 +1754,18 @@ export const realApi: CoinReaderApi = {
       await sb().from('comment_likes').delete().eq('comment_id', commentId).eq('user_id', u.id);
     } else {
       const { error } = await sb().from('comment_likes').insert({ comment_id: commentId, user_id: u.id });
-      if (error) throw new ApiError(400, 'VALIDATION', error.message);
+      if (error) throw toAppError(error, { scope: 'toggleCommentLike' });
     }
     const { data, error } = await commentsQuery().eq('id', commentId);
-    if (error) throw new ApiError(500, 'UNKNOWN', error.message);
+    if (error) throw toAppError(error, { scope: 'toggleCommentLike' });
     const list = await hydrateComments((data ?? []) as Array<Record<string, unknown>>);
-    if (!list[0]) throw new ApiError(404, 'NOT_FOUND');
+    if (!list[0]) throw appErr('CNT-001', 404);
     return list[0];
   },
 
   async rateWork(workId, stars) {
     const { data, error } = await sb().rpc('rate_work', { p_work: workId, p_stars: stars });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'rateWork');
     const row = data as Record<string, unknown>;
     return {
       score: Number(row.score ?? 0),
@@ -1816,7 +1788,7 @@ export const realApi: CoinReaderApi = {
 
   async tipWriter(workId, coins) {
     const { data, error } = await sb().rpc('tip_writer', { p_work: workId, p_amount: coins });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'tipWriter');
     const row = data as Record<string, unknown>;
     return {
       balance: Number(row.balance ?? 0),
@@ -1826,7 +1798,7 @@ export const realApi: CoinReaderApi = {
 
   async getAuthorPublic(authorId) {
     const { data, error } = await sb().rpc('author_public_card', { p_author: authorId });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'getAuthorPublic');
     const row = data as Record<string, unknown>;
     return {
       id: String(row.id),
@@ -1847,7 +1819,7 @@ export const realApi: CoinReaderApi = {
     const client = sb();
     const { data: sessionData } = await client.auth.getSession();
     const session = sessionData.session;
-    if (!session?.user) throw new ApiError(401, 'UNAUTHORIZED');
+    if (!session?.user) throw appErr('AUTH-003', 401);
     const userId = session.user.id;
     const path = `${userId}/author-banner.webp`;
 
@@ -1877,17 +1849,17 @@ export const realApi: CoinReaderApi = {
         bannerPath = path;
       }
     } else {
-      throw new ApiError(400, 'VALIDATION', 'เลือกไฟล์แบนเนอร์หรือล้างพื้นหลัง');
+      throw appErr('UPL-023', 400);
     }
 
     const { data, error } = await client.rpc('author_set_banner', {
       p_url: bannerUrl,
       p_path: bannerPath,
     });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'updateAuthorBanner');
     const row = data as Record<string, unknown>;
     const me = await this.getMyAuthor();
-    if (!me) throw new ApiError(403, 'FORBIDDEN', 'ต้องเป็น Creator ที่อนุมัติแล้ว');
+    if (!me) throw appErr('PERM-003', 403);
     return {
       id: me.id,
       display_name: me.display_name,
@@ -1902,7 +1874,7 @@ export const realApi: CoinReaderApi = {
   async updateAuthorProfile(input) {
     const client = sb();
     const { data: sessionData } = await client.auth.getSession();
-    if (!sessionData.session?.user) throw new ApiError(401, 'UNAUTHORIZED');
+    if (!sessionData.session?.user) throw appErr('AUTH-003', 401);
 
     const payload: Record<string, unknown> = {};
     if (Object.prototype.hasOwnProperty.call(input, 'bio')) {
@@ -1912,19 +1884,19 @@ export const realApi: CoinReaderApi = {
       payload.p_display_name = input.display_name ?? '';
     }
     if (!Object.keys(payload).length) {
-      throw new ApiError(400, 'VALIDATION', 'ไม่มีข้อมูลที่จะอัปเดต');
+      throw appErr('VAL-018', 400);
     }
 
     const { error } = await client.rpc('author_set_profile', payload);
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'updateAuthorProfile');
     const me = await this.getMyAuthor();
-    if (!me) throw new ApiError(403, 'FORBIDDEN', 'ต้องเป็น Creator ที่อนุมัติแล้ว');
+    if (!me) throw appErr('PERM-003', 403);
     return me;
   },
 
   async followAuthor(authorId) {
     const { data, error } = await sb().rpc('author_follow_toggle', { p_author: authorId });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'followAuthor');
     const row = data as Record<string, unknown>;
     return {
       following: Boolean(row.following),
@@ -1941,7 +1913,7 @@ export const realApi: CoinReaderApi = {
   async updatePassword(newPassword, currentPassword) {
     if (currentPassword) {
       const u = await mapUser();
-      if (!u?.email) throw new ApiError(401, 'UNAUTHORIZED');
+      if (!u?.email) throw appErr('AUTH-003', 401);
       const { error: authErr } = await sb().auth.signInWithPassword({
         email: u.email,
         password: currentPassword,
@@ -1962,7 +1934,7 @@ export const realApi: CoinReaderApi = {
       p_reporter_phone: input.reporter_phone?.trim() || null,
       p_good_faith: true,
     });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'submitTakedown');
     const row = data as Record<string, unknown>;
     return { id: String(row.id), status: String(row.status ?? 'open') };
   },
@@ -1971,7 +1943,7 @@ export const realApi: CoinReaderApi = {
     const { data, error } = await sb().rpc('admin_list_reports', {
       p_status: status && status !== 'all' ? status : null,
     });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'listAdminReports');
     const rows = Array.isArray(data) ? data as Array<Record<string, unknown>> : [];
     return rows.map(parseAdminReport);
   },
@@ -1983,14 +1955,14 @@ export const realApi: CoinReaderApi = {
       p_status: mapped,
       p_note: note ?? null,
     });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'reviewAdminReport');
   },
 
   async listAdminTakedowns(status) {
     const { data, error } = await sb().rpc('admin_list_takedowns', {
       p_status: status && status !== 'all' ? status : null,
     });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'listAdminTakedowns');
     const rows = Array.isArray(data) ? data as Array<Record<string, unknown>> : [];
     return rows.map((r) => ({
       id: String(r.id),
@@ -2012,12 +1984,12 @@ export const realApi: CoinReaderApi = {
       p_status: status,
       p_note: note ?? null,
     });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'reviewAdminTakedown');
   },
 
   async adminModerationCounts() {
     const { data, error } = await sb().rpc('admin_moderation_counts');
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'adminModerationCounts');
     const row = (data ?? {}) as Record<string, unknown>;
     return {
       reports_open: Number(row.reports_open ?? 0),
@@ -2027,29 +1999,29 @@ export const realApi: CoinReaderApi = {
 
   async closeAccount(password) {
     const u = await mapUser();
-    if (!u?.email) throw new ApiError(401, 'UNAUTHORIZED');
+    if (!u?.email) throw appErr('AUTH-003', 401);
     const { error: authErr } = await sb().auth.signInWithPassword({
       email: u.email,
       password,
     });
     if (authErr) throw toAppError(authErr, { scope: 'close_account' });
     const { error } = await sb().rpc('close_my_account');
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'closeAccount');
     await sb().auth.signOut();
   },
 
   async submitHelpReport(input) {
     const u = await mapUser();
-    if (!u) throw new ApiError(401, 'UNAUTHORIZED', 'กรุณาเข้าสู่ระบบก่อนส่งรายงาน');
+    if (!u) throw appErr('AUTH-003', 401);
     const reason = `[${input.category}] ${input.subject.trim()}\n${input.detail.trim()}\nemail: ${input.email.trim()}`;
-    if (reason.length < 10) throw new ApiError(400, 'VALIDATION', 'รายละเอียดสั้นเกินไป');
+    if (reason.length < 10) throw appErr('VAL-014', 400);
     const { data, error } = await sb().from('reports').insert({
       reporter_id: u.id,
       target_user_id: u.id,
       reason: reason.slice(0, 2000),
       status: 'open',
     }).select('id').single();
-    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    if (error) throw toAppError(error, { scope: 'submitHelpReport' });
     return { id: String((data as { id: string }).id) };
   },
 
@@ -2098,24 +2070,24 @@ export const realApi: CoinReaderApi = {
     };
     if (input.id) {
       const { data, error } = await client.from('categories').update(payload).eq('id', input.id).select('*').single();
-      if (error) throw new ApiError(400, 'VALIDATION', error.message);
+      if (error) throw toAppError(error, { scope: 'upsertCategory' });
       return mapCategory(data as Record<string, unknown>);
     }
     const { data, error } = await client.from('categories').insert(payload).select('*').single();
-    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    if (error) throw toAppError(error, { scope: 'upsertCategory' });
     return mapCategory(data as Record<string, unknown>);
   },
 
   async deleteCategory(id) {
     const { error } = await sb().from('categories').delete().eq('id', id);
-    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    if (error) throw toAppError(error, { scope: 'deleteCategory' });
   },
 
   async listWorkTypes(activeOnly = true) {
     let q = sb().from('work_types').select('id,name,slug,maps_to_kind,sort_order,active').order('sort_order');
     if (activeOnly) q = q.eq('active', true);
     const { data, error } = await q;
-    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    if (error) throw toAppError(error, { scope: 'listWorkTypes' });
     return (data ?? []).map((row) => mapWorkType(row as Record<string, unknown>));
   },
 
@@ -2131,17 +2103,17 @@ export const realApi: CoinReaderApi = {
     };
     if (input.id) {
       const { data, error } = await client.from('work_types').update(payload).eq('id', input.id).select('*').single();
-      if (error) throw new ApiError(400, 'VALIDATION', error.message);
+      if (error) throw toAppError(error, { scope: 'upsertWorkType' });
       return mapWorkType(data as Record<string, unknown>);
     }
     const { data, error } = await client.from('work_types').insert(payload).select('*').single();
-    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    if (error) throw toAppError(error, { scope: 'upsertWorkType' });
     return mapWorkType(data as Record<string, unknown>);
   },
 
   async deleteWorkType(id) {
     const { error } = await sb().from('work_types').delete().eq('id', id);
-    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    if (error) throw toAppError(error, { scope: 'deleteWorkType' });
   },
 
   async listBanners(activeOnly = true) {
@@ -2172,7 +2144,7 @@ export const realApi: CoinReaderApi = {
   async upsertBanner(input) {
     const client = sb();
     const { data: auth } = await client.auth.getUser();
-    if (!auth.user) throw new ApiError(401, 'UNAUTHORIZED');
+    if (!auth.user) throw appErr('AUTH-003', 401);
     const payload = {
       title: input.title.trim(),
       alt: input.alt.trim(),
@@ -2183,24 +2155,24 @@ export const realApi: CoinReaderApi = {
       sort_order: input.sort_order,
       active: input.active,
     };
-    if (!payload.image_url) throw new ApiError(400, 'VALIDATION', 'กรุณาใส่รูปแบนเนอร์');
+    if (!payload.image_url) throw appErr('UPL-023', 400);
 
     if (input.id && input.id !== 'fallback-hero') {
       const { data, error } = await client.from('hero_banners').update(payload).eq('id', input.id).select('*').maybeSingle();
-      if (error) throw new ApiError(400, 'VALIDATION', error.message);
-      if (!data) throw new ApiError(404, 'NOT_FOUND');
+      if (error) throw toAppError(error, { scope: 'upsertBanner' });
+      if (!data) throw appErr('CNT-001', 404);
       return mapHeroBannerRow(data as Record<string, unknown>);
     }
 
     const { data, error } = await client.from('hero_banners').insert(payload).select('*').single();
-    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    if (error) throw toAppError(error, { scope: 'upsertBanner' });
     return mapHeroBannerRow(data as Record<string, unknown>);
   },
 
   async deleteBanner(id) {
-    if (id === 'fallback-hero') throw new ApiError(400, 'VALIDATION', 'ลบแบนเนอร์เริ่มต้นไม่ได้');
+    if (id === 'fallback-hero') throw appErr('PERM-001', 400);
     const { error } = await sb().from('hero_banners').delete().eq('id', id);
-    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    if (error) throw toAppError(error, { scope: 'deleteBanner' });
   },
 
   async getSiteAssets() {
@@ -2221,31 +2193,31 @@ export const realApi: CoinReaderApi = {
   async updateSiteAsset(key, imageUrl) {
     const client = sb();
     const { data: auth } = await client.auth.getUser();
-    if (!auth.user) throw new ApiError(401, 'UNAUTHORIZED');
+    if (!auth.user) throw appErr('AUTH-003', 401);
     const url = imageUrl.trim();
-    if (!url) throw new ApiError(400, 'VALIDATION', 'รูปไม่ถูกต้อง');
+    if (!url) throw appErr('VAL-001', 400);
     const { error } = await client.from('site_assets').upsert({
       key,
       image_url: url,
       updated_at: new Date().toISOString(),
     });
-    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    if (error) throw toAppError(error, { scope: 'updateSiteAsset' });
     return this.getSiteAssets();
   },
 
   async resetSiteAsset(key) {
     const client = sb();
     const { data: auth } = await client.auth.getUser();
-    if (!auth.user) throw new ApiError(401, 'UNAUTHORIZED');
+    if (!auth.user) throw appErr('AUTH-003', 401);
     const { SITE_ASSET_DEFAULTS } = await import('../siteAssets');
     const fallback = SITE_ASSET_DEFAULTS[key];
-    if (!fallback) throw new ApiError(400, 'VALIDATION', 'คีย์ไม่ถูกต้อง');
+    if (!fallback) throw appErr('VAL-001', 400);
     const { error } = await client.from('site_assets').upsert({
       key,
       image_url: fallback,
       updated_at: new Date().toISOString(),
     });
-    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    if (error) throw toAppError(error, { scope: 'resetSiteAsset' });
     return this.getSiteAssets();
   },
 
@@ -2266,34 +2238,34 @@ export const realApi: CoinReaderApi = {
     const { data: auth } = await client.auth.getUser();
     if (!auth.user) return null;
     const { data, error } = await client.from('authors').select('*').eq('user_id', auth.user.id).maybeSingle();
-    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    if (error) throw toAppError(error, { scope: 'getMyAuthor' });
     return data ? mapAuthor(data as Record<string, unknown>) : null;
   },
 
   async applyAuthor(input) {
     const client = sb();
     const { data: auth } = await client.auth.getUser();
-    if (!auth.user) throw new ApiError(401, 'UNAUTHORIZED');
+    if (!auth.user) throw appErr('AUTH-003', 401);
     const display_name = input.display_name.trim();
     const bio = (input.bio || '').trim();
     const content_types = [...new Set((input.content_types ?? []).map((x) => String(x).trim()).filter(Boolean))];
     const preferred_genres = [...new Set((input.preferred_genres ?? []).map((g) => g.trim()).filter(Boolean))];
     const portfolio_url = (input.portfolio_url || '').trim();
     const marketing_code = (input.marketing_code || '').trim().toUpperCase();
-    if (!display_name) throw new ApiError(400, 'VALIDATION', 'กรุณาระบุนามปากกา');
-    if (!input.accept_terms) throw new ApiError(400, 'VALIDATION', 'กรุณายอมรับข้อกำหนด Creator');
-    if (!marketing_code) throw new ApiError(400, 'VALIDATION', 'กรุณาระบุรหัสแนะนำ (หากไม่มีใส่ 000)');
-    if (!portfolio_url) throw new ApiError(400, 'VALIDATION', 'กรุณาระบุลิงก์โซเชียล (Facebook / X ฯลฯ)');
+    if (!display_name) throw appErr('WRT-006', 400);
+    if (!input.accept_terms) throw appErr('WRT-006', 400);
+    if (!marketing_code) throw appErr('WRT-006', 400);
+    if (!portfolio_url) throw appErr('WRT-006', 400);
 
     const { data: deal, error: dealErr } = await client.rpc('lookup_writer_deal', { p_code: marketing_code });
-    if (dealErr) throw new ApiError(400, 'VALIDATION', dealErr.message);
+    if (dealErr) throw toAppError(dealErr, { scope: 'applyAuthor' });
     if (!deal) {
-      throw new ApiError(400, 'VALIDATION', 'รหัสแนะนำไม่ถูกต้อง · หากไม่มีให้ใส่ 000');
+      throw appErr('WRT-007', 400);
     }
 
     const existing = await this.getMyAuthor();
     if (existing && existing.status !== 'rejected') {
-      throw new ApiError(409, 'CONFLICT', 'มีใบสมัครอยู่แล้ว');
+      throw appErr('WRT-008', 409);
     }
 
     const payload = {
@@ -2314,7 +2286,7 @@ export const realApi: CoinReaderApi = {
         approved_at: null,
         reject_reason: null,
       }).eq('id', existing.id).select('*').single();
-      if (error) throw new ApiError(400, 'VALIDATION', error.message);
+      if (error) throw toAppError(error, { scope: 'applyAuthor' });
       return mapAuthor(data as Record<string, unknown>);
     }
 
@@ -2322,7 +2294,7 @@ export const realApi: CoinReaderApi = {
       user_id: auth.user.id,
       ...payload,
     }).select('*').single();
-    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    if (error) throw toAppError(error, { scope: 'applyAuthor' });
     return mapAuthor(data as Record<string, unknown>);
   },
 
@@ -2337,7 +2309,7 @@ export const realApi: CoinReaderApi = {
       p_crypto_address: input.crypto_address,
       p_accept_terms: Boolean(input.accept_terms),
     });
-    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    if (error) throw toAppError(error, { scope: 'upsertPayoutProfile' });
     const row = (data ?? {}) as Record<string, unknown>;
     const accountName = String(row.account_name ?? row.bank_account_name ?? '');
     return {
@@ -2357,18 +2329,18 @@ export const realApi: CoinReaderApi = {
   async listAuthors(status = 'all') {
     const client = sb();
     const { data: auth } = await client.auth.getUser();
-    if (!auth.user) throw new ApiError(401, 'UNAUTHORIZED');
+    if (!auth.user) throw appErr('AUTH-003', 401);
     let q = client.from('authors').select('*').order('created_at', { ascending: false });
     if (status && status !== 'all') q = q.eq('status', status);
     const { data, error } = await q;
-    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    if (error) throw toAppError(error, { scope: 'listAuthors' });
     return (data ?? []).map((row) => mapAuthor(row as Record<string, unknown>));
   },
 
   async reviewAuthor(authorId, decision, reason) {
     const client = sb();
     const { data: auth } = await client.auth.getUser();
-    if (!auth.user) throw new ApiError(401, 'UNAUTHORIZED');
+    if (!auth.user) throw appErr('AUTH-003', 401);
     const why = reason.trim() || (decision === 'approved' ? 'อนุมัติโดยแอดมิน' : 'ไม่อนุมัติ');
     // RPC requires reason length 10–1000
     const padded = why.length >= 10 ? why : `${why} · ตรวจโดยแอดมิน`;
@@ -2379,16 +2351,16 @@ export const realApi: CoinReaderApi = {
     });
     if (error) {
       const msg = error.message || '';
-      if (msg.includes('FORBIDDEN')) throw new ApiError(403, 'FORBIDDEN', 'ไม่มีสิทธิ์แอดมิน');
-      if (msg.includes('AUTHOR_NOT_FOUND')) throw new ApiError(404, 'NOT_FOUND');
-      if (msg.includes('AUTHOR_REVIEW_CONFLICT')) throw new ApiError(409, 'CONFLICT', 'สถานะใบสมัครไม่สามารถรีวิวได้');
+      if (msg.includes('FORBIDDEN')) throw appErr('PERM-001', 403);
+      if (msg.includes('AUTHOR_NOT_FOUND')) throw appErr('CNT-001', 404);
+      if (msg.includes('AUTHOR_REVIEW_CONFLICT')) throw appErr('ADM-002', 409);
       if (msg.includes('UNKNOWN_DEAL_CODE')) {
-        throw new ApiError(400, 'VALIDATION', 'รหัสแนะนำในใบสมัครไม่ถูกต้อง — เพิ่มรหัสดีลก่อนอนุมัติ หรือให้ผู้สมัครแก้เป็น 000');
+        throw appErr('WRT-007', 400);
       }
-      throw new ApiError(400, 'VALIDATION', msg);
+      throw toAppError(error, { scope: 'reviewAuthor' });
     }
     const { data: row, error: readErr } = await client.from('authors').select('*').eq('id', authorId).single();
-    if (readErr || !row) throw new ApiError(404, 'NOT_FOUND');
+    if (readErr || !row) throw appErr('CNT-001', 404);
     void data;
     return mapAuthor(row as Record<string, unknown>);
   },
@@ -2400,16 +2372,16 @@ export const realApi: CoinReaderApi = {
       p_status: status,
       p_reason: why.length >= 10 ? why : null,
     });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'setAuthorStatus');
     const { data: row, error: readErr } = await sb().from('authors').select('*').eq('id', authorId).single();
-    if (readErr || !row) throw new ApiError(404, 'NOT_FOUND');
+    if (readErr || !row) throw appErr('CNT-001', 404);
     return mapAuthor(row as Record<string, unknown>);
   },
 
   async listAuthorWorksForAdmin(authorId) {
     const cats = await this.listCategories(false).catch(() => [] as Category[]);
     const { data, error } = await sb().rpc('admin_list_author_works', { p_author: authorId });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'listAuthorWorksForAdmin');
     const rows = Array.isArray(data) ? (data as Array<Record<string, unknown>>) : [];
     // admin_list_author_works does not return cover columns; admins can read works (RLS works_read).
     const ids = rows.map((r) => String(r.id));
@@ -2438,7 +2410,7 @@ export const realApi: CoinReaderApi = {
       p_status: status,
       p_note: note ?? null,
     });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'setWorkStatus');
     const row = (data ?? {}) as Record<string, unknown>;
     return { id: String(row.id ?? workId), status: String(row.status ?? status) };
   },
@@ -2449,7 +2421,7 @@ export const realApi: CoinReaderApi = {
       p_action: opts?.action && opts.action !== 'all' ? opts.action : null,
       p_limit: opts?.limit ?? 100,
     });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'listAdminActivity');
     const rows = Array.isArray(data) ? (data as Array<Record<string, unknown>>) : [];
     return rows.map((r) => {
       const action = String(r.action ?? '');
@@ -2472,7 +2444,7 @@ export const realApi: CoinReaderApi = {
 
   async adminDashboardStats() {
     const { data, error } = await sb().rpc('admin_dashboard_stats');
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'adminDashboardStats');
     const row = (data ?? {}) as Record<string, unknown>;
     const recent = Array.isArray(row.recent) ? row.recent as Array<Record<string, unknown>> : [];
     const top = Array.isArray(row.top_works) ? row.top_works as Array<Record<string, unknown>> : [];
@@ -2565,7 +2537,7 @@ export const realApi: CoinReaderApi = {
       sb().from('works').select('*').eq('author_id', author.id).order('created_at', { ascending: false }),
       this.listCategories(false).catch(() => [] as Category[]),
     ]);
-    if (worksRes.error) throw new ApiError(400, 'VALIDATION', worksRes.error.message);
+    if (worksRes.error) throw toAppError(worksRes.error, { scope: 'listWriterWorks' });
     const mapped = (worksRes.data ?? []).map((row) => mapWriterWork(row as Record<string, unknown>, cats));
     const ids = mapped.map((w) => w.id);
     const countByWork = new Map<string, number>();
@@ -2592,7 +2564,7 @@ export const realApi: CoinReaderApi = {
       rows = rpcData as Record<string, unknown>[];
     } else {
       const { data, error } = await client.from('works').select('*').order('created_at', { ascending: false });
-      if (error) throw new ApiError(400, 'VALIDATION', error.message || rpcErr?.message || 'โหลดผลงานไม่สำเร็จ');
+      if (error) throw toAppError(error, { scope: 'adminListWorks' });
       rows = (data ?? []) as Record<string, unknown>[];
     }
     const ids = rows.map((r) => String(r.id));
@@ -2613,8 +2585,8 @@ export const realApi: CoinReaderApi = {
 
   async getWriterWork(workId) {
     const { data, error } = await sb().from('works').select('*').eq('id', workId).maybeSingle();
-    if (error) throw new ApiError(400, 'VALIDATION', error.message);
-    if (!data) throw new ApiError(404, 'NOT_FOUND');
+    if (error) throw toAppError(error, { scope: 'getWriterWork' });
+    if (!data) throw appErr('CNT-001', 404);
     const cats = await this.listCategories(false).catch(() => []);
     return hydrateWriterWorkCover(mapWriterWork(data as Record<string, unknown>, cats));
   },
@@ -2622,7 +2594,7 @@ export const realApi: CoinReaderApi = {
   async saveWriterWorkAccess(input) {
     const client = sb();
     const { data: auth } = await client.auth.getUser();
-    if (!auth.user) throw new ApiError(401, 'UNAUTHORIZED');
+    if (!auth.user) throw appErr('AUTH-003', 401);
     const mode = input.country_access_mode === 'block' || input.country_access_mode === 'allow'
       ? input.country_access_mode
       : 'none';
@@ -2639,7 +2611,7 @@ export const realApi: CoinReaderApi = {
       const msg = error.message || '';
       if (/function .*writer_save_work_access/i.test(msg) || msg.includes('PGRST202')) {
         const author = await this.getMyAuthor();
-        if (!author) throw new ApiError(403, 'FORBIDDEN');
+        if (!author) throw appErr('PERM-001', 403);
         const { data: updated, error: upErr } = await client
           .from('works')
           .update({
@@ -2651,14 +2623,14 @@ export const realApi: CoinReaderApi = {
           .eq('author_id', author.id)
           .select('*')
           .maybeSingle();
-        if (upErr) throw new ApiError(400, 'VALIDATION', upErr.message);
-        if (!updated) throw new ApiError(404, 'NOT_FOUND');
+        if (upErr) throw toAppError(upErr, { scope: 'saveWriterWorkAccess' });
+        if (!updated) throw appErr('CNT-001', 404);
         const cats = await this.listCategories(false).catch(() => []);
         return hydrateWriterWorkCover(mapWriterWork(updated as Record<string, unknown>, cats));
       }
-      if (msg.includes('NOT_FOUND')) throw new ApiError(404, 'NOT_FOUND');
-      if (msg.includes('LOGIN_REQUIRED')) throw new ApiError(401, 'UNAUTHORIZED');
-      throw new ApiError(400, 'VALIDATION', msg);
+      if (msg.includes('NOT_FOUND')) throw appErr('CNT-001', 404);
+      if (msg.includes('LOGIN_REQUIRED')) throw appErr('AUTH-003', 401);
+      throw toAppError(error, { scope: 'saveWriterWorkAccess' });
     }
     const cats = await this.listCategories(false).catch(() => []);
     return hydrateWriterWorkCover(mapWriterWork((data ?? {}) as Record<string, unknown>, cats));
@@ -2671,22 +2643,22 @@ export const realApi: CoinReaderApi = {
       const msg = error.message || '';
       if (/function .*reader_verify_phone/i.test(msg) || msg.includes('PGRST202')) {
         const { data: auth } = await client.auth.getUser();
-        if (!auth.user) throw new ApiError(401, 'UNAUTHORIZED');
+        if (!auth.user) throw appErr('AUTH-003', 401);
         const clean = phone.replace(/[^0-9+]/g, '').trim();
         if (clean.length < 9 || clean.length > 20) {
-          throw new ApiError(400, 'VALIDATION', 'เบอร์โทรไม่ถูกต้อง');
+          throw appErr('VAL-012', 400);
         }
         const now = new Date().toISOString();
         const { error: upErr } = await client
           .from('profiles')
           .update({ phone: clean, phone_verified_at: now })
           .eq('id', auth.user.id);
-        if (upErr) throw new ApiError(400, 'VALIDATION', upErr.message);
+        if (upErr) throw toAppError(upErr, { scope: 'verifyReaderPhone' });
         return { phone: clean, phone_verified_at: now };
       }
-      if (msg.includes('INVALID_PHONE')) throw new ApiError(400, 'VALIDATION', 'เบอร์โทรไม่ถูกต้อง');
-      if (msg.includes('LOGIN_REQUIRED')) throw new ApiError(401, 'UNAUTHORIZED');
-      throw new ApiError(400, 'VALIDATION', msg);
+      if (msg.includes('INVALID_PHONE')) throw appErr('VAL-012', 400);
+      if (msg.includes('LOGIN_REQUIRED')) throw appErr('AUTH-003', 401);
+      throw toAppError(error, { scope: 'verifyReaderPhone' });
     }
     const row = (data ?? {}) as { phone?: string; phone_verified_at?: string };
     return {
@@ -2698,10 +2670,10 @@ export const realApi: CoinReaderApi = {
   async saveWriterWork(input) {
     const client = sb();
     const { data: auth } = await client.auth.getUser();
-    if (!auth.user) throw new ApiError(401, 'UNAUTHORIZED');
+    if (!auth.user) throw appErr('AUTH-003', 401);
     const author = await this.getMyAuthor();
     if (!author || author.status !== 'approved') {
-      throw new ApiError(403, 'FORBIDDEN', 'ต้องเป็น Creator ที่อนุมัติแล้ว');
+      throw appErr('PERM-003', 403);
     }
 
     const cats = await this.listCategories(false).catch(() => []);
@@ -2763,9 +2735,9 @@ export const realApi: CoinReaderApi = {
     const { data, error } = await client.rpc('writer_upsert_work', { p_payload: rpcPayload });
     if (error) {
       const msg = error.message || '';
-      if (msg.includes('AUTHOR_UNAVAILABLE')) throw new ApiError(403, 'FORBIDDEN', 'ต้องเป็น Creator ที่อนุมัติแล้ว');
-      if (msg.includes('NOT_FOUND')) throw new ApiError(404, 'NOT_FOUND');
-      if (msg.includes('LOGIN_REQUIRED')) throw new ApiError(401, 'UNAUTHORIZED');
+      if (msg.includes('AUTHOR_UNAVAILABLE')) throw appErr('PERM-003', 403);
+      if (msg.includes('NOT_FOUND')) throw appErr('CNT-001', 404);
+      if (msg.includes('LOGIN_REQUIRED')) throw appErr('AUTH-003', 401);
       // Fallback for DBs that do not have writer_upsert_work yet
       if (/function .*writer_upsert_work/i.test(msg) || msg.includes('PGRST202') || msg.includes('Could not find the function')) {
     if (input.id) {
@@ -2779,8 +2751,8 @@ export const realApi: CoinReaderApi = {
             .in('status', ['draft', 'pending_review', 'published'])
             .select('*')
             .maybeSingle();
-          if (upErr) throw new ApiError(400, 'VALIDATION', upErr.message);
-          if (!updated) throw new ApiError(404, 'NOT_FOUND');
+          if (upErr) throw toAppError(upErr, { scope: 'saveWriterWork' });
+          if (!updated) throw appErr('CNT-001', 404);
           return hydrateWriterWorkCover(mapWriterWork(updated as Record<string, unknown>, cats));
         }
         const { data: inserted, error: insErr } = await client
@@ -2788,10 +2760,10 @@ export const realApi: CoinReaderApi = {
           .insert({ ...payload, status: 'pending_review' })
           .select('*')
           .single();
-        if (insErr) throw new ApiError(400, 'VALIDATION', insErr.message);
+        if (insErr) throw toAppError(insErr, { scope: 'saveWriterWork' });
         return hydrateWriterWorkCover(mapWriterWork(inserted as Record<string, unknown>, cats));
       }
-      throw new ApiError(400, 'VALIDATION', msg);
+      throw toAppError(error, { scope: 'saveWriterWork' });
     }
     return hydrateWriterWorkCover(mapWriterWork((data ?? {}) as Record<string, unknown>, cats));
   },
@@ -2801,25 +2773,25 @@ export const realApi: CoinReaderApi = {
     if (error) {
       const msg = error.message || '';
       if (/function .*writer_unlock_count/i.test(msg) || msg.includes('PGRST202')) return 0;
-      throw new ApiError(400, 'VALIDATION', msg);
+      throw toAppError(error, { scope: 'writerUnlockCount' });
     }
     return Number(data ?? 0);
   },
 
   async convertDiamondToGold(amount) {
     const n = Math.floor(Number(amount));
-    if (!Number.isFinite(n) || n < 1) throw new ApiError(400, 'VALIDATION', 'จำนวนไม่ถูกต้อง');
+    if (!Number.isFinite(n) || n < 1) throw appErr('VAL-015', 400);
     const { data, error } = await sb().rpc('convert_diamond_to_gold', { p_amount: n });
     if (error) {
       const msg = error.message || '';
-      if (msg.includes('INSUFFICIENT_DIAMOND')) throw new ApiError(400, 'VALIDATION', 'Diamond ที่ถอนได้ไม่พอ');
-      if (msg.includes('AUTHOR_FUNDS_HELD')) throw new ApiError(400, 'VALIDATION', 'ยอดถูกระงับชั่วคราว');
-      if (msg.includes('AUTHOR_UNAVAILABLE')) throw new ApiError(403, 'FORBIDDEN', 'ต้องเป็น Creator ที่อนุมัติแล้ว');
-      if (msg.includes('LOGIN_REQUIRED')) throw new ApiError(401, 'UNAUTHORIZED');
+      if (msg.includes('INSUFFICIENT_DIAMOND')) throw appErr('PAY-012', 400);
+      if (msg.includes('AUTHOR_FUNDS_HELD')) throw appErr('PAY-202', 400);
+      if (msg.includes('AUTHOR_UNAVAILABLE')) throw appErr('PERM-003', 403);
+      if (msg.includes('LOGIN_REQUIRED')) throw appErr('AUTH-003', 401);
       if (/function .*convert_diamond_to_gold/i.test(msg) || msg.includes('PGRST202')) {
-        throw new ApiError(400, 'VALIDATION', 'ระบบแลก Diamond→Gold ยังไม่พร้อมบนเซิร์ฟเวอร์');
+        throw appErr('SYS-002', 400);
       }
-      throw new ApiError(400, 'VALIDATION', msg);
+      throw toAppError(error, { scope: 'convertDiamondToGold' });
     }
     const row = (data ?? {}) as Record<string, unknown>;
     return {
@@ -2843,20 +2815,20 @@ export const realApi: CoinReaderApi = {
 
   async getWriterChapter(chapterId) {
     const { data, error } = await sb().from('chapters').select('*').eq('id', chapterId).maybeSingle();
-    if (error) throw new ApiError(400, 'VALIDATION', error.message);
-    if (!data) throw new ApiError(404, 'NOT_FOUND');
+    if (error) throw toAppError(error, { scope: 'getWriterChapter' });
+    if (!data) throw appErr('CNT-001', 404);
     return hydrateWriterChapter(data as Record<string, unknown>);
   },
 
   async saveWriterChapter(input) {
     const client = sb();
     const { data: auth } = await client.auth.getUser();
-    if (!auth.user) throw new ApiError(401, 'UNAUTHORIZED');
+    if (!auth.user) throw appErr('AUTH-003', 401);
 
     const work = await this.getWriterWork(input.work_id);
     const author = await this.getMyAuthor();
     if (!author || author.id !== work.author_id || author.status !== 'approved') {
-      throw new ApiError(403, 'FORBIDDEN');
+      throw appErr('PERM-001', 403);
     }
 
     const title = (input.title || `ตอนที่ ${input.number}`).trim() || `ตอนที่ ${input.number}`;
@@ -2876,7 +2848,7 @@ export const realApi: CoinReaderApi = {
         p_reading_format: reading_format,
         p_follow_to_read: Boolean(input.follow_free),
       });
-      if (error) throw new ApiError(400, 'VALIDATION', error.message);
+      if (error) throw toAppError(error, { scope: 'saveWriterChapter' });
     } else {
       const { data, error } = await client.from('chapters').insert({
         work_id: input.work_id,
@@ -2891,7 +2863,7 @@ export const realApi: CoinReaderApi = {
         follow_to_read: Boolean(input.follow_free),
         page_count: 0,
       }).select('*').single();
-      if (error) throw new ApiError(400, 'VALIDATION', error.message);
+      if (error) throw toAppError(error, { scope: 'saveWriterChapter' });
       chapterId = String(data.id);
     }
 
@@ -2906,7 +2878,7 @@ export const realApi: CoinReaderApi = {
           chapter_id: chapterId,
           body: input.body,
         });
-        if (upErr) throw new ApiError(400, 'VALIDATION', error.message || upErr.message);
+        if (upErr) throw toAppError(upErr, { scope: 'saveChapterContent' });
       }
     }
 
@@ -2933,7 +2905,7 @@ export const realApi: CoinReaderApi = {
         p_chapter: chapterId,
         p_paths: paths,
       });
-      if (setErr) throw new ApiError(400, 'VALIDATION', setErr.message);
+      if (setErr) throw toAppError(setErr, { scope: 'saveWriterChapter' });
     }
 
     const mode = input.publish_mode ?? 'draft';
@@ -2956,7 +2928,7 @@ export const realApi: CoinReaderApi = {
 
   async adminApproveWork(workId) {
     const { data, error } = await sb().rpc('admin_approve_work', { p_work: workId });
-    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    if (error) throw toAppError(error, { scope: 'adminApproveWork' });
     const row = (data ?? {}) as Record<string, unknown>;
     return {
       work_id: String(row.work_id ?? workId),
@@ -2970,7 +2942,7 @@ export const realApi: CoinReaderApi = {
       p_work: workId,
       p_note: note || null,
     });
-    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    if (error) throw toAppError(error, { scope: 'adminRejectWork' });
     const row = (data ?? {}) as Record<string, unknown>;
     return {
       work_id: String(row.work_id ?? workId),
@@ -2980,7 +2952,7 @@ export const realApi: CoinReaderApi = {
 
   async adminApproveChapter(chapterId) {
     const { error } = await sb().rpc('admin_approve_chapter', { p_chapter: chapterId });
-    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    if (error) throw toAppError(error, { scope: 'adminApproveChapter' });
     return this.getWriterChapter(chapterId);
   },
 
@@ -2989,13 +2961,13 @@ export const realApi: CoinReaderApi = {
       p_chapter: chapterId,
       p_note: note || null,
     });
-    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    if (error) throw toAppError(error, { scope: 'adminRejectChapter' });
     return this.getWriterChapter(chapterId);
   },
 
   async hideChapter(chapterId) {
     const { error } = await sb().rpc('hide_chapter', { p_chapter: chapterId });
-    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    if (error) throw toAppError(error, { scope: 'hideChapter' });
     return this.getWriterChapter(chapterId);
   },
 
@@ -3006,7 +2978,7 @@ export const realApi: CoinReaderApi = {
       .eq('chapter_id', chapterId)
       .order('created_at', { ascending: false })
       .limit(50);
-    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    if (error) throw toAppError(error, { scope: 'listChapterEditLog' });
     return (data ?? []).map((row) => ({
       id: String(row.id),
       chapter_id: String(row.chapter_id),
@@ -3031,8 +3003,8 @@ export const realApi: CoinReaderApi = {
     });
     if (error) {
       const msg = error.message || '';
-      if (msg.includes('FORBIDDEN')) throw new ApiError(403, 'FORBIDDEN', 'ต้องเป็น superadmin');
-      throw new ApiError(400, 'VALIDATION', msg);
+      if (msg.includes('FORBIDDEN')) throw appErr('PERM-005', 403);
+      throw toAppError(error, { scope: 'adminGrantGold' });
     }
     const row = data as Record<string, unknown>;
     return {
@@ -3045,7 +3017,7 @@ export const realApi: CoinReaderApi = {
 
   async readerTopupCycleStatus() {
     const { data, error } = await sb().rpc('reader_topup_cycle_status');
-    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    if (error) throw toAppError(error, { scope: 'readerTopupCycleStatus' });
     const row = (data ?? {}) as Record<string, unknown>;
     const settings = (row.settings ?? {}) as Record<string, unknown>;
     return {
@@ -3077,7 +3049,7 @@ export const realApi: CoinReaderApi = {
 
   async adminTopupCycleReport() {
     const { data, error } = await sb().rpc('admin_topup_cycle_report');
-    if (error) throw new ApiError(403, 'FORBIDDEN', error.message);
+    if (error) throw toAppError(error, { scope: 'adminTopupCycleReport' });
     const row = (data ?? {}) as Record<string, unknown>;
     const settings = (row.settings ?? {}) as Record<string, unknown>;
     return {
@@ -3104,7 +3076,7 @@ export const realApi: CoinReaderApi = {
 
   async adminListTopupCycles(limit) {
     const { data, error } = await sb().rpc('admin_list_topup_cycles', { p_limit: limit ?? 100 });
-    if (error) throw new ApiError(403, 'FORBIDDEN', error.message);
+    if (error) throw toAppError(error, { scope: 'adminListTopupCycles' });
     return ((data ?? []) as Array<Record<string, unknown>>).map((r) => ({
       user_id: String(r.user_id),
       display_name: String(r.display_name ?? ''),
@@ -3125,7 +3097,7 @@ export const realApi: CoinReaderApi = {
       p_user: userId,
       p_deal: deal,
     });
-    if (error) throw new ApiError(403, 'FORBIDDEN', error.message);
+    if (error) throw toAppError(error, { scope: 'adminSetTopupDeal' });
     const row = (data ?? {}) as Record<string, unknown>;
     return {
       user_id: String(row.user_id ?? userId),
@@ -3138,14 +3110,14 @@ export const realApi: CoinReaderApi = {
       p_user: userId,
       p_reason: reason,
     });
-    if (error) throw new ApiError(403, 'FORBIDDEN', error.message);
+    if (error) throw toAppError(error, { scope: 'adminResetTopupCycle' });
     const row = (data ?? {}) as Record<string, unknown>;
     return { user_id: String(row.user_id ?? userId), progress: Number(row.progress ?? 0) };
   },
 
   async adminUpdateTopupCycleSettings(patch) {
     const { data, error } = await sb().rpc('admin_update_topup_cycle_settings', { p_patch: patch });
-    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    if (error) throw toAppError(error, { scope: 'adminUpdateTopupCycleSettings' });
     const s = (data ?? {}) as Record<string, unknown>;
     return {
       mid_threshold: Number(s.mid_threshold ?? 500),
@@ -3168,13 +3140,9 @@ export const realApi: CoinReaderApi = {
     if (error) {
       const msg = error.message || '';
       if (/schema cache|does not exist|Could not find/i.test(msg)) {
-        throw new ApiError(
-          400,
-          'VALIDATION',
-          'ยังไม่มีตารางยศนักอ่าน — รัน migration 0071 (node apply-0071.mjs)',
-        );
+        throw appErr('SYS-002', 400);
       }
-      throw new ApiError(403, 'FORBIDDEN', msg);
+      throw toAppError(error, { scope: 'adminListReaderRankDefs' });
     }
     return ((data ?? []) as Array<Record<string, unknown>>).map((r) => ({
       id: String(r.id),
@@ -3198,7 +3166,7 @@ export const realApi: CoinReaderApi = {
       p_sort_order: input.sort_order ?? null,
       p_bonus_percent: input.bonus_percent ?? null,
     });
-    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    if (error) throw toAppError(error, { scope: 'adminUpsertReaderRankDef' });
     const r = (data ?? {}) as Record<string, unknown>;
     return {
       id: String(r.id ?? input.id),
@@ -3217,7 +3185,7 @@ export const realApi: CoinReaderApi = {
     const { data, error } = await sb().rpc('admin_list_near_topup_threshold', {
       p_kind: kind ?? 'any',
     });
-    if (error) throw new ApiError(403, 'FORBIDDEN', error.message);
+    if (error) throw toAppError(error, { scope: 'adminListNearTopupThreshold' });
     return ((data ?? []) as Array<Record<string, unknown>>).map((r) => ({
       user_id: String(r.user_id),
       display_name: String(r.display_name ?? ''),
@@ -3230,7 +3198,7 @@ export const realApi: CoinReaderApi = {
 
   async listUsersForAdmin() {
     const { data, error } = await sb().rpc('admin_list_users');
-    if (error) throw new ApiError(403, 'FORBIDDEN', error.message);
+    if (error) throw toAppError(error, { scope: 'listUsersForAdmin' });
     return ((data ?? []) as Array<Record<string, unknown>>).map((r) => ({
       user_id: String(r.user_id),
       email: String(r.email ?? ''),
@@ -3260,7 +3228,7 @@ export const realApi: CoinReaderApi = {
       p_limit: Math.min(Math.max(input.limit ?? 200, 1), 500),
       p_offset: Math.max(input.offset ?? 0, 0),
     });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'adminListCollectionItems');
     const rows = (Array.isArray(data) ? data : []) as Array<Record<string, unknown>>;
     return hydrateCollectionItems(rows.map(mapCollectionItem));
   },
@@ -3291,7 +3259,7 @@ export const realApi: CoinReaderApi = {
       p_item_id: input.id ?? null,
       p_patch: patch,
     });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'adminUpsertCollectionItem');
     const [row] = await hydrateCollectionItems([mapCollectionItem((data ?? {}) as Record<string, unknown>)]);
     return row;
   },
@@ -3306,7 +3274,7 @@ export const realApi: CoinReaderApi = {
       p_idempotency_key: input.idempotency_key ?? null,
       p_is_private_legacy: input.is_private_legacy ?? false,
     });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'adminGrantCollectionItem');
     const row = (data ?? {}) as Record<string, unknown>;
     return {
       grant_id: String(row.grant_id ?? ''),
@@ -3323,7 +3291,7 @@ export const realApi: CoinReaderApi = {
       p_grant_id: grantId,
       p_reason: reason,
     });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'adminRevokeCollectionGrant');
     const row = (data ?? {}) as Record<string, unknown>;
     return {
       grant_id: String(row.grant_id ?? grantId),
@@ -3339,7 +3307,7 @@ export const realApi: CoinReaderApi = {
       p_item: itemId,
       p_reason: reason,
     });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'adminRevokeCollectionOwnership');
     return mapCollectionOwnershipRow((data ?? {}) as Record<string, unknown>);
   },
 
@@ -3350,13 +3318,13 @@ export const realApi: CoinReaderApi = {
       p_limit: Math.min(Math.max(input.limit ?? 200, 1), 500),
       p_offset: Math.max(input.offset ?? 0, 0),
     });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'adminListCollectionGrants');
     return ((data ?? []) as Array<Record<string, unknown>>).map(mapCollectionGrantHistoryRow);
   },
 
   async adminGetCollectionSettings() {
     const { data, error } = await sb().rpc('collection_get_settings');
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'adminGetCollectionSettings');
     return mapCollectionSettings((data ?? {}) as Record<string, unknown>);
   },
 
@@ -3364,7 +3332,7 @@ export const realApi: CoinReaderApi = {
     const { data, error } = await sb().rpc('admin_update_collection_settings', {
       p_patch: patch,
     });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'adminUpdateCollectionSettings');
     return mapCollectionSettings((data ?? {}) as Record<string, unknown>);
   },
 
@@ -3372,7 +3340,7 @@ export const realApi: CoinReaderApi = {
     const args: Record<string, unknown> = { p_period: period ?? 'all' };
     if (userId) args.p_user = userId;
     const { data, error } = await sb().rpc('collection_reader_stats', args);
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'collectionReaderStats');
     return (data ?? {}) as Record<string, unknown>;
   },
 
@@ -3380,19 +3348,19 @@ export const realApi: CoinReaderApi = {
     const { data, error } = await sb().rpc('collection_creator_stats', {
       p_author: authorId ?? null,
     });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'collectionCreatorStats');
     return (data ?? {}) as Record<string, unknown>;
   },
 
   async collectionListMyAchievements() {
     const { data, error } = await sb().rpc('collection_list_my_achievements');
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'collectionListMyAchievements');
     return (Array.isArray(data) ? data : []) as Array<Record<string, unknown>>;
   },
 
   async collectionUpsertPrivacySettings(patch) {
     const { data, error } = await sb().rpc('collection_upsert_privacy_settings', { p_patch: patch });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'collectionUpsertPrivacySettings');
     return (data ?? {}) as Record<string, unknown>;
   },
 
@@ -3405,7 +3373,7 @@ export const realApi: CoinReaderApi = {
       p_year: year,
       p_month: month,
     });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'collectionRecomputeAffinity');
     await sb().rpc('collection_recompute_genre_achievement_counts', { p_user: uid });
     return (data ?? {}) as Record<string, unknown>;
   },
@@ -3416,7 +3384,7 @@ export const realApi: CoinReaderApi = {
       p_limit: Math.min(Math.max(input.limit ?? 200, 1), 500),
       p_offset: Math.max(input.offset ?? 0, 0),
     });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'adminListAchievements');
     return (Array.isArray(data) ? data : []) as Array<Record<string, unknown>>;
   },
 
@@ -3425,7 +3393,7 @@ export const realApi: CoinReaderApi = {
       p_id: (input.id as string | null | undefined) ?? null,
       p_patch: input,
     });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'adminUpsertAchievement');
     return (data ?? {}) as Record<string, unknown>;
   },
 
@@ -3435,7 +3403,7 @@ export const realApi: CoinReaderApi = {
       p_achievement: achievementId,
       p_source_ref: sourceRef ?? null,
     });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'adminGrantAchievement');
     return (data ?? {}) as Record<string, unknown>;
   },
 
@@ -3448,19 +3416,19 @@ export const realApi: CoinReaderApi = {
       p_trigger: trigger,
       p_force_grant: forceGrant,
     });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'collectionEvaluateMyAchievements');
     return (data ?? {}) as Record<string, unknown>;
   },
 
   async collectionDrainMyAchievementJobs(limit = 20) {
     const { data, error } = await sb().rpc('collection_drain_my_achievement_jobs', { p_limit: limit });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'collectionDrainMyAchievementJobs');
     return (data ?? {}) as Record<string, unknown>;
   },
 
   async collectionRegisterAssetValidation(patch) {
     const { data, error } = await sb().rpc('collection_register_asset_validation', { p_patch: patch });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'collectionRegisterAssetValidation');
     return (data ?? {}) as Record<string, unknown>;
   },
 
@@ -3469,7 +3437,7 @@ export const realApi: CoinReaderApi = {
       p_achievement: achievementId,
       p_limit: limit,
     });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'adminEvaluateAchievementHistorical');
     return (data ?? {}) as Record<string, unknown>;
   },
 
@@ -3478,7 +3446,7 @@ export const realApi: CoinReaderApi = {
       p_status: status,
       p_limit: limit,
     });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'adminListCollectionOutbox');
     return (Array.isArray(data) ? data : []) as Array<Record<string, unknown>>;
   },
 
@@ -3486,13 +3454,13 @@ export const realApi: CoinReaderApi = {
     const { data, error } = await sb().rpc('admin_retry_collection_outbox', {
       p_limit: limit,
     });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'adminRetryCollectionOutbox');
     return (data ?? {}) as Record<string, unknown>;
   },
 
   async creatorRewardDashboard() {
     const { data, error } = await sb().rpc('creator_reward_dashboard');
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'creatorRewardDashboard');
     return (data ?? {}) as Record<string, unknown>;
   },
 
@@ -3502,7 +3470,7 @@ export const realApi: CoinReaderApi = {
       p_limit: Math.min(Math.max(input.limit ?? 100, 1), 300),
       p_offset: Math.max(input.offset ?? 0, 0),
     });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'creatorListMyRewards');
     return (Array.isArray(data) ? data : []) as Array<Record<string, unknown>>;
   },
 
@@ -3511,13 +3479,13 @@ export const realApi: CoinReaderApi = {
       p_id: (input.id as string | null | undefined) ?? null,
       p_patch: input,
     });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'creatorUpsertReward');
     return (data ?? {}) as Record<string, unknown>;
   },
 
   async creatorSubmitReward(id) {
     const { data, error } = await sb().rpc('creator_submit_reward', { p_id: id });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'creatorSubmitReward');
     return (data ?? {}) as Record<string, unknown>;
   },
 
@@ -3526,7 +3494,7 @@ export const realApi: CoinReaderApi = {
       p_id: id,
       p_patch: patch,
     });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'creatorSubmitRewardRevision');
     return (data ?? {}) as Record<string, unknown>;
   },
 
@@ -3536,7 +3504,7 @@ export const realApi: CoinReaderApi = {
       p_limit: limit,
       p_offset: 0,
     });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'adminListCreatorRewards');
     return (Array.isArray(data) ? data : []) as Array<Record<string, unknown>>;
   },
 
@@ -3547,25 +3515,25 @@ export const realApi: CoinReaderApi = {
       p_note: note,
       p_rarity: rarity,
     });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'adminReviewCreatorReward');
     return (data ?? {}) as Record<string, unknown>;
   },
 
   async adminListRewardRevisions(rewardId) {
     const { data, error } = await sb().rpc('admin_list_reward_revisions', { p_reward: rewardId });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'adminListRewardRevisions');
     return (Array.isArray(data) ? data : []) as Array<Record<string, unknown>>;
   },
 
   async adminListRewardReviewHistory(rewardId) {
     const { data, error } = await sb().rpc('admin_list_reward_review_history', { p_reward: rewardId });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'adminListRewardReviewHistory');
     return (Array.isArray(data) ? data : []) as Array<Record<string, unknown>>;
   },
 
   async collectionListWorkRewards(workId) {
     const { data, error } = await sb().rpc('collection_list_work_rewards', { p_work: workId });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'collectionListWorkRewards');
     const rows = (Array.isArray(data) ? data : []) as Array<Record<string, unknown>>;
     return hydrateCollectionItems(rows as Array<{
       preview_object_path?: string | null;
@@ -3576,7 +3544,7 @@ export const realApi: CoinReaderApi = {
 
   async collectionListCreatorPublicRewards(authorId) {
     const { data, error } = await sb().rpc('collection_list_creator_public_rewards', { p_author: authorId });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'collectionListCreatorPublicRewards');
     const rows = (Array.isArray(data) ? data : []) as Array<Record<string, unknown>>;
     return hydrateCollectionItems(rows as Array<{
       preview_object_path?: string | null;
@@ -3587,7 +3555,7 @@ export const realApi: CoinReaderApi = {
 
   async collectionCreatorRewardProgress(rewardId) {
     const { data, error } = await sb().rpc('collection_creator_reward_progress', { p_reward: rewardId });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'collectionCreatorRewardProgress');
     return (data ?? {}) as Record<string, unknown>;
   },
 
@@ -3599,7 +3567,7 @@ export const realApi: CoinReaderApi = {
       p_user: uid,
       p_trigger: trigger,
     });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'collectionEvaluateCreatorRewards');
     return (data ?? {}) as Record<string, unknown>;
   },
 
@@ -3616,7 +3584,7 @@ export const realApi: CoinReaderApi = {
         purpose: 'creator_reward',
       },
     });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'collectionRequestServerAssetValidation');
     return (data ?? {}) as Record<string, unknown>;
   },
 
@@ -3625,7 +3593,7 @@ export const realApi: CoinReaderApi = {
       p_object_path: objectPath,
       p_patch: patch,
     });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'collectionServerAcceptAssetValidation');
     return (data ?? {}) as Record<string, unknown>;
   },
 
@@ -3635,25 +3603,25 @@ export const realApi: CoinReaderApi = {
       p_limit: limit,
       p_offset: 0,
     });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'collectionListEvents');
     return (Array.isArray(data) ? data : []) as Array<Record<string, unknown>>;
   },
 
   async collectionGetEvent(slug) {
     const { data, error } = await sb().rpc('collection_get_event', { p_slug: slug });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'collectionGetEvent');
     return (data ?? {}) as Record<string, unknown>;
   },
 
   async collectionOptInEvent(eventId) {
     const { data, error } = await sb().rpc('collection_opt_in_event', { p_event: eventId });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'collectionOptInEvent');
     return (data ?? {}) as Record<string, unknown>;
   },
 
   async collectionEventProgress(eventId) {
     const { data, error } = await sb().rpc('collection_event_progress', { p_event: eventId });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'collectionEventProgress');
     return (data ?? {}) as Record<string, unknown>;
   },
 
@@ -3665,7 +3633,7 @@ export const realApi: CoinReaderApi = {
       p_limit: limit,
       p_offset: 0,
     });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'adminListEvents');
     return (Array.isArray(data) ? data : []) as Array<Record<string, unknown>>;
   },
 
@@ -3674,7 +3642,7 @@ export const realApi: CoinReaderApi = {
       p_event_id: (input.id as string | null | undefined) ?? null,
       p_patch: input,
     });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'adminUpsertEvent');
     return (data ?? {}) as Record<string, unknown>;
   },
 
@@ -3684,13 +3652,13 @@ export const realApi: CoinReaderApi = {
       p_status: status,
       p_note: note,
     });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'adminSetEventStatus');
     return (data ?? {}) as Record<string, unknown>;
   },
 
   async collectionGetMyIdentityCard(kind = 'reader') {
     const { data, error } = await sb().rpc('collection_get_my_identity_card', { p_kind: kind });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'collectionGetMyIdentityCard');
     return (data ?? {}) as Record<string, unknown>;
   },
 
@@ -3699,25 +3667,25 @@ export const realApi: CoinReaderApi = {
       p_kind: kind,
       p_patch: patch,
     });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'collectionUpsertIdentityCard');
     return (data ?? {}) as Record<string, unknown>;
   },
 
   async collectionPublishIdentityCard(kind = 'reader') {
     const { data, error } = await sb().rpc('collection_publish_identity_card', { p_kind: kind });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'collectionPublishIdentityCard');
     return (data ?? {}) as Record<string, unknown>;
   },
 
   async collectionUnpublishIdentityCard(kind = 'reader') {
     const { data, error } = await sb().rpc('collection_unpublish_identity_card', { p_kind: kind });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'collectionUnpublishIdentityCard');
     return (data ?? {}) as Record<string, unknown>;
   },
 
   async collectionGetPublicIdentityCard(token) {
     const { data, error } = await sb().rpc('collection_get_public_identity_card', { p_token: token });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'collectionGetPublicIdentityCard');
     return (data ?? {}) as Record<string, unknown>;
   },
 
@@ -3730,7 +3698,7 @@ export const realApi: CoinReaderApi = {
       p_year: year,
       p_month: month,
     });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'collectionBuildMonthlySummary');
     return (data ?? {}) as Record<string, unknown>;
   },
 
@@ -3742,19 +3710,19 @@ export const realApi: CoinReaderApi = {
       p_user: uid,
       p_year: year,
     });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'collectionBuildYearlyWrapped');
     return (data ?? {}) as Record<string, unknown>;
   },
 
   async collectionResolveReaderIdentityLabel() {
     const { data, error } = await sb().rpc('collection_resolve_reader_identity_label');
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'collectionResolveReaderIdentityLabel');
     return (data ?? {}) as Record<string, unknown>;
   },
 
   async collectionRegenerateIdentityShareToken(kind = 'reader') {
     const { data, error } = await sb().rpc('collection_regenerate_identity_share_token', { p_kind: kind });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'collectionRegenerateIdentityShareToken');
     return (data ?? {}) as Record<string, unknown>;
   },
 
@@ -3764,7 +3732,7 @@ export const realApi: CoinReaderApi = {
       p_author: authorId,
       p_year: year,
     });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'collectionBuildCreatorYearlySummary');
     return (data ?? {}) as Record<string, unknown>;
   },
 
@@ -3782,7 +3750,7 @@ export const realApi: CoinReaderApi = {
       .eq('active', true)
       .in('kind', allowed)
       .order('slug', { ascending: true });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'collectionListCardTemplates');
     return (Array.isArray(data) ? data : []) as Array<Record<string, unknown>>;
   },
 
@@ -3803,7 +3771,7 @@ export const realApi: CoinReaderApi = {
       .eq('achievement_defs.is_hidden', false)
       .eq('achievement_defs.is_active', true)
       .order('granted_at', { ascending: false });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'collectionListMyCreatorAchievements');
     const rows = (Array.isArray(data) ? data : []) as unknown as Array<Record<string, unknown>>;
     return rows.map((r) => {
       const raw = r.achievement_defs;
@@ -3827,7 +3795,7 @@ export const realApi: CoinReaderApi = {
       p_limit: limit,
       p_offset: offset,
     });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'adminListCardTemplates');
     return (Array.isArray(data) ? data : []) as Array<Record<string, unknown>>;
   },
 
@@ -3836,7 +3804,7 @@ export const realApi: CoinReaderApi = {
       p_id: id,
       p_patch: patch,
     });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'adminUpsertCardTemplate');
     return (data ?? {}) as Record<string, unknown>;
   },
 
@@ -3845,7 +3813,7 @@ export const realApi: CoinReaderApi = {
       p_limit: limit,
       p_offset: offset,
     });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'adminListIdentityRules');
     return (Array.isArray(data) ? data : []) as Array<Record<string, unknown>>;
   },
 
@@ -3854,14 +3822,14 @@ export const realApi: CoinReaderApi = {
       p_id: id,
       p_patch: patch,
     });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'adminUpsertIdentityRule');
     return (data ?? {}) as Record<string, unknown>;
   },
 
   /** patch null/undefined => read (any admin); object => update (superadmin). */
   async adminWrappedSettings(patch = null) {
     const { data, error } = await sb().rpc('admin_wrapped_settings', { p_patch: patch });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'adminWrappedSettings');
     return (data ?? {}) as Record<string, unknown>;
   },
 
@@ -3872,7 +3840,7 @@ export const realApi: CoinReaderApi = {
       p_profile_frame: input.comment_frame ?? null,
       p_author_banner_url: input.author_banner_url ?? null,
     });
-    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    if (error) throw toAppError(error, { scope: 'adminSetProfileCosmetics' });
     const row = (data ?? {}) as Record<string, unknown>;
     return {
       user_id: String(row.user_id ?? userId),
@@ -3889,7 +3857,7 @@ export const realApi: CoinReaderApi = {
       p_limit: limit,
       p_min_gold: minGold,
     });
-    if (error) throw new ApiError(403, 'FORBIDDEN', error.message);
+    if (error) throw toAppError(error, { scope: 'adminListReaderCrmCohort' });
     return ((data ?? []) as Array<Record<string, unknown>>).map((r) => ({
       user_id: String(r.user_id),
       display_name: String(r.display_name ?? ''),
@@ -3914,10 +3882,10 @@ export const realApi: CoinReaderApi = {
     });
     if (error) {
       const msg = error.message || '';
-      if (/FORBIDDEN/i.test(msg)) throw new ApiError(403, 'FORBIDDEN');
-      if (/NOT_FOUND/i.test(msg)) throw new ApiError(404, 'NOT_FOUND');
-      if (/NOTES_TOO_LONG/i.test(msg)) throw new ApiError(400, 'VALIDATION', 'โน้ตยาวเกิน 4000 ตัวอักษ');
-      throw rpcErr(msg);
+      if (/FORBIDDEN/i.test(msg)) throw appErr('PERM-001', 403);
+      if (/NOT_FOUND/i.test(msg)) throw appErr('CNT-001', 404);
+      if (/NOTES_TOO_LONG/i.test(msg)) throw appErr('VAL-013', 400);
+      throw rpcErr(error, 'adminSetProfileCrm');
     }
     const row = (data ?? {}) as Record<string, unknown>;
     return {
@@ -3935,12 +3903,12 @@ export const realApi: CoinReaderApi = {
     });
     if (error) {
       const msg = error.message || '';
-      if (/FORBIDDEN/i.test(msg)) throw new ApiError(403, 'FORBIDDEN');
-      if (/NOT_FOUND/i.test(msg)) throw new ApiError(404, 'NOT_FOUND');
+      if (/FORBIDDEN/i.test(msg)) throw appErr('PERM-001', 403);
+      if (/NOT_FOUND/i.test(msg)) throw appErr('CNT-001', 404);
       if (/INVALID_TITLE|INVALID_BODY/i.test(msg)) {
-        throw new ApiError(400, 'VALIDATION', 'หัวข้อ/ข้อความไม่ถูกต้อง');
+        throw appErr('ADM-014', 400);
       }
-      throw rpcErr(msg);
+      throw rpcErr(error, 'adminNotifyReader');
     }
     const row = (data ?? {}) as Record<string, unknown>;
     return {
@@ -3960,11 +3928,11 @@ export const realApi: CoinReaderApi = {
     });
     if (error) {
       const msg = error.message || '';
-      if (/FORBIDDEN/i.test(msg)) throw new ApiError(403, 'FORBIDDEN', 'ต้องเป็น superadmin');
-      if (/NOT_FOUND/i.test(msg)) throw new ApiError(404, 'NOT_FOUND');
-      if (/EMAIL_REQUIRED/i.test(msg)) throw new ApiError(400, 'VALIDATION', 'บัญชีไม่มีอีเมล');
-      if (/INVALID_GOLD/i.test(msg)) throw new ApiError(400, 'VALIDATION', 'จำนวน Gold ไม่ถูกต้อง');
-      throw rpcErr(msg);
+      if (/FORBIDDEN/i.test(msg)) throw appErr('PERM-005', 403);
+      if (/NOT_FOUND/i.test(msg)) throw appErr('CNT-001', 404);
+      if (/EMAIL_REQUIRED/i.test(msg)) throw appErr('ADM-013', 400);
+      if (/INVALID_GOLD/i.test(msg)) throw appErr('PAY-310', 400);
+      throw rpcErr(error, 'adminCrmIssueWinbackCode');
     }
     const row = (data ?? {}) as Record<string, unknown>;
     return {
@@ -3983,11 +3951,11 @@ export const realApi: CoinReaderApi = {
     });
     if (error) {
       const msg = error.message || '';
-      if (/FORBIDDEN/i.test(msg)) throw new ApiError(403, 'FORBIDDEN', 'ไม่มีสิทธิ์');
-      if (/CANNOT_MODERATE_SELF/i.test(msg)) throw new ApiError(400, 'VALIDATION', 'ระงับบัญชีตัวเองไม่ได้');
-      if (/INVALID_REASON/i.test(msg)) throw new ApiError(400, 'VALIDATION', 'กรอกเหตุผลอย่างน้อย 3 ตัวอักษ');
-      if (/NOT_FOUND/i.test(msg)) throw new ApiError(404, 'NOT_FOUND');
-      throw rpcErr(msg);
+      if (/FORBIDDEN/i.test(msg)) throw appErr('PERM-001', 403);
+      if (/CANNOT_MODERATE_SELF/i.test(msg)) throw appErr('ADM-023', 400);
+      if (/INVALID_REASON/i.test(msg)) throw appErr('VAL-027', 400);
+      if (/NOT_FOUND/i.test(msg)) throw appErr('CNT-001', 404);
+      throw rpcErr(error, 'adminSetProfileStatus');
     }
     const row = (data ?? {}) as Record<string, unknown>;
     return {
@@ -4001,8 +3969,8 @@ export const realApi: CoinReaderApi = {
     const { data, error } = await sb().rpc('admin_list_gold_promo_codes');
     if (error) {
       const msg = error.message || '';
-      if (msg.includes('FORBIDDEN')) throw new ApiError(403, 'FORBIDDEN');
-      throw new ApiError(400, 'VALIDATION', msg);
+      if (msg.includes('FORBIDDEN')) throw appErr('PERM-001', 403);
+      throw toAppError(error, { scope: 'adminListGoldPromoCodes' });
     }
     return ((data ?? []) as Array<Record<string, unknown>>).map(mapGoldPromoCode);
   },
@@ -4019,13 +3987,13 @@ export const realApi: CoinReaderApi = {
     });
     if (error) {
       const msg = error.message || '';
-      if (msg.includes('FORBIDDEN')) throw new ApiError(403, 'FORBIDDEN', 'ต้องเป็น superadmin');
-      if (msg.includes('INVALID_CODE')) throw new ApiError(400, 'VALIDATION', 'รหัสต้องเป็น A-Z 0-9 _ - ความยาว 2–40');
-      if (msg.includes('INVALID_TOTAL_LIMIT')) throw new ApiError(400, 'VALIDATION', 'ลิมิต Gold รวมต้องไม่น้อยกว่ายอดต่อคน');
-      if (msg.includes('TOTAL_BELOW_REDEEMED')) throw new ApiError(400, 'VALIDATION', 'ลดลิมิตต่ำกว่าที่ยกแจกไปแล้วไม่ได้');
-      if (msg.includes('MAX_USERS_BELOW_USED')) throw new ApiError(400, 'VALIDATION', 'ลดจำนวนคนต่ำกว่าที่ใช้ไปแล้วไม่ได้');
-      if (msg.includes('INVALID_MAX_USERS')) throw new ApiError(400, 'VALIDATION', 'จำนวนคนใช้ได้อย่างน้อย 1');
-      throw new ApiError(400, 'VALIDATION', msg);
+      if (msg.includes('FORBIDDEN')) throw appErr('PERM-005', 403);
+      if (msg.includes('INVALID_CODE')) throw appErr('VAL-030', 400);
+      if (msg.includes('INVALID_TOTAL_LIMIT')) throw appErr('PAY-307', 400);
+      if (msg.includes('TOTAL_BELOW_REDEEMED')) throw appErr('PAY-307', 400);
+      if (msg.includes('MAX_USERS_BELOW_USED')) throw appErr('PAY-307', 400);
+      if (msg.includes('INVALID_MAX_USERS')) throw appErr('PAY-307', 400);
+      throw toAppError(error, { scope: 'adminUpsertGoldPromoCode' });
     }
     return mapGoldPromoCode(data as Record<string, unknown>);
   },
@@ -4034,14 +4002,14 @@ export const realApi: CoinReaderApi = {
     const { data, error } = await sb().rpc('redeem_gold_promo_code', { p_code: code });
     if (error) {
       const msg = error.message || '';
-      if (msg.includes('CODE_NOT_FOUND')) throw new ApiError(404, 'NOT_FOUND', 'ไม่พบโค้ดนี้');
-      if (msg.includes('CODE_INACTIVE')) throw new ApiError(400, 'VALIDATION', 'โค้ดนี้ปิดใช้งานแล้ว');
-      if (msg.includes('CODE_EXHAUSTED')) throw new ApiError(400, 'VALIDATION', 'โค้ดนี้แจกครบลิมิตแล้ว');
-      if (msg.includes('CODE_USER_LIMIT')) throw new ApiError(400, 'VALIDATION', 'โค้ดนี้ครบจำนวนคนที่ใช้ได้แล้ว');
-      if (msg.includes('CODE_NOT_ALLOWED')) throw new ApiError(403, 'FORBIDDEN', 'บัญชีนี้ไม่ได้อยู่ในรายชื่อที่ใช้โค้ดได้');
-      if (msg.includes('ALREADY_REDEEMED')) throw new ApiError(409, 'CONFLICT', 'คุณใช้โค้ดนี้ไปแล้ว');
-      if (msg.includes('UNAUTHORIZED')) throw new ApiError(401, 'UNAUTHORIZED');
-      throw new ApiError(400, 'VALIDATION', msg);
+      if (msg.includes('CODE_NOT_FOUND')) throw appErr('PAY-301', 404);
+      if (msg.includes('CODE_INACTIVE')) throw appErr('PAY-302', 400);
+      if (msg.includes('CODE_EXHAUSTED')) throw appErr('PAY-303', 400);
+      if (msg.includes('CODE_USER_LIMIT')) throw appErr('PAY-304', 400);
+      if (msg.includes('CODE_NOT_ALLOWED')) throw appErr('PAY-306', 403);
+      if (msg.includes('ALREADY_REDEEMED')) throw appErr('PAY-305', 409);
+      if (msg.includes('UNAUTHORIZED')) throw appErr('AUTH-003', 401);
+      throw toAppError(error, { scope: 'redeemGoldPromoCode' });
     }
     const row = data as Record<string, unknown>;
     return {
@@ -4054,7 +4022,7 @@ export const realApi: CoinReaderApi = {
 
   async writerAchievement(authorId) {
     const { data, error } = await sb().rpc('writer_achievement', { p_author: authorId ?? null });
-    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    if (error) throw toAppError(error, { scope: 'writerAchievement' });
     const row = (data ?? {}) as Record<string, unknown>;
     return {
       lifetime_sales: Number(row.lifetime_sales ?? 0),
@@ -4079,7 +4047,7 @@ export const realApi: CoinReaderApi = {
 
   async readerAchievement() {
     const { data, error } = await sb().rpc('reader_achievement');
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'readerAchievement');
     const row = (data ?? {}) as Record<string, unknown>;
     return {
       lifetime_topup: Number(row.lifetime_topup ?? 0),
@@ -4097,7 +4065,7 @@ export const realApi: CoinReaderApi = {
       p_chapter: input.chapter_id || null,
       p_message: input.message || null,
     });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'notifyWriterChapterIssue');
     const row = (data ?? {}) as Record<string, unknown>;
     return {
       id: String(row.id ?? ''),
@@ -4116,7 +4084,7 @@ export const realApi: CoinReaderApi = {
     // Fetch extra so hidden achievement rows don't leave the list short.
     const fetchLimit = Math.min(Math.max(limit * 3, limit + 20), 100);
     const { data, error } = await sb().rpc('list_my_notifications', { p_limit: fetchLimit });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'listNotifications');
     const rows = Array.isArray(data) ? (data as Array<Record<string, unknown>>) : [];
     const kinds = new Set([
       'admin_chapter', 'system', 'payout', 'author',
@@ -4145,19 +4113,19 @@ export const realApi: CoinReaderApi = {
 
   async markNotificationsRead() {
     const { data, error } = await sb().rpc('mark_my_notifications_read');
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'markNotificationsRead');
     return Number(data ?? 0);
   },
 
   async markNotificationRead(id: string) {
     const { data, error } = await sb().rpc('mark_my_notification_read', { p_id: id });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'markNotificationRead');
     return Boolean(data);
   },
 
   async adminCategoryWorkCounts() {
     const { data, error } = await sb().rpc('admin_category_work_counts');
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'adminCategoryWorkCounts');
     const rows = Array.isArray(data) ? (data as Array<Record<string, unknown>>) : [];
     const map: Record<string, number> = {};
     for (const r of rows) {
@@ -4172,7 +4140,7 @@ export const realApi: CoinReaderApi = {
       p_q: opts?.q ?? null,
       p_limit: opts?.limit ?? 100,
     });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'listAdminComments');
     const rows = Array.isArray(data) ? (data as Array<Record<string, unknown>>) : [];
     return rows.map((r) => {
       const st = String(r.status ?? 'visible');
@@ -4204,7 +4172,7 @@ export const realApi: CoinReaderApi = {
       p_status: status,
       p_note: note ?? null,
     });
-    if (error) throw rpcErr(error.message);
+    if (error) throw rpcErr(error, 'setAdminCommentStatus');
     const row = (data ?? {}) as Record<string, unknown>;
     return { id: String(row.id ?? commentId), status: String(row.status ?? status) };
   },
@@ -4216,7 +4184,7 @@ export const realApi: CoinReaderApi = {
       p_reason: reason,
       p_lock_months: lockMonths ?? null,
     });
-    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    if (error) throw toAppError(error, { scope: 'adminSetWriterTier' });
     return data;
   },
 
@@ -4225,7 +4193,7 @@ export const realApi: CoinReaderApi = {
       .from('writer_tier_defs')
       .select('*')
       .order('level');
-    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    if (error) throw toAppError(error, { scope: 'listWriterTierDefs' });
     return ((data ?? []) as Array<Record<string, unknown>>).map((r) => ({
       id: String(r.id),
       label: String(r.label),
@@ -4252,7 +4220,7 @@ export const realApi: CoinReaderApi = {
       p_payout_max: input.payout_max ?? null,
       p_can_promo_banner: input.can_promo_banner ?? null,
     });
-    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    if (error) throw toAppError(error, { scope: 'adminUpsertWriterTierDef' });
     const r = (data ?? {}) as Record<string, unknown>;
     return {
       id: String(r.id ?? input.id),
@@ -4279,7 +4247,7 @@ export const realApi: CoinReaderApi = {
       p_payout_max: input?.payout_max ?? null,
       p_can_promo_banner: input?.can_promo_banner ?? null,
     });
-    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    if (error) throw toAppError(error, { scope: 'adminCreateWriterTierDef' });
     const r = (data ?? {}) as Record<string, unknown>;
     return {
       id: String(r.id),
@@ -4297,7 +4265,7 @@ export const realApi: CoinReaderApi = {
 
   async adminDeleteWriterTierDef(id) {
     const { data, error } = await sb().rpc('admin_delete_writer_tier_def', { p_id: id });
-    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    if (error) throw toAppError(error, { scope: 'adminDeleteWriterTierDef' });
     const r = (data ?? {}) as Record<string, unknown>;
     return { deleted: Boolean(r.deleted), id: String(r.id ?? id) };
   },
@@ -4307,13 +4275,13 @@ export const realApi: CoinReaderApi = {
       .from('writer_deal_codes')
       .select('*')
       .order('code');
-    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    if (error) throw toAppError(error, { scope: 'listWriterDealCodes' });
     return ((data ?? []) as Array<Record<string, unknown>>).map((r) => mapWriterDealRow(r));
   },
 
   async lookupWriterDeal(code) {
     const { data, error } = await sb().rpc('lookup_writer_deal', { p_code: code });
-    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    if (error) throw toAppError(error, { scope: 'lookupWriterDeal' });
     if (!data) return null;
     return mapWriterDealRow(data as Record<string, unknown>);
   },
@@ -4333,7 +4301,7 @@ export const realApi: CoinReaderApi = {
     if (error) {
       const msg = error.message || '';
       if (msg.includes('DEFAULT_DEAL_LOCKED')) {
-        throw new ApiError(400, 'VALIDATION', 'รหัส 000 เป็นดีลมาตรฐาน ระงับหรือยกเลิกไม่ได้');
+        throw appErr('ADM-010', 400);
       }
       if (msg.includes('Could not find the function') || msg.includes('p_status')) {
         const fallback = await sb().rpc('admin_upsert_writer_deal_code', {
@@ -4344,10 +4312,10 @@ export const realApi: CoinReaderApi = {
           p_active: status === 'active',
           p_note: input.note ?? '',
         });
-        if (fallback.error) throw new ApiError(400, 'VALIDATION', fallback.error.message);
+        if (fallback.error) throw toAppError(fallback.error, { scope: 'upsertWriterDealCode' });
         return mapWriterDealRow(fallback.data as Record<string, unknown>);
       }
-      throw new ApiError(400, 'VALIDATION', msg);
+      throw toAppError(error, { scope: 'upsertWriterDealCode' });
     }
     return mapWriterDealRow(data as Record<string, unknown>);
   },
@@ -4356,7 +4324,7 @@ export const realApi: CoinReaderApi = {
     let q = sb().from('writer_tier_history').select('*').order('created_at', { ascending: false }).limit(50);
     if (authorId) q = q.eq('author_id', authorId);
     const { data, error } = await q;
-    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    if (error) throw toAppError(error, { scope: 'listWriterTierHistory' });
     return ((data ?? []) as Array<Record<string, unknown>>).map((r) => ({
       id: String(r.id),
       author_id: String(r.author_id),
@@ -4372,7 +4340,7 @@ export const realApi: CoinReaderApi = {
 
   async myWriterFinance() {
     const { data, error } = await sb().rpc('my_writer_finance');
-    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    if (error) throw toAppError(error, { scope: 'myWriterFinance' });
     const row = (data ?? {}) as Record<string, unknown>;
     const ach = row.achievement as Record<string, unknown> | null;
     const profile = row.payout_profile as Record<string, unknown> | null;
@@ -4427,7 +4395,7 @@ export const realApi: CoinReaderApi = {
 
   async adminGetPayoutPlatformSettings() {
     const { data, error } = await sb().rpc('admin_get_payout_platform_settings');
-    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    if (error) throw toAppError(error, { scope: 'adminGetPayoutPlatformSettings' });
     const r = (data ?? {}) as Record<string, unknown>;
     return {
       minimum_payout: Number(r.minimum_payout ?? 200),
@@ -4444,7 +4412,7 @@ export const realApi: CoinReaderApi = {
       p_hold_days: input.hold_days ?? null,
       p_diamond_to_gold_rate: input.diamond_to_gold_rate ?? null,
     });
-    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    if (error) throw toAppError(error, { scope: 'adminUpdatePayoutPlatformSettings' });
     const r = (data ?? {}) as Record<string, unknown>;
     return {
       minimum_payout: Number(r.minimum_payout ?? input.minimum_payout ?? 200),
@@ -4463,22 +4431,18 @@ export const realApi: CoinReaderApi = {
     if (error) {
       const msg = error.message || '';
       if (msg.includes('AUTHOR_FUNDS_HELD')) {
-        throw new ApiError(
-          400,
-          'VALIDATION',
-          'ยอดถูกระงับชั่วคราว — มีผลงานที่ถูกระงับหรือ takedown อยู่ ติดต่อแอดมิน',
-        );
+        throw appErr('PAY-202', 400);
       }
       if (msg.includes('PAYOUT_PROFILE_REQUIRED')) {
-        throw new ApiError(400, 'VALIDATION', 'PAYOUT_PROFILE_REQUIRED');
+        throw appErr('PAY-201', 400);
       }
       if (msg.includes('PAYOUT_UNAVAILABLE')) {
-        throw new ApiError(400, 'VALIDATION', 'PAYOUT_UNAVAILABLE');
+        throw appErr('PAY-200', 400);
       }
       if (msg.includes('AUTHOR_UNAVAILABLE')) {
-        throw new ApiError(403, 'FORBIDDEN', 'ต้องเป็น Creator ที่อนุมัติแล้ว');
+        throw appErr('PERM-003', 403);
       }
-      throw new ApiError(400, 'VALIDATION', msg);
+      throw toAppError(error, { scope: 'requestPayout' });
     }
     return String(data);
   },
@@ -4487,13 +4451,13 @@ export const realApi: CoinReaderApi = {
     const { data, error } = await sb().rpc('writer_upsert_bank_document', {
       p_storage_path: storagePath,
     });
-    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    if (error) throw toAppError(error, { scope: 'upsertBankDocument' });
     return String(data);
   },
 
   async listPayouts(status = 'all') {
     const { data, error } = await sb().rpc('admin_list_payouts', { p_status: status });
-    if (error) throw new ApiError(403, 'FORBIDDEN', error.message);
+    if (error) throw toAppError(error, { scope: 'listPayouts' });
     return ((data ?? []) as Array<Record<string, unknown>>).map((r) => ({
       id: String(r.id),
       author_id: String(r.author_id),
@@ -4514,7 +4478,7 @@ export const realApi: CoinReaderApi = {
       p_status: status,
       p_note: note,
     });
-    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    if (error) throw toAppError(error, { scope: 'reviewPayout' });
   },
 
   async markPayoutPaid(payoutId, note) {
@@ -4525,19 +4489,15 @@ export const realApi: CoinReaderApi = {
     if (error) {
       const msg = error.message || '';
       if (msg.includes('NOTE_REQUIRED')) {
-        throw new ApiError(400, 'VALIDATION', 'กรุณาระบุหมายเหตุอย่างน้อย 10 ตัวอักษร');
+        throw appErr('PAY-206', 400);
       }
       if (msg.includes('FORBIDDEN')) {
-        throw new ApiError(403, 'FORBIDDEN', 'ต้องเป็นแอดมินฝ่ายการเงินหรือ superadmin');
+        throw appErr('PERM-004', 403);
       }
       if (msg.includes('PAYOUT_UNAVAILABLE')) {
-        throw new ApiError(
-          400,
-          'VALIDATION',
-          'บันทึกจ่ายไม่ได้ — ตรวจสถานะคำขอ / Creator / ผลงานถูกระงับ',
-        );
+        throw appErr('PAY-204', 400);
       }
-      throw new ApiError(400, 'VALIDATION', msg);
+      throw toAppError(error, { scope: 'markPayoutPaid' });
     }
   },
 
@@ -4546,7 +4506,7 @@ export const realApi: CoinReaderApi = {
       p_document: documentId,
       p_note: note,
     });
-    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    if (error) throw toAppError(error, { scope: 'verifyAuthorBank' });
   },
 
   async listMyPayouts() {
@@ -4558,7 +4518,7 @@ export const realApi: CoinReaderApi = {
       .eq('author_id', author.id)
       .order('created_at', { ascending: false })
       .limit(100);
-    if (error) throw new ApiError(400, 'VALIDATION', error.message);
+    if (error) throw toAppError(error, { scope: 'listMyPayouts' });
     return ((data ?? []) as Array<Record<string, unknown>>).map((r) => ({
       id: String(r.id),
       author_id: String(r.author_id),
@@ -4582,7 +4542,7 @@ export const realApi: CoinReaderApi = {
     });
     if (error) {
       if (isMissingRpc(error.message)) return [];
-      throw rpcErr(error.message);
+      throw rpcErr(error, 'writerSalesHistory');
     }
     const rows = Array.isArray(data) ? (data as Array<Record<string, unknown>>) : [];
     return rows.map((r) => ({
@@ -4608,7 +4568,7 @@ export const realApi: CoinReaderApi = {
     });
     if (error) {
       if (isMissingRpc(error.message)) return [];
-      throw rpcErr(error.message);
+      throw rpcErr(error, 'writerSalesDaily');
     }
     const rows = Array.isArray(data) ? (data as Array<Record<string, unknown>>) : [];
     return rows.map((r) => ({
@@ -4622,7 +4582,7 @@ export const realApi: CoinReaderApi = {
     const { data, error } = await sb().rpc('writer_list_reports', { p_limit: limit });
     if (error) {
       if (isMissingRpc(error.message)) return [];
-      throw rpcErr(error.message);
+      throw rpcErr(error, 'writerListReports');
     }
     const rows = Array.isArray(data) ? (data as Array<Record<string, unknown>>) : [];
     return rows.map((r) => ({
@@ -4647,7 +4607,7 @@ export const realApi: CoinReaderApi = {
     });
     if (error) {
       if (isMissingRpc(error.message)) return [];
-      throw rpcErr(error.message);
+      throw rpcErr(error, 'writerListComments');
     }
     const rows = Array.isArray(data) ? (data as Array<Record<string, unknown>>) : [];
     return rows.map((r) => {
@@ -4679,9 +4639,9 @@ export const realApi: CoinReaderApi = {
     });
     if (error) {
       if (isMissingRpc(error.message)) {
-        throw new ApiError(503, 'VALIDATION', 'ยังไม่ได้ติดตั้ง migration 0049 บนฐานข้อมูล');
+        throw appErr('SYS-002', 503);
       }
-      throw rpcErr(error.message);
+      throw rpcErr(error, 'writerSetCommentStatus');
     }
     const row = (data ?? {}) as Record<string, unknown>;
     return { id: String(row.id ?? commentId), status: String(row.status ?? status) };
@@ -4693,7 +4653,7 @@ export const realApi: CoinReaderApi = {
     });
     if (error) {
       if (isMissingRpc(error.message)) return [];
-      throw rpcErr(error.message);
+      throw rpcErr(error, 'writerListBlocks');
     }
     const rows = Array.isArray(data) ? (data as Array<Record<string, unknown>>) : [];
     return rows.map((r) => ({
@@ -4713,15 +4673,15 @@ export const realApi: CoinReaderApi = {
     if (error) {
       const msg = error.message || '';
       if (isMissingRpc(msg)) {
-        throw new ApiError(503, 'VALIDATION', 'ยังไม่ได้ติดตั้ง migration 0081 (writer blocks)');
+        throw appErr('SYS-002', 503);
       }
       if (/CANNOT_BLOCK_SELF/i.test(msg)) {
-        throw new ApiError(400, 'VALIDATION', 'บล็อกตัวเองไม่ได้');
+        throw appErr('WRT-009', 400);
       }
       if (/USER_NOT_FOUND/i.test(msg)) {
-        throw new ApiError(404, 'NOT_FOUND', 'ไม่พบผู้ใช้');
+        throw appErr('CNT-007', 404);
       }
-      throw rpcErr(msg);
+      throw rpcErr(error, 'writerBlockUser');
     }
     const row = (data ?? {}) as Record<string, unknown>;
     return { user_id: String(row.user_id ?? userId), blocked: Boolean(row.blocked ?? true) };
@@ -4732,12 +4692,12 @@ export const realApi: CoinReaderApi = {
     if (error) {
       const msg = error.message || '';
       if (isMissingRpc(msg)) {
-        throw new ApiError(503, 'VALIDATION', 'ยังไม่ได้ติดตั้ง migration 0081 (writer blocks)');
+        throw appErr('SYS-002', 503);
       }
       if (/NOT_FOUND/i.test(msg)) {
-        throw new ApiError(404, 'NOT_FOUND', 'ไม่พบรายการบล็อก');
+        throw appErr('CNT-001', 404);
       }
-      throw rpcErr(msg);
+      throw rpcErr(error, 'writerUnblockUser');
     }
     const row = (data ?? {}) as Record<string, unknown>;
     return { user_id: String(row.user_id ?? userId), blocked: Boolean(row.blocked ?? false) };
@@ -4753,7 +4713,7 @@ async function listWriterChaptersByWorkIdsImpl(workIds: string[]): Promise<Recor
     .select('id,work_id,number,title,description,pricing,coin_price,follow_to_read,status,reading_format,page_count,views,publish_at,created_at')
     .in('work_id', ids)
     .order('number');
-  if (error) throw new ApiError(400, 'VALIDATION', error.message);
+  if (error) throw toAppError(error, { scope: 'listWriterChaptersByWorkIdsImpl' });
   const rows = (data ?? []) as Array<Record<string, unknown>>;
   const chapterIds = rows.map((r) => String(r.id));
   const commentCount = new Map<string, number>();
@@ -4961,15 +4921,15 @@ async function publishChapterRpc(chapterId: string, publishAt?: string | null) {
   });
   if (error) {
     const msg = error.message || '';
-    if (msg.includes('NO_PAGES')) throw new ApiError(400, 'VALIDATION', 'ยังไม่มีภาพในตอน');
-    if (msg.includes('NO_CONTENT')) throw new ApiError(400, 'VALIDATION', 'ยังไม่มีเนื้อหานิยาย');
-    if (msg.includes('REVIEW_REQUIRED')) throw new ApiError(400, 'VALIDATION', 'เรื่องนี้ยังต้องส่งตรวจก่อนเผยแพร่ตอน');
-    if (msg.includes('FORBIDDEN')) throw new ApiError(403, 'FORBIDDEN');
-    throw new ApiError(400, 'VALIDATION', msg);
+    if (msg.includes('NO_PAGES')) throw appErr('WRT-001', 400);
+    if (msg.includes('NO_CONTENT')) throw appErr('WRT-002', 400);
+    if (msg.includes('REVIEW_REQUIRED')) throw appErr('WRT-003', 400);
+    if (msg.includes('FORBIDDEN')) throw appErr('PERM-001', 403);
+    throw toAppError(error, { scope: 'publishChapterRpc' });
   }
   const { data, error: getErr } = await sb().from('chapters').select('*').eq('id', chapterId).maybeSingle();
-  if (getErr) throw new ApiError(400, 'VALIDATION', getErr.message);
-  if (!data) throw new ApiError(404, 'NOT_FOUND');
+  if (getErr) throw toAppError(getErr, { scope: 'publishChapterRpc' });
+  if (!data) throw appErr('CNT-001', 404);
   return hydrateWriterChapter(data as Record<string, unknown>);
 }
 
@@ -4980,15 +4940,15 @@ async function submitChapterForReviewRpc(chapterId: string, publishAt?: string |
   });
   if (error) {
     const msg = error.message || '';
-    if (msg.includes('NO_PAGES')) throw new ApiError(400, 'VALIDATION', 'ยังไม่มีภาพในตอน');
-    if (msg.includes('NO_CONTENT')) throw new ApiError(400, 'VALIDATION', 'ยังไม่มีเนื้อหานิยาย');
-    if (msg.includes('RIGHTS_REQUIRED')) throw new ApiError(400, 'VALIDATION', 'กรุณายืนยันสิทธิ์ในหน้าแก้ไขเรื่องก่อนส่งตรวจ');
-    if (msg.includes('FORBIDDEN')) throw new ApiError(403, 'FORBIDDEN');
-    throw new ApiError(400, 'VALIDATION', msg);
+    if (msg.includes('NO_PAGES')) throw appErr('WRT-001', 400);
+    if (msg.includes('NO_CONTENT')) throw appErr('WRT-002', 400);
+    if (msg.includes('RIGHTS_REQUIRED')) throw appErr('WRT-004', 400);
+    if (msg.includes('FORBIDDEN')) throw appErr('PERM-001', 403);
+    throw toAppError(error, { scope: 'submitChapterForReviewRpc' });
   }
   const { data, error: getErr } = await sb().from('chapters').select('*').eq('id', chapterId).maybeSingle();
-  if (getErr) throw new ApiError(400, 'VALIDATION', getErr.message);
-  if (!data) throw new ApiError(404, 'NOT_FOUND');
+  if (getErr) throw toAppError(getErr, { scope: 'submitChapterForReviewRpc' });
+  if (!data) throw appErr('CNT-001', 404);
   return hydrateWriterChapter(data as Record<string, unknown>);
 }
 

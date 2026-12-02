@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Topbar } from '../components/Topbar';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { useApp, errMessage, pendingEmailFromError } from '../context/AppContext';
-import { ApiError } from '../lib/types';
+import { isCode } from '../lib/errors';
 import { MockBanner } from '../components/MockBanner';
 import { BrandLogo } from '../components/BrandAssets';
 import { PasswordInput } from '../components/PasswordInput';
@@ -11,6 +11,7 @@ import { Checkbox } from '../components/Checkbox';
 import { Select } from '../components/Select';
 import { IconArrowRight, IconCheck, IconUserPlus } from '../components/icons';
 import { toast } from '../components/Toast';
+import { notifyCode } from '../lib/errors';
 import { evaluatePassword } from '../lib/passwordStrength';
 import {
   ageFromBirthDate,
@@ -103,7 +104,7 @@ export function SignupPage() {
       return;
     }
     if (!birthOk || !birthIso) {
-      toast.error(birthError || 'กรอกวัน เดือน ปีเกิดให้ครบ');
+      notifyCode(birthError ?? 'VAL-008');
       return;
     }
     if (!acceptedTerms) {
@@ -116,7 +117,7 @@ export function SignupPage() {
       toast.ok(isAdult ? 'สมัครสำเร็จ' : 'สมัครสำเร็จ · บัญชีนี้เข้าคอนเทนต์ 18+ ไม่ได้');
       nav(next);
     } catch (err) {
-      const pending = pendingEmailFromError(err) || (err instanceof ApiError && err.code === 'EMAIL_PENDING' ? email.trim() : null);
+      const pending = pendingEmailFromError(err) || (isCode(err, 'AUTH-002') ? email.trim() : null);
       if (pending) {
         toast.ok('สมัครแล้ว — กรุณายืนยันอีเมล');
         nav(`/auth/verify?email=${encodeURIComponent(pending)}&next=${encodeURIComponent(next)}`);

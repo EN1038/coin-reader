@@ -1,5 +1,6 @@
 import { api } from './supabase';
-import { ApiError, type AutoUnlockState } from './types';
+import type { AutoUnlockState } from './types';
+import { isCode } from './errors';
 
 /**
  * Consent text version recorded on profiles.auto_unlock_consent_version.
@@ -28,29 +29,28 @@ export async function attemptAutoUnlock(chapter: { id: string; coin_price: numbe
     await api.autoUnlockChapter({ chapter_id: chapter.id, expected_price: chapter.coin_price });
     return { ok: true };
   } catch (err) {
-    const code = err instanceof ApiError ? err.code : '';
-    if (code === 'INSUFFICIENT_COINS') {
+    if (isCode(err, 'PAY-001')) {
       return {
         ok: false,
         gate: 'need_coins',
         message: `ตอนนี้ต้องใช้ ${chapter.coin_price} Gold แต่ยอด Gold ไม่พอ — เติม Gold แล้วกลับมาอ่านต่อได้ ปลดล็อกอัตโนมัติยังเปิดอยู่`,
       };
     }
-    if (code === 'AUTO_LIMIT_REACHED') {
+    if (isCode(err, 'PAY-009')) {
       return {
         ok: false,
         gate: 'auto_limit',
         message: 'ถึงวงเงินปลดล็อกอัตโนมัติที่ตั้งไว้แล้ว ระบบหยุดหักให้ชั่วคราว — ปิดแล้วเปิดใหม่เพื่อตั้งวงเงินใหม่',
       };
     }
-    if (code === 'PRICE_CHANGED') {
+    if (isCode(err, 'PAY-002')) {
       return {
         ok: false,
         gate: 'need_unlock',
         message: 'ราคาตอนเปลี่ยนแล้ว ระบบจะไม่หักราคาใหม่อัตโนมัติ — กลับไปหน้าเรื่องเพื่อปลดล็อกเอง',
       };
     }
-    if (code === 'AUTO_UNLOCK_OFF') return { ok: false, gate: 'need_unlock' };
+    if (isCode(err, 'PAY-008')) return { ok: false, gate: 'need_unlock' };
     return {
       ok: false,
       gate: 'error',

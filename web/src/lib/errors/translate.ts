@@ -96,6 +96,12 @@ export function isOffline(): boolean {
 export function toAppError(err: unknown, ctx: TranslateContext = {}): AppError {
   if (err instanceof AppError) return err;
 
+  // ---- 0a) ข้อความดิบ (string) เช่น token จาก RAISE EXCEPTION ที่ส่งมาเป็นข้อความเฉย ๆ ----
+  if (typeof err === 'string') {
+    const raw: RawErrorInfo = { source: 'client', rawMessage: err };
+    return fromMessageToken(err, raw, ctx, undefined) ?? make(UNKNOWN_CODE, raw, ctx);
+  }
+
   // ---- 0) ApiError เดิม (ช่วงเปลี่ยนผ่าน): มี status + code (legacy) ----
   if (err instanceof Error && err.name === 'ApiError') {
     const legacy = str((err as unknown as Obj).code);
@@ -222,6 +228,11 @@ export async function appErrorFromResponse(res: Response, ctx: TranslateContext 
 export function describeOmiseFailure(failureCode: string | null | undefined): string {
   const code = mapOmiseFailure(failureCode);
   return `${ERRORS[code].th} (${code})`;
+}
+
+/** ตรวจรหัสจาก catalog แทนการเทียบ err.code (รองรับ ApiError เดิมด้วย) — ใช้กับ control flow เท่านั้น */
+export function isCode(err: unknown, code: ErrorCode): boolean {
+  return toAppError(err).code === code;
 }
 
 export function mapOmiseFailure(code: string | null | undefined): ErrorCode {

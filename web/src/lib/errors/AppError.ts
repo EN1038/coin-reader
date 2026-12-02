@@ -72,3 +72,8 @@ export function interpolate(tpl: string, params?: Record<string, string | number
   if (!params) return tpl;
   return tpl.replace(/\{(\w+)\}/g, (_, k: string) => (k in params ? String(params[k]) : `{${k}}`));
 }
+
+/** สร้าง AppError จากรหัสใน catalog (ข้อความอยู่ที่ codes.ts ที่เดียว) — ใช้ร่วมกันใน real/mock api */
+export function appErr(code: ErrorCode, status?: number, cause?: unknown): AppError {
+  return new AppError(code, { raw: { source: 'app', rawStatus: status }, status, cause });
+}
