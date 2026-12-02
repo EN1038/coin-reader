@@ -61,7 +61,7 @@ begin
 
   select count(*) into v_recent from public.client_error_log
    where actor_key = v_key and created_at > now() - interval '1 minute';
-  if v_recent >= case when v_uid is null then 10 else 30 end then return; end if;
+  if v_recent >= (case when v_uid is null then 10 else 30 end) then return; end if;
 
   insert into public.client_error_log
     (user_id, actor_key, request_id, code, scope, source, raw_code, http_status, raw_message, route, app_version)
