@@ -7,7 +7,7 @@ import { toast } from '../components/Toast';
 import { useApp } from '../context/AppContext';
 import { api, isMockMode } from '../lib/supabase';
 import { mockDb } from '../lib/mock/store';
-import { notifyCode, notifyError } from '../lib/errors';
+import { appErr, notifyCode, notifyError } from '../lib/errors';
 
 export function DeleteAccountPage() {
   const { user, logout, isMock } = useApp();
@@ -43,7 +43,7 @@ export function DeleteAccountPage() {
       } else if (api.closeAccount) {
         await api.closeAccount(password);
       } else {
-        throw new Error('ไม่รองรับ');
+        throw appErr('SYS-015');
       }
       await logout();
       toast.ok('ปิดบัญชีแล้ว');

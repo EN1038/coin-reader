@@ -10,7 +10,7 @@ import {
   copyrightContactIsPlaceholder,
   type CopyrightContact,
 } from '../lib/copyrightContact';
-import { notifyError } from '../lib/errors';
+import { appErr, notifyError } from '../lib/errors';
 import { takedownNoticeError } from '../lib/takedownNotice';
 import { api, isMockMode } from '../lib/supabase';
 import { mockDb } from '../lib/mock/store';
@@ -82,7 +82,7 @@ export function LegalTakedownPage() {
           evidence,
         })).id;
       } else {
-        throw new Error('ไม่รองรับ');
+        throw appErr('SYS-015');
       }
       setDoneId(id);
       toast.ok('รับคำขอ takedown แล้ว');

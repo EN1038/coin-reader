@@ -10,7 +10,7 @@ import { useApp } from '../context/AppContext';
 import { api, getSupabase, isMockMode } from '../lib/supabase';
 import { evaluatePassword } from '../lib/passwordStrength';
 import { MockBanner } from '../components/MockBanner';
-import { notifyError, notifyCode } from '../lib/errors';
+import { appErr, notifyError, notifyCode } from '../lib/errors';
 
 export function ResetPasswordPage() {
   const { isMock, refresh } = useApp();
@@ -86,7 +86,7 @@ export function ResetPasswordPage() {
         setDone(true);
         return;
       } else {
-        throw new Error('ไม่รองรับ');
+        throw appErr('SYS-015');
       }
       await refresh();
       setDone(true);

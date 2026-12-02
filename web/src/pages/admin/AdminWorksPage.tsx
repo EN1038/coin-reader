@@ -16,7 +16,7 @@ import {
 import type { WriterChapter } from '../../lib/types';
 import { api, isMockMode } from '../../lib/supabase';
 import { toast } from '../../components/Toast';
-import { notifyError, notifyCode } from '../../lib/errors';
+import { appErr, notifyError, notifyCode } from '../../lib/errors';
 
 type FilterStatus = 'all' | WorkAdminStatus;
 
@@ -140,7 +140,7 @@ export function AdminWorksPage() {
     } else if (api.setWorkStatus) {
       await api.setWorkStatus(id, next);
     } else {
-      throw new Error('API เปลี่ยนสถานะเรื่องยังไม่พร้อม');
+      throw appErr('SYS-015');
     }
     setTick((n) => n + 1);
     setSelected((prev) => (prev && prev.id === id ? { ...prev, status: next } : prev));

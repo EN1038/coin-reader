@@ -6,7 +6,7 @@ import { useApp } from '../context/AppContext';
 import { api, isMockMode } from '../lib/supabase';
 import { mockDb } from '../lib/mock/store';
 import { toast } from '../components/Toast';
-import { notifyCode, notifyError } from '../lib/errors';
+import { appErr, notifyCode, notifyError } from '../lib/errors';
 
 const CATEGORIES = ['อ่าน / ปลดล็อก', 'เนื้อหา / ลิขสิทธิ์', 'เติมเหรียญ', 'บัญชี', 'อื่น ๆ'] as const;
 
@@ -66,7 +66,7 @@ export function ReportPage() {
       } else if (api.submitHelpReport) {
         id = (await api.submitHelpReport({ category, subject, detail, email })).id;
       } else {
-        throw new Error('ไม่รองรับ');
+        throw appErr('SYS-015');
       }
       setDoneId(id);
       setSubject('');

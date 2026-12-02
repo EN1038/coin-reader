@@ -6,7 +6,7 @@ import { api } from '../lib/supabase';
 
 import { toast } from './Toast';
 import { IconGlobe, IconPhone } from './icons';
-import { notifyError, notifyCode } from '../lib/errors';
+import { ERRORS, notifyError, notifyCode } from '../lib/errors';
 
 type GateKind = 'country' | 'phone' | null;
 
@@ -56,7 +56,7 @@ export function WorkAccessGatePanel({
       <div className="work-access-gate" role="alert">
         <IconGlobe size={22} className="work-access-gate-ic" />
         <h2>ไม่สามารถเข้าถึงเนื้อหานี้ได้</h2>
-        <p>เนื้อหานี้ถูกจำกัดตามประเทศของคุณ</p>
+        <p>{ERRORS['PERM-009'].th}</p>
       </div>
     );
   }

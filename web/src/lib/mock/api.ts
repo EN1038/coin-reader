@@ -166,7 +166,7 @@ export const mockApi: CoinReaderApi = {
       if (e instanceof Error && e.message === 'ACCOUNT_BANNED') {
         throw new ApiError(403, 'ACCOUNT_BANNED', 'บัญชีถูกแบนหรือปิดใช้งานแล้ว');
       }
-      throw new ApiError(401, 'UNAUTHORIZED', 'อีเมลหรือรหัสผ่านไม่ถูกต้อง');
+      throw appErr('AUTH-001', 401);
     }
   },
 
@@ -199,7 +199,7 @@ export const mockApi: CoinReaderApi = {
     } catch (e) {
       if (e instanceof ApiError) throw e;
       if (e instanceof Error && e.message === 'EMAIL_TAKEN') {
-        throw new ApiError(409, 'VALIDATION', 'อีเมลนี้ถูกใช้แล้ว');
+        throw appErr('AUTH-010', 409);
       }
       throw e;
     }
@@ -269,7 +269,7 @@ export const mockApi: CoinReaderApi = {
       });
     } catch (e) {
       if (e instanceof Error && e.message === 'VALIDATION') {
-        throw new ApiError(400, 'VALIDATION', 'ชื่อไม่ถูกต้อง');
+        throw appErr('VAL-011', 400);
       }
       if (e instanceof Error && e.message === 'UNAUTHORIZED') {
         throw appErr('AUTH-003', 401);
@@ -375,7 +375,7 @@ export const mockApi: CoinReaderApi = {
       if (msg === 'INVALID_BONUS') throw appErr('PAY-308', 400);
       if (msg === 'INVALID_AMOUNT') throw appErr('PAY-308', 400);
       if (msg === 'NOT_FOUND') throw appErr('PAY-100', 404);
-      throw new ApiError(400, 'VALIDATION', 'บันทึกแพ็กไม่สำเร็จ');
+      throw appErr('ADM-025', 400);
     }
   },
 
@@ -488,9 +488,9 @@ export const mockApi: CoinReaderApi = {
       return mockCollection.equip(u.id, itemId);
     } catch (e) {
       const msg = e instanceof Error ? e.message : '';
-      if (msg === 'NOT_FOUND') throw new ApiError(404, 'NOT_FOUND', 'ไม่พบของสะสม');
-      if (msg === 'OWNERSHIP_REQUIRED') throw new ApiError(403, 'FORBIDDEN', 'ยังไม่มีของสะสมชิ้นนี้');
-      if (msg === 'ITEM_NOT_EQUIPPABLE') throw new ApiError(400, 'VALIDATION', 'ของสะสมนี้ยังสวมใส่ไม่ได้');
+      if (msg === 'NOT_FOUND') throw appErr('CNT-001', 404);
+      if (msg === 'OWNERSHIP_REQUIRED') throw appErr('COL-001', 403);
+      if (msg === 'ITEM_NOT_EQUIPPABLE') throw appErr('COL-002', 400);
       throw e;
     }
   },
@@ -547,7 +547,7 @@ export const mockApi: CoinReaderApi = {
     try {
       return mockCollection.grant({ ...input, actor_id: u.id });
     } catch (e) {
-      if (e instanceof Error && e.message === 'NOT_FOUND') throw new ApiError(404, 'NOT_FOUND', 'ไม่พบของสะสม');
+      if (e instanceof Error && e.message === 'NOT_FOUND') throw appErr('CNT-001', 404);
       throw e;
     }
   },
@@ -557,7 +557,7 @@ export const mockApi: CoinReaderApi = {
     try {
       return mockCollection.revokeGrant(grantId, reason);
     } catch (e) {
-      if (e instanceof Error && e.message === 'NOT_FOUND') throw new ApiError(404, 'NOT_FOUND', 'ไม่พบประวัติการมอบ');
+      if (e instanceof Error && e.message === 'NOT_FOUND') throw appErr('CNT-001', 404);
       throw e;
     }
   },
@@ -567,7 +567,7 @@ export const mockApi: CoinReaderApi = {
     try {
       return mockCollection.revokeOwnership(userId, itemId, reason);
     } catch (e) {
-      if (e instanceof Error && e.message === 'OWNERSHIP_NOT_FOUND') throw new ApiError(404, 'NOT_FOUND', 'ไม่พบสิทธิ์ครอบครอง');
+      if (e instanceof Error && e.message === 'OWNERSHIP_NOT_FOUND') throw appErr('COL-001', 404);
       throw e;
     }
   },
@@ -590,7 +590,7 @@ export const mockApi: CoinReaderApi = {
   async mockTopup(packId, idempotencyKey) {
     const u = requireUser();
     if (!idempotencyKey || !/^[0-9a-f-]{36}$/i.test(idempotencyKey)) {
-      throw new ApiError(400, 'VALIDATION', 'Idempotency-Key ต้องเป็น UUID');
+      throw appErr('SYS-012', 400);
     }
     const pack = mockDb.packs.find((p) => p.id === packId && p.active);
     if (!pack) throw appErr('PAY-100', 404);
@@ -629,10 +629,10 @@ export const mockApi: CoinReaderApi = {
   async unlockChapter(input) {
     const u = requireUser();
     if (input.chapter_id && input.work_id) {
-      throw new ApiError(400, 'VALIDATION', 'ส่ง chapter_id หรือ work_id อย่างเดียว');
+      throw appErr('SYS-012', 400);
     }
     if (!input.chapter_id && !input.work_id) {
-      throw new ApiError(400, 'VALIDATION', 'ต้องมี chapter_id หรือ work_id');
+      throw appErr('SYS-012', 400);
     }
 
     if (input.work_id) {
@@ -647,7 +647,7 @@ export const mockApi: CoinReaderApi = {
       const paidChapters = mockDb.chapters.filter((c) => c.work_id === work.id && c.pricing === 'coin');
       const alreadyPartial = paidChapters.some((c) => mockDb.isUnlocked(u.id, c.id));
       if (alreadyPartial) {
-        throw new ApiError(409, 'VALIDATION', 'PARTIAL_OWNERSHIP — เคยซื้อรายตอนแล้ว ไม่รองรับใน MVP');
+        throw appErr('PAY-005', 409);
       }
       const bal = mockDb.balanceOf(u.id);
       if (bal < work.price_full_work) {
@@ -929,7 +929,7 @@ export const mockApi: CoinReaderApi = {
       return mockDb.addComment(u.id, chapterId, body);
     } catch (e) {
       if (e instanceof Error && e.message === 'UNAUTHORIZED') {
-        throw new ApiError(403, 'UNAUTHORIZED', 'อ่านตอนนี้ก่อนจึงจะคอมเมนต์ได้');
+        throw appErr('PERM-012', 403);
       }
       if (e instanceof Error && e.message === 'BLOCKED') {
         throw appErr('PERM-006', 403);
@@ -955,7 +955,7 @@ export const mockApi: CoinReaderApi = {
       return mockDb.rateWork(u.id, workId, stars);
     } catch (e) {
       if (e instanceof Error && e.message === 'NOT_FOUND') throw appErr('CNT-001', 404);
-      if (e instanceof Error && e.message === 'VALIDATION') throw new ApiError(400, 'VALIDATION', 'ให้คะแนนได้ 1–5');
+      if (e instanceof Error && e.message === 'VALIDATION') throw appErr('VAL-202', 400);
       throw e;
     }
   },
@@ -972,7 +972,7 @@ export const mockApi: CoinReaderApi = {
       const code = e instanceof Error ? e.message : '';
       if (code === 'INSUFFICIENT_COINS') throw new ApiError(409, 'INSUFFICIENT_COINS');
       if (code === 'NOT_FOUND') throw appErr('CNT-001', 404);
-      if (code === 'VALIDATION') throw new ApiError(400, 'VALIDATION', 'จำนวนเหรียญไม่ถูกต้อง');
+      if (code === 'VALIDATION') throw appErr('SYS-012', 400);
       throw e;
     }
   },
@@ -1061,13 +1061,13 @@ export const mockApi: CoinReaderApi = {
     const next = { ...state.authorsRegistry[idx] };
     if (Object.prototype.hasOwnProperty.call(input, 'bio')) {
       const bio = (input.bio ?? '').trim();
-      if (bio.length > 2000) throw new ApiError(400, 'VALIDATION', 'คำแนะนำตัวยาวเกินไป');
+      if (bio.length > 2000) throw appErr('VAL-203', 400);
       next.bio = bio;
     }
     if (Object.prototype.hasOwnProperty.call(input, 'display_name')) {
       const display_name = (input.display_name ?? '').trim();
       if (!display_name || display_name.length > 80) {
-        throw new ApiError(400, 'VALIDATION', 'นามปากกาไม่ถูกต้อง');
+        throw appErr('WRT-015', 400);
       }
       next.display_name = display_name;
     }
@@ -1106,7 +1106,7 @@ export const mockApi: CoinReaderApi = {
     const code = token.trim();
     if (!normalized) throw appErr('VAL-004', 400);
     if (!/^\d{6}$/.test(code)) throw appErr('VAL-005', 400);
-    if (code !== '123456') throw new ApiError(400, 'VALIDATION', 'รหัสไม่ถูกต้อง (mock ใช้ 123456)');
+    if (code !== '123456') throw appErr('AUTH-005', 400);
 
     const state = mockDb.getState() as {
       accounts: Record<string, { password: string; user: SessionUser; deleted?: boolean }>;
@@ -1116,7 +1116,7 @@ export const mockApi: CoinReaderApi = {
       try {
         return mockDb.login(normalized, acc.password);
       } catch {
-        throw new ApiError(401, 'UNAUTHORIZED', 'ไม่พบบัญชี');
+        throw appErr('AUTH-001', 401);
       }
     }
     // Demo: create account if verifying a new email on /auth/verify
@@ -1215,7 +1215,7 @@ export const mockApi: CoinReaderApi = {
       return mockDb.upsertWorkType(input);
     } catch (e) {
       if (e instanceof Error && e.message === 'SLUG_TAKEN') {
-        throw new ApiError(409, 'CONFLICT', 'slug ซ้ำ');
+        throw appErr('VAL-019', 409);
       }
       if (e instanceof Error && e.message === 'NOT_FOUND') {
         throw appErr('CNT-001', 404);
@@ -1242,8 +1242,8 @@ export const mockApi: CoinReaderApi = {
       return mockDb.upsertCategory(input);
     } catch (e) {
       const code = e instanceof Error ? e.message : '';
-      if (code === 'VALIDATION') throw new ApiError(400, 'VALIDATION', 'ชื่อหรือ slug ไม่ถูกต้อง');
-      if (code === 'CONFLICT') throw new ApiError(409, 'CONFLICT', 'ชื่อหรือ slug ซ้ำ');
+      if (code === 'VALIDATION') throw appErr('VAL-011', 400);
+      if (code === 'CONFLICT') throw appErr('VAL-019', 409);
       if (code === 'NOT_FOUND') throw appErr('CNT-001', 404);
       throw e;
     }
@@ -1336,10 +1336,10 @@ export const mockApi: CoinReaderApi = {
         throw appErr('WRT-006', 400);
       }
       if (e instanceof Error && (e.message === 'CONTENT_TYPES_REQUIRED' || e.message === 'GENRES_REQUIRED')) {
-        throw new ApiError(400, 'VALIDATION', 'กรุณาเลือกประเภทผลงานและแนวที่ถนัด');
+        throw appErr('VAL-201', 400);
       }
       if (e instanceof Error && e.message === 'PORTFOLIO_REQUIRED') {
-        throw new ApiError(400, 'VALIDATION', 'กรุณาระบุเพจ หรือ โปรไฟล์งานออนไลน์');
+        throw appErr('VAL-189', 400);
       }
       if (e instanceof Error && e.message === 'MARKETING_CODE_REQUIRED') {
         throw appErr('WRT-006', 400);
@@ -1354,7 +1354,7 @@ export const mockApi: CoinReaderApi = {
   async upsertPayoutProfile(input) {
     const u = requireUser();
     const author = mockDb.authorForUser(u.id);
-    if (!author) throw new ApiError(404, 'NOT_FOUND', 'ยังไม่ใช่ Creator');
+    if (!author) throw appErr('CNT-006', 404);
     try {
       const row = mockDb.upsertPayoutProfile(author.id, input);
       return {
@@ -1374,7 +1374,7 @@ export const mockApi: CoinReaderApi = {
         throw appErr('PERM-003', 403);
       }
       if (e instanceof Error && e.message === 'TERMS_REQUIRED') {
-        throw new ApiError(400, 'VALIDATION', 'กรุณายอมรับข้อตกลงและเงื่อนไข');
+        throw appErr('VAL-186', 400);
       }
       throw e;
     }
@@ -1394,7 +1394,7 @@ export const mockApi: CoinReaderApi = {
     } catch (e) {
       if (e instanceof Error && e.message === 'NOT_FOUND') throw appErr('CNT-001', 404);
       if (e instanceof Error && e.message === 'AUTHOR_REVIEW_CONFLICT') {
-        throw new ApiError(409, 'CONFLICT', 'ใช้ปุ่มอนุมัติ/ปฏิเสธสำหรับใบสมัครที่รอตรวจ');
+        throw appErr('ADM-002', 409);
       }
       throw e;
     }
@@ -1918,7 +1918,7 @@ export const mockApi: CoinReaderApi = {
       if (e instanceof Error && e.message === 'TOTAL_BELOW_REDEEMED') {
         throw appErr('PAY-307', 400);
       }
-      throw new ApiError(400, 'VALIDATION', 'บันทึกโค้ดไม่สำเร็จ');
+      throw appErr('ADM-025', 400);
     }
   },
 
@@ -1945,7 +1945,7 @@ export const mockApi: CoinReaderApi = {
       if (e instanceof Error && e.message === 'ALREADY_REDEEMED') {
         throw appErr('PAY-305', 409);
       }
-      throw new ApiError(400, 'VALIDATION', 'แลกโค้ดไม่สำเร็จ');
+      throw appErr('PAY-300', 400);
     }
   },
 
@@ -1995,7 +1995,7 @@ export const mockApi: CoinReaderApi = {
 
   async adminResetTopupCycle(userId, reason) {
     requireUser();
-    if (!reason || reason.trim().length < 5) throw new ApiError(400, 'VALIDATION', 'ระบุเหตุผล');
+    if (!reason || reason.trim().length < 5) throw appErr('VAL-027', 400);
     return mockDb.adminResetTopupCycle(userId);
   },
 
@@ -2004,7 +2004,7 @@ export const mockApi: CoinReaderApi = {
     try {
       return mockDb.adminUpdateTopupCycleSettings(patch);
     } catch {
-      throw new ApiError(400, 'VALIDATION', 'ค่าเกณฑ์ไม่ถูกต้อง');
+      throw appErr('ADM-020', 400);
     }
   },
 
@@ -2018,7 +2018,7 @@ export const mockApi: CoinReaderApi = {
     try {
       return mockDb.adminUpsertReaderRankDef(input);
     } catch (e) {
-      throw new ApiError(400, 'VALIDATION', e instanceof Error ? e.message : 'บันทึกยศไม่สำเร็จ');
+      throw e; // token จาก mockDb แปลด้วย translator (เหมือน real rpcErr)
     }
   },
 
@@ -2063,7 +2063,7 @@ export const mockApi: CoinReaderApi = {
         throw appErr('CNT-001', 404);
       }
       if (e instanceof Error && e.message === 'INVALID_FRAME') {
-        throw new ApiError(400, 'VALIDATION', 'กรอบไม่ถูกต้อง');
+        throw appErr('ADM-022', 400);
       }
       throw e;
     }
@@ -2191,7 +2191,7 @@ export const mockApi: CoinReaderApi = {
     try {
       return mockDb.adminUpsertWriterTierDef(input);
     } catch (e) {
-      throw new ApiError(400, 'VALIDATION', e instanceof Error ? e.message : 'บันทึกระดับไม่สำเร็จ');
+      throw e;
     }
   },
 
@@ -2200,7 +2200,7 @@ export const mockApi: CoinReaderApi = {
     try {
       return mockDb.adminCreateWriterTierDef(input);
     } catch (e) {
-      throw new ApiError(400, 'VALIDATION', e instanceof Error ? e.message : 'เพิ่มระดับไม่สำเร็จ');
+      throw e;
     }
   },
 
@@ -2209,7 +2209,7 @@ export const mockApi: CoinReaderApi = {
     try {
       return mockDb.adminDeleteWriterTierDef(id);
     } catch (e) {
-      throw new ApiError(400, 'VALIDATION', e instanceof Error ? e.message : 'ลบระดับไม่สำเร็จ');
+      throw e;
     }
   },
 
@@ -2230,7 +2230,7 @@ export const mockApi: CoinReaderApi = {
       if (e instanceof Error && e.message === 'DEFAULT_DEAL_LOCKED') {
         throw appErr('ADM-010', 400);
       }
-      throw new ApiError(400, 'VALIDATION', 'บันทึกรหัสแนะนำไม่สำเร็จ');
+      throw appErr('ADM-025', 400);
     }
   },
 
@@ -2299,7 +2299,7 @@ export const mockApi: CoinReaderApi = {
     try {
       return mockDb.adminUpdatePayoutPlatformSettings(input);
     } catch (e) {
-      throw new ApiError(400, 'VALIDATION', e instanceof Error ? e.message : 'บันทึกไม่สำเร็จ');
+      throw e;
     }
   },
 
@@ -2312,7 +2312,7 @@ export const mockApi: CoinReaderApi = {
       return row.id;
     } catch (e) {
       if (e instanceof Error && e.message === 'PAYOUT_PROFILE_REQUIRED') {
-        throw new ApiError(400, 'VALIDATION', 'กรอกข้อมูลรับเงินก่อนขอถอน');
+        throw appErr('PAY-201', 400);
       }
       throw e;
     }

@@ -8,7 +8,7 @@ import type { AdminPayoutRow, PayoutPlatformSettings } from '../../lib/api';
 import { api, isMockMode } from '../../lib/supabase';
 import { TextInput } from '../../components/TextInput';
 import { toast } from '../../components/Toast';
-import { notifyError, notifyCode } from '../../lib/errors';
+import { appErr, notifyError, notifyCode } from '../../lib/errors';
 
 type PayoutFilter = 'all' | 'pending' | 'approved' | 'rejected' | 'paid';
 
@@ -128,7 +128,7 @@ export function AdminPayoutsPage() {
         await api.reviewPayout?.(id, 'rejected', n);
         toast.ok('ปฏิเสธแล้ว');
       } else if (kind === 'pay') {
-        if (!api.markPayoutPaid) throw new Error('API บันทึกจ่ายยังไม่พร้อม');
+        if (!api.markPayoutPaid) throw appErr('SYS-015');
         await api.markPayoutPaid(id, n);
         toast.ok('บันทึกว่าจ่ายแล้ว');
       } else if (kind === 'verify' && bankDocId) {

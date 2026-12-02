@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../lib/supabase';
+import { appErr, toAppError } from '../lib/errors';
 import type { Chapter, Work, MangaPageUrl } from '../lib/types';
 import {
   IconBack,
@@ -101,21 +102,15 @@ export function ReadMangaPage() {
           api.listChapters(workId).catch(() => [] as Chapter[]),
         ]);
         if (cancelled) return;
-        if (!urls.length) throw new Error('no pages');
+        if (!urls.length) throw appErr('CNT-005', 404);
         setPages(urls);
         setSiblings(chs);
         void api.recordChapterView?.(chapterId);
       } catch (err) {
         if (!cancelled) {
           setGate('error');
-          const msg = err instanceof Error ? err.message : '';
-          if (/sign|storage|UNAUTHORIZED|ยังไม่ได้ปลดล็อก/i.test(msg)) {
-            setGateMessage('ปลดล็อกแล้วแต่โหลดหน้าคอมิกไม่สำเร็จ — ลองรีเฟรช หรือกลับหน้าเรื่องแล้วเข้าใหม่');
-          } else if (/no pages|NOT_FOUND/i.test(msg)) {
-            setGateMessage('ตอนนี้ยังไม่มีหน้าคอมิกในระบบ หรือโหลดหน้าไม่สำเร็จ');
-          } else {
-            setGateMessage('โหลดตอนไม่สำเร็จ — ลองรีเฟรชอีกครั้ง');
-          }
+          // ข้อความจาก catalog + รหัส (เหมือน toast) — ไม่ใช้การเดาจากข้อความ
+          setGateMessage(toAppError(err, { scope: 'readChapter' }).display);
         }
       } finally {
         if (!cancelled) setLoading(false);
