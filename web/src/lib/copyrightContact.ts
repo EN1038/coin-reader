@@ -1,4 +1,4 @@
-import { CONTACT_EMAIL } from './brand';
+import { CONTACT_EMAIL } from './brand.ts';
 
 /**
  * Designated copyright agent — Copyright Act (No. 5) B.E. 2565 s.43/4(3).
