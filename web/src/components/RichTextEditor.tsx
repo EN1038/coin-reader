@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { plainTextToRichHtml, sanitizeRichHtml } from '../lib/richText';
+import { notifyCode, notifyError } from '../lib/errors';
 import {
   IconAlignCenter,
   IconAlignLeft,
   IconAlignRight,
   IconBold,
   IconCode,
+  IconImage,
   IconItalic,
   IconLink,
   IconRedo,
@@ -22,6 +24,8 @@ type Props = {
   className?: string;
   /** Keep <img src="https://…"> (legal guide page only). Default: images are stripped. */
   allowImages?: boolean;
+  /** When set (with allowImages), the image button picks a local file and uploads it; returns a public https URL. */
+  uploadImage?: (file: File) => Promise<string>;
 };
 
 function ToolbarBtn({
@@ -56,9 +60,12 @@ export function RichTextEditor({
   ariaLabel = 'รายละเอียด',
   className = '',
   allowImages = false,
+  uploadImage,
 }: Props) {
   const sanitizeOpts = { allowImages };
   const ref = useRef<HTMLDivElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const savedRange = useRef<Range | null>(null);
   const [codeMode, setCodeMode] = useState(false);
   const [code, setCode] = useState('');
   const lastHtml = useRef('');
@@ -94,6 +101,56 @@ export function RichTextEditor({
     const url = window.prompt('ลิงก์ URL', 'https://');
     if (!url?.trim()) return;
     run('createLink', url.trim());
+  }
+
+  function captureSelection() {
+    const sel = window.getSelection();
+    const el = ref.current;
+    savedRange.current = null;
+    if (!sel || !el || sel.rangeCount === 0) return;
+    const r = sel.getRangeAt(0);
+    if (el.contains(r.commonAncestorContainer)) savedRange.current = r.cloneRange();
+  }
+
+  function insertImageHtml(src: string, alt: string) {
+    const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const el = ref.current;
+    el?.focus();
+    const sel = window.getSelection();
+    if (sel && savedRange.current) {
+      sel.removeAllRanges();
+      sel.addRange(savedRange.current);
+    }
+    run('insertHTML', `<img src="${esc(src)}" alt="${esc(alt)}">`);
+  }
+
+  function pickImage() {
+    captureSelection();
+    if (uploadImage) {
+      fileRef.current?.click();
+      return;
+    }
+    const src = window.prompt('ลิงก์รูปภาพ (ต้องขึ้นต้นด้วย https://)', 'https://')?.trim();
+    if (!src) return;
+    if (!/^https:\/\/\S+$/i.test(src)) {
+      notifyCode('VAL-204');
+      return;
+    }
+    const alt = window.prompt('คำอธิบายรูป (alt) — เว้นว่างได้', '')?.trim() ?? '';
+    insertImageHtml(src, alt);
+  }
+
+  async function onImageFile(file: File | undefined) {
+    if (!file || !uploadImage) return;
+    try {
+      const src = await uploadImage(file);
+      const alt = window.prompt('คำอธิบายรูป (alt) — เว้นว่างได้', '')?.trim() ?? '';
+      insertImageHtml(src, alt);
+    } catch (err) {
+      notifyError(err, { scope: 'legalImage' });
+    } finally {
+      if (fileRef.current) fileRef.current.value = '';
+    }
   }
 
   function toggleCode() {
@@ -149,6 +206,18 @@ export function RichTextEditor({
           </select>
         </label>
         <ToolbarBtn label="ลิงก์" onClick={insertLink}><IconLink size={15} /></ToolbarBtn>
+        {allowImages ? (
+          <ToolbarBtn label={uploadImage ? 'อัปโหลดรูปภาพ' : 'แทรกรูปภาพ (ลิงก์)'} onClick={pickImage}><IconImage size={15} /></ToolbarBtn>
+        ) : null}
+        {allowImages && uploadImage ? (
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            hidden
+            onChange={(e) => void onImageFile(e.target.files?.[0])}
+          />
+        ) : null}
         <span className="rte-sep" aria-hidden />
         <ToolbarBtn label="เลิกทำ" onClick={() => run('undo')}><IconUndo size={15} /></ToolbarBtn>
         <ToolbarBtn label="ทำซ้ำ" onClick={() => run('redo')}><IconRedo size={15} /></ToolbarBtn>
