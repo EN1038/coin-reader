@@ -2,8 +2,8 @@ import { useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Topbar } from '../components/Topbar';
 import { ThemeToggle } from '../components/ThemeToggle';
-import { useApp, errMessage, pendingEmailFromError } from '../context/AppContext';
-import { ApiError } from '../lib/types';
+import { useApp, pendingEmailFromError } from '../context/AppContext';
+import { isCode, notifyError, notifyCode } from '../lib/errors';
 import { MockBanner } from '../components/MockBanner';
 import { BrandLogo } from '../components/BrandAssets';
 import { PasswordInput } from '../components/PasswordInput';
@@ -95,19 +95,19 @@ export function SignupPage() {
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!strength.acceptable) {
-      toast.error('ตั้งรหัสผ่านให้ครบเงื่อนไขความปลอดภัยก่อน');
+      notifyCode('VAL-007');
       return;
     }
     if (password !== confirmPassword) {
-      toast.error('รหัสผ่านทั้งสองช่องไม่ตรงกัน');
+      notifyCode('VAL-006');
       return;
     }
     if (!birthOk || !birthIso) {
-      toast.error(birthError || 'กรอกวัน เดือน ปีเกิดให้ครบ');
+      notifyCode(birthError ?? 'VAL-008');
       return;
     }
     if (!acceptedTerms) {
-      toast.error('กรุณายอมรับข้อกำหนดและนโยบายความเป็นส่วนตัว');
+      notifyCode('VAL-010');
       return;
     }
     setBusy(true);
@@ -116,13 +116,13 @@ export function SignupPage() {
       toast.ok(isAdult ? 'สมัครสำเร็จ' : 'สมัครสำเร็จ · บัญชีนี้เข้าคอนเทนต์ 18+ ไม่ได้');
       nav(next);
     } catch (err) {
-      const pending = pendingEmailFromError(err) || (err instanceof ApiError && err.code === 'EMAIL_PENDING' ? email.trim() : null);
+      const pending = pendingEmailFromError(err) || (isCode(err, 'AUTH-002') ? email.trim() : null);
       if (pending) {
         toast.ok('สมัครแล้ว — กรุณายืนยันอีเมล');
         nav(`/auth/verify?email=${encodeURIComponent(pending)}&next=${encodeURIComponent(next)}`);
         return;
       }
-      toast.error(errMessage(err));
+      notifyError(err);
     } finally {
       setBusy(false);
     }

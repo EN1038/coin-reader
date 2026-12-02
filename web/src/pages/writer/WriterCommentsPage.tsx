@@ -6,11 +6,12 @@ import { PageLoading } from '../../components/PageLoading';
 import { Select } from '../../components/Select';
 import { toast } from '../../components/Toast';
 import { UserAvatar } from '../../components/UserAvatar';
-import { errMessage } from '../../context/AppContext';
+
 import type { WriterBlockRow, WriterCommentRow } from '../../lib/api';
 import type { AuthorRecord } from '../../lib/types';
 import { api } from '../../lib/supabase';
 import { requireApprovedAuthor } from './WriterLayout';
+import { notifyError, notifyCode } from '../../lib/errors';
 
 type StatusFilter = 'visible' | 'hidden' | 'deleted' | 'all';
 type Tab = 'comments' | 'blocks';
@@ -46,7 +47,7 @@ export function WriterCommentsPage() {
     try {
       await Promise.all([loadComments(st), loadBlocks()]);
     } catch (e) {
-      toast.error(errMessage(e));
+      notifyError(e);
     } finally {
       setLoading(false);
     }
@@ -65,7 +66,7 @@ export function WriterCommentsPage() {
       toast.ok(next === 'deleted' ? 'ลบคอมเมนต์แล้ว' : next === 'hidden' ? 'ซ่อนแล้ว' : 'แสดงแล้ว');
       await loadComments();
     } catch (e) {
-      toast.error(errMessage(e));
+      notifyError(e);
     } finally {
       setBusyId(null);
     }
@@ -73,7 +74,7 @@ export function WriterCommentsPage() {
 
   async function blockUser(userId: string, displayName: string) {
     if (!api.writerBlockUser) {
-      toast.error('ยังไม่รองรับการบล็อก');
+      notifyCode('SYS-015');
       return;
     }
     if (!window.confirm(`บล็อก «${displayName}»?\nจะซ่อนคอมเมนต์ของคนนี้บนผลงานคุณ และกันไม่ให้คอมเมนต์ใหม่`)) {
@@ -85,7 +86,7 @@ export function WriterCommentsPage() {
       toast.ok(`บล็อก ${displayName} แล้ว`);
       await loadAll();
     } catch (e) {
-      toast.error(errMessage(e));
+      notifyError(e);
     } finally {
       setBusyId(null);
     }
@@ -100,7 +101,7 @@ export function WriterCommentsPage() {
       toast.ok(`ปลดบล็อก ${displayName} แล้ว`);
       await loadBlocks();
     } catch (e) {
-      toast.error(errMessage(e));
+      notifyError(e);
     } finally {
       setBusyId(null);
     }

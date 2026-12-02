@@ -157,14 +157,14 @@ describe('QR countdown helpers', () => {
 describe('Omise helpers', () => {
   let isOmiseChargeSuccessful: typeof import('../../api/_lib/omise').isOmiseChargeSuccessful;
   let chargeMatchesGatewayPayment: typeof import('../../api/_lib/omise').chargeMatchesGatewayPayment;
-  let mapOmiseFailureMessage: typeof import('../../api/_lib/omise').mapOmiseFailureMessage;
+  let describeOmiseFailure: typeof import('../src/lib/errors/translate').describeOmiseFailure;
   let verifyOmiseWebhookSignature: typeof import('../../api/_lib/omise').verifyOmiseWebhookSignature;
 
   beforeAll(async () => {
     const omise = await import('../../api/_lib/omise');
     isOmiseChargeSuccessful = omise.isOmiseChargeSuccessful;
     chargeMatchesGatewayPayment = omise.chargeMatchesGatewayPayment;
-    mapOmiseFailureMessage = omise.mapOmiseFailureMessage;
+    describeOmiseFailure = (await import('../src/lib/errors/translate')).describeOmiseFailure;
     verifyOmiseWebhookSignature = omise.verifyOmiseWebhookSignature;
   });
 
@@ -190,7 +190,8 @@ describe('Omise helpers', () => {
   });
 
   it('maps Omise failure codes to Thai', () => {
-    expect(mapOmiseFailureMessage('insufficient_fund')).toMatch(/ไม่พอ/);
+    expect(describeOmiseFailure('insufficient_fund')).toMatch(/ไม่พอ.*\(PAY-124\)$/);
+    expect(describeOmiseFailure('')).toMatch(/PAY-109\)$/);
   });
 
   it('verifies webhook signatures', async () => {

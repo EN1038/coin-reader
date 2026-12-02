@@ -12,11 +12,12 @@ import { api, isMockMode } from '../../lib/supabase';
 import type { AdminDashboardDay, AdminDashboardMonth, AdminDashboardStats } from '../../lib/api';
 import type { CategoryIconKey } from '../../lib/types';
 import { CategoryIcon, IconCoin, IconDiamond, IconTrend, IconCash } from '../../components/icons';
-import { errMessage, useApp } from '../../context/AppContext';
+import { useApp } from '../../context/AppContext';
 import { useSiteAsset } from '../../context/SiteAssetsContext';
 import { mockDb } from '../../lib/mock/store';
 import { TextInput } from '../../components/TextInput';
 import { toast } from '../../components/Toast';
+import { notifyError } from '../../lib/errors';
 
 const ICON_KEYS: CategoryIconKey[] = ['book', 'zap', 'sparkles', 'heart', 'ghost', 'masks', 'rocket', 'search'];
 
@@ -203,7 +204,7 @@ export function AdminDashboard() {
             series_90d: emptySeries(90),
             series_12m: emptyMonths(12),
           });
-          toast.error(errMessage(e));
+          notifyError(e);
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -286,7 +287,7 @@ export function AdminDashboard() {
       setIconKey('book');
       toast.ok('สร้างหมวดแล้ว');
     } catch (err) {
-      toast.error(errMessage(err));
+      notifyError(err);
     } finally {
       setBusy(false);
     }

@@ -2,10 +2,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { Topbar } from '../../components/Topbar';
 import { IdentityCardPreview } from '../../components/IdentityCardPreview';
-import { toast } from '../../components/Toast';
-import { errMessage } from '../../context/AppContext';
+
 import { IDENTITY_EXPORT_SIZES, buildIdentityCardModel } from '../../lib/identityCardExport';
 import { api } from '../../lib/supabase';
+import { notifyError } from '../../lib/errors';
 
 export function PublicIdentitySharePage() {
   const { token } = useParams();
@@ -20,7 +20,7 @@ export function PublicIdentitySharePage() {
         setCard(await fetchCard(token));
       } catch (err) {
         setMissing(true);
-        toast.error(errMessage(err));
+        notifyError(err);
       }
     })();
   }, [token]);

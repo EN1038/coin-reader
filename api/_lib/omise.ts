@@ -185,27 +185,6 @@ export function chargeMatchesGatewayPayment(
   return chargeCur === 'THB' && payCur === 'THB';
 }
 
-/** Map Omise failure_code to Thai UI copy (fail page). */
-export function mapOmiseFailureMessage(
-  failureCode: string | null | undefined,
-  fallback = 'การชำระไม่สำเร็จ',
-): string {
-  const code = String(failureCode || '').trim().toLowerCase();
-  if (!code) return fallback;
-  const map: Record<string, string> = {
-    insufficient_fund: 'ยอดเงินในบัญชีไม่พอ',
-    payment_rejected: 'ธนาคารปฏิเสธรายการ',
-    failed_processing: 'ประมวลผลไม่สำเร็จ กรุณาลองใหม่',
-    payment_cancelled: 'ยกเลิกการชำระแล้ว',
-    expired_charge: 'รายการหมดอายุ กรุณาสร้าง QR ใหม่',
-    stolen_or_lost_card: 'บัตรไม่สามารถใช้ได้',
-    failed_fraud_check: 'ระบบตรวจพบความเสี่ยง — ไม่สามารถชำระได้',
-    invalid_account_number: 'บัญชีปลายทางไม่ถูกต้อง',
-    invalid_account: 'บัญชีไม่ถูกต้อง',
-  };
-  return map[code] || fallback;
-}
-
 function bytesToBase64(buf: Uint8Array): string {
   let binary = '';
   const chunk = 0x8000;
@@ -308,8 +287,20 @@ export async function verifyOmiseWebhookSignature(
   return candidates.some((c) => timingSafeEqualStr(c, expected));
 }
 
+/**
+ * ตอบ JSON — error response (`ok:false`) ทุกครั้งจะมี `request_id` (error-messages spec §3.10)
+ * ฝั่ง client เก็บเป็น serverRequestId เพื่อเชื่อม log ฝั่ง client กับ log ฝั่ง Vercel
+ */
 export function json(data: unknown, status = 200, extraHeaders?: HeadersInit): Response {
-  return new Response(JSON.stringify(data), {
+  let body: unknown = data;
+  if (data && typeof data === 'object' && (data as { ok?: unknown }).ok === false) {
+    const requestId = (data as { request_id?: unknown }).request_id ?? globalThis.crypto.randomUUID().replace(/-/g, '').slice(0, 16);
+    body = { ...(data as object), request_id: requestId };
+    if (status >= 500) {
+      console.error(JSON.stringify({ level: 'error', request_id: requestId, status, error: (data as { error?: unknown }).error ?? null }));
+    }
+  }
+  return new Response(JSON.stringify(body), {
     status,
     headers: {
       'Content-Type': 'application/json; charset=utf-8',

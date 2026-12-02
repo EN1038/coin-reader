@@ -5,6 +5,7 @@ import { authBootstrapAction, isProvisionalSessionUser, isTransientAuthFailure }
 import { api, getSupabase, isMockMode } from '../lib/supabase';
 import type { SessionUser } from '../lib/types';
 import { ApiError } from '../lib/types';
+import { isCode, toAppError } from '../lib/errors/translate';
 
 interface AppCtx {
   user: SessionUser | null;
@@ -209,34 +210,14 @@ export function useApp() {
   return v;
 }
 
+/** ข้อความที่แสดงผู้ใช้ (ไทย + รหัสท้าย) — แปลผ่านตัวแปลกลางทั้งหมด (สเปก error-messages §3.10-ข) */
 export function errMessage(e: unknown): string {
-  if (e instanceof ApiError) {
-    switch (e.code) {
-      case 'INSUFFICIENT_COINS': return 'Gold ไม่พอ';
-      case 'PRICE_CHANGED': return 'ราคาเปลี่ยนแล้ว กรุณาลองใหม่';
-      case 'UNAUTHORIZED': return e.message || 'กรุณาเข้าสู่ระบบ';
-      case 'EMAIL_PENDING': return 'กรุณายืนยันอีเมลด้วยรหัส OTP';
-      case 'DEVICE_LIMIT':
-        return e.message || 'บัญชีนี้เข้าสู่ระบบครบ 5 อุปกรณ์แล้ว — เลือกเครื่องที่จะออกเพื่อใช้เครื่องนี้แทน';
-      case 'DEVICE_REVOKED':
-        return e.message || 'อุปกรณ์นี้ถูกออกจากระบบแล้ว';
-      case 'ACCOUNT_SUSPENDED':
-        return e.message || 'บัญชีถูกระงับชั่วคราว — ติดต่อฝ่ายสนับสนุน';
-      case 'ACCOUNT_BANNED':
-        return e.message || 'บัญชีถูกแบนแล้ว';
-      case 'IDEMPOTENCY_CONFLICT': return 'คำขอซ้ำกับแพ็กอื่น';
-      case 'RATE_LIMIT':
-        return e.message || 'ส่งคำขอจากอีเมลนี้ครบจำนวนที่รับได้ใน 24 ชั่วโมงแล้ว กรุณาลองใหม่ภายหลัง';
-      default: return e.message || e.code;
-    }
-  }
-  if (e instanceof Error) return e.message;
-  return 'เกิดข้อผิดพลาด';
+  return toAppError(e).display;
 }
 
 /** Email attached to EMAIL_PENDING errors (message or extra.email). */
 export function pendingEmailFromError(e: unknown): string | null {
-  if (!(e instanceof ApiError) || e.code !== 'EMAIL_PENDING') return null;
+  if (!(e instanceof ApiError) || !isCode(e, 'AUTH-002')) return null;
   const fromExtra = typeof e.extra?.email === 'string' ? e.extra.email : '';
   const fromMsg = e.message?.includes('@') ? e.message : '';
   return (fromExtra || fromMsg || '').trim() || null;

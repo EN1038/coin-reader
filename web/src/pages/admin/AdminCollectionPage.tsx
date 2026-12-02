@@ -3,7 +3,7 @@ import { SearchInput, TextInput } from '../../components/TextInput';
 import { Select } from '../../components/Select';
 import { Switch } from '../../components/Switch';
 import { toast } from '../../components/Toast';
-import { errMessage } from '../../context/AppContext';
+
 import { api, getSupabase } from '../../lib/supabase';
 import { acceptCollectionAssetFromStorage, prepareCollectionAsset, registerValidatedCollectionAsset } from '../../lib/collectionAssets';
 import type {
@@ -17,6 +17,7 @@ import type {
   CollectionSettingsInfo,
   CollectionVisibility,
 } from '../../lib/types';
+import { notifyError, notifyCode } from '../../lib/errors';
 
 type Tab = 'items' | 'users' | 'history' | 'settings';
 
@@ -142,7 +143,7 @@ export function AdminCollectionPage() {
     try {
       await Promise.all([loadItems(), loadHistory(), loadSettings()]);
     } catch (err) {
-      toast.error(errMessage(err));
+      notifyError(err);
     }
   }
 
@@ -213,7 +214,7 @@ export function AdminCollectionPage() {
       });
       await loadItems();
     } catch (err) {
-      toast.error(errMessage(err));
+      notifyError(err);
     } finally {
       setBusy(false);
     }
@@ -222,7 +223,7 @@ export function AdminCollectionPage() {
   async function grantItem() {
     if (!api.adminGrantCollectionItem) return;
     if (!userId.trim() || !grantItemId) {
-      toast.error('กรอก user id และเลือกของสะสมก่อน');
+      notifyCode('VAL-117');
       return;
     }
     setBusy(true);
@@ -235,7 +236,7 @@ export function AdminCollectionPage() {
       toast.ok('มอบของสะสมแล้ว');
       await loadHistory();
     } catch (err) {
-      toast.error(errMessage(err));
+      notifyError(err);
     } finally {
       setBusy(false);
     }
@@ -244,7 +245,7 @@ export function AdminCollectionPage() {
   async function revokeGrant(grantId: string) {
     if (!api.adminRevokeCollectionGrant) return;
     if (revokeReason.trim().length < 3) {
-      toast.error('ระบุเหตุผลการเพิกถอนอย่างน้อย 3 ตัวอักษร');
+      notifyCode('VAL-118');
       return;
     }
     setBusy(true);
@@ -253,7 +254,7 @@ export function AdminCollectionPage() {
       toast.ok('เพิกถอนการมอบแล้ว');
       await loadHistory();
     } catch (err) {
-      toast.error(errMessage(err));
+      notifyError(err);
     } finally {
       setBusy(false);
     }
@@ -262,11 +263,11 @@ export function AdminCollectionPage() {
   async function revokeOwnership() {
     if (!api.adminRevokeCollectionOwnership) return;
     if (!userId.trim() || !grantItemId) {
-      toast.error('กรอก user id และเลือกของสะสมก่อนเพิกถอนสิทธิ์');
+      notifyCode('VAL-119');
       return;
     }
     if (revokeReason.trim().length < 3) {
-      toast.error('ระบุเหตุผลการเพิกถอนอย่างน้อย 3 ตัวอักษร');
+      notifyCode('VAL-118');
       return;
     }
     setBusy(true);
@@ -275,7 +276,7 @@ export function AdminCollectionPage() {
       toast.ok('เพิกถอนสิทธิ์ครอบครองแล้ว');
       await loadHistory();
     } catch (err) {
-      toast.error(errMessage(err));
+      notifyError(err);
     } finally {
       setBusy(false);
     }
@@ -288,7 +289,7 @@ export function AdminCollectionPage() {
       setSettings(await api.adminUpdateCollectionSettings(settings));
       toast.ok('บันทึกการตั้งค่าแล้ว');
     } catch (err) {
-      toast.error(errMessage(err));
+      notifyError(err);
     } finally {
       setBusy(false);
     }
@@ -466,7 +467,7 @@ export function AdminCollectionPage() {
                       setDraft((prev) => ({ ...prev, preview_object_path: path }));
                       toast.ok('อัปโหลด preview แล้ว');
                     } catch (err) {
-                      toast.error(errMessage(err));
+                      notifyError(err);
                     } finally {
                       e.currentTarget.value = '';
                     }
@@ -487,7 +488,7 @@ export function AdminCollectionPage() {
                       setDraft((prev) => ({ ...prev, asset_object_path: path, preview_object_path: prev.preview_object_path || path }));
                       toast.ok('อัปโหลด asset แล้ว');
                     } catch (err) {
-                      toast.error(errMessage(err));
+                      notifyError(err);
                     } finally {
                       e.currentTarget.value = '';
                     }

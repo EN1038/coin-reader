@@ -2,10 +2,10 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Topbar } from '../../components/Topbar';
 import { SearchInput } from '../../components/TextInput';
-import { toast } from '../../components/Toast';
-import { errMessage } from '../../context/AppContext';
+
 import type { CollectionItem } from '../../lib/types';
 import { api } from '../../lib/supabase';
+import { notifyError } from '../../lib/errors';
 
 export function DiscoverCollectionPage() {
   const [q, setQ] = useState('');
@@ -22,7 +22,7 @@ export function DiscoverCollectionPage() {
     try {
       setRows(await list({ q: query || undefined }));
     } catch (err) {
-      toast.error(errMessage(err));
+      notifyError(err);
     } finally {
       setLoading(false);
     }

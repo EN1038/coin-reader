@@ -11,12 +11,13 @@ import { MockBanner } from '../../components/MockBanner';
 import { PillMenu } from '../../components/PillMenu';
 import { Select } from '../../components/Select';
 import { IconCoin, IconPencil, IconX } from '../../components/icons';
-import { useApp, errMessage } from '../../context/AppContext';
+import { useApp } from '../../context/AppContext';
 import { api, isMockMode } from '../../lib/supabase';
 import type { AdminUserRow } from '../../lib/api';
 import type { CoinPack } from '../../lib/types';
 import { SearchInput, TextInput } from '../../components/TextInput';
 import { toast } from '../../components/Toast';
+import { notifyError, notifyCode } from '../../lib/errors';
 
 type StatusFilter = 'all' | 'active' | 'suspended' | 'closed';
 
@@ -91,13 +92,13 @@ export function AdminUsersPage() {
   } | null>(null);
   async function load() {
     if (!api.listUsersForAdmin) {
-      toast.error('API listUsersForAdmin ยังไม่พร้อม');
+      notifyCode('SYS-015');
       return;
     }
     try {
       setRows(await api.listUsersForAdmin());
     } catch (e) {
-      toast.error(errMessage(e));
+      notifyError(e);
     }
   }
 
@@ -156,7 +157,7 @@ export function AdminUsersPage() {
 
   function openCosmetics(target: AdminUserRow) {
     if (!api.adminSetProfileCosmetics) {
-      toast.error('API ของตกแต่งโปรไฟล์ยังไม่พร้อม');
+      notifyCode('SYS-015');
       return;
     }
     setCosmeticModal({
@@ -186,16 +187,16 @@ export function AdminUsersPage() {
 
   async function grantPack() {
     if (!api.softMockTopupPack) {
-      toast.error('API เติมแพ็กยังไม่พร้อม — รัน migration 0065');
+      notifyCode('SYS-015');
       return;
     }
     const id = selectedId || filtered[0]?.user_id;
     if (!id) {
-      toast.error('เลือกบัญชีก่อน');
+      notifyCode('VAL-153');
       return;
     }
     if (!packId || !selectedPack) {
-      toast.error('เลือกแพ็ก CMS ก่อน');
+      notifyCode('VAL-154');
       return;
     }
     setBusy(true);
@@ -212,7 +213,7 @@ export function AdminUsersPage() {
       await load();
       await refresh();
     } catch (e) {
-      toast.error(errMessage(e));
+      notifyError(e);
     } finally {
       setBusy(false);
     }
@@ -220,19 +221,19 @@ export function AdminUsersPage() {
 
   async function grantCustom() {
     if (!api.adminGrantGold) {
-      toast.error('API adminGrantGold ยังไม่พร้อม');
+      notifyCode('SYS-015');
       return;
     }
     const id = selectedId || filtered[0]?.user_id;
     if (!id) {
-      toast.error('เลือกบัญชีก่อน');
+      notifyCode('VAL-153');
       return;
     }
     setBusy(true);
     try {
       const n = Math.round(Number(amount) * 100) / 100;
       if (!(n >= 0.01)) {
-        toast.error('จำนวนขั้นต่ำ 0.01');
+        notifyCode('VAL-155');
         return;
       }
       const r = await api.adminGrantGold(id, n, note.trim() || 'แอดมินเติมยอดกำหนดเอง soft-launch');
@@ -241,7 +242,7 @@ export function AdminUsersPage() {
       await load();
       await refresh();
     } catch (e) {
-      toast.error(errMessage(e));
+      notifyError(e);
     } finally {
       setBusy(false);
     }
@@ -249,11 +250,11 @@ export function AdminUsersPage() {
 
   function openStatusModal(target: AdminUserRow, next: 'suspended' | 'closed') {
     if (!api.adminSetProfileStatus) {
-      toast.error('API จัดการสถานะบัญชียังไม่พร้อม — รัน migration 0048');
+      notifyCode('SYS-015');
       return;
     }
     if (user?.id === target.user_id) {
-      toast.error('ระงับบัญชีตัวเองไม่ได้');
+      notifyCode('ADM-023');
       return;
     }
     setModNote('');
@@ -270,7 +271,7 @@ export function AdminUsersPage() {
     const { target, next } = statusModal;
     const reason = modNote.trim();
     if (reason.length < 3) {
-      toast.error('กรอกเหตุผลอย่างน้อย 3 ตัวอักษ');
+      notifyCode('VAL-200');
       return;
     }
     const label = next === 'suspended' ? 'ระงับ' : 'แบน';
@@ -281,7 +282,7 @@ export function AdminUsersPage() {
       closeStatusModal();
       await load();
     } catch (e) {
-      toast.error(errMessage(e));
+      notifyError(e);
     } finally {
       setBusyUser(null);
     }
@@ -289,11 +290,11 @@ export function AdminUsersPage() {
 
   async function restoreStatus(target: AdminUserRow) {
     if (!api.adminSetProfileStatus) {
-      toast.error('API จัดการสถานะบัญชียังไม่พร้อม — รัน migration 0048');
+      notifyCode('SYS-015');
       return;
     }
     if (user?.id === target.user_id) {
-      toast.error('ระงับบัญชีตัวเองไม่ได้');
+      notifyCode('ADM-023');
       return;
     }
     if (!window.confirm(`ปลดระงับบัญชี “${target.display_name || target.email}”?`)) return;
@@ -303,7 +304,7 @@ export function AdminUsersPage() {
       toast.ok('ปลดระงับแล้ว');
       await load();
     } catch (e) {
-      toast.error(errMessage(e));
+      notifyError(e);
     } finally {
       setBusyUser(null);
     }
@@ -322,7 +323,7 @@ export function AdminUsersPage() {
       closeCosmetics();
       await load();
     } catch (e) {
-      toast.error(errMessage(e));
+      notifyError(e);
     } finally {
       setBusyUser(null);
     }

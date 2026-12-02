@@ -3,8 +3,8 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Topbar } from '../components/Topbar';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { DeviceLimitSheet } from '../components/DeviceLimitSheet';
-import { useApp, errMessage, pendingEmailFromError } from '../context/AppContext';
-import { ApiError } from '../lib/types';
+import { useApp, pendingEmailFromError } from '../context/AppContext';
+import { isCode, notifyError, notifyCode } from '../lib/errors';
 import type { UserDevice } from '../lib/types';
 import { devicesFromLimitError } from '../lib/device';
 import { MockBanner } from '../components/MockBanner';
@@ -33,13 +33,13 @@ export function LoginPage() {
       nav(next);
     } catch (err) {
       const pending = pendingEmailFromError(err)
-        || (err instanceof ApiError && err.code === 'EMAIL_PENDING' ? email.trim() : null);
+        || (isCode(err, 'AUTH-002') ? email.trim() : null);
       if (pending) {
         toast.info('บัญชียังไม่ยืนยันอีเมล — กรอกรหัส OTP');
         nav(`/auth/verify?email=${encodeURIComponent(pending)}&next=${encodeURIComponent(next)}`);
         return;
       }
-      if (err instanceof ApiError && err.code === 'DEVICE_LIMIT') {
+      if (isCode(err, 'AUTH-014')) {
         let devices = devicesFromLimitError(err);
         if (!devices.length && api.listDevices) {
           try {
@@ -52,7 +52,7 @@ export function LoginPage() {
         toast.info('เลือกเครื่องที่จะออกจากระบบเพื่อใช้เครื่องนี้');
         return;
       }
-      toast.error(errMessage(err));
+      notifyError(err);
     } finally {
       setBusy(false);
     }
@@ -60,7 +60,7 @@ export function LoginPage() {
 
   async function onPickDevice(deviceId: string) {
     if (!api.replaceDeviceSlot) {
-      toast.error('ระบบยังไม่รองรับการสลับอุปกรณ์');
+      notifyCode('SYS-015');
       return;
     }
     setClaimBusy(true);
@@ -71,7 +71,7 @@ export function LoginPage() {
       toast.ok('เข้าสู่ระบบแล้ว');
       nav(next);
     } catch (err) {
-      toast.error(errMessage(err));
+      notifyError(err);
     } finally {
       setClaimBusy(false);
     }

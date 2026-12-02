@@ -8,6 +8,7 @@ import { relativeTime } from '../lib/format';
 import { notificationHref } from '../lib/notifications';
 import { api } from '../lib/supabase';
 import type { AppNotification } from '../lib/types';
+import { notifyCode } from '../lib/errors';
 
 export function NotificationsPage() {
   const { user, loading: authLoading } = useApp();
@@ -35,7 +36,7 @@ export function NotificationsPage() {
       .catch(() => {
         if (alive) {
           setItems([]);
-          toast.error('โหลดการแจ้งเตือนไม่สำเร็จ');
+          notifyCode('CNT-010');
         }
       })
       .finally(() => {
@@ -67,7 +68,7 @@ export function NotificationsPage() {
       setItems((prev) => prev.map((n) => ({ ...n, read: true })));
       toast.ok('อ่านทั้งหมดแล้ว');
     } catch {
-      toast.error('ทำเครื่องหมายอ่านไม่สำเร็จ');
+      notifyCode('CNT-010');
     }
   }
 

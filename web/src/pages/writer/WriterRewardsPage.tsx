@@ -7,9 +7,10 @@ import { Topbar } from '../../components/Topbar';
 import { toast } from '../../components/Toast';
 import { CollectionAssetImage } from '../../components/CollectionAssetImage';
 import { IconBack, IconChevronRight } from '../../components/icons';
-import { errMessage } from '../../context/AppContext';
+
 import { prepareCollectionAsset, registerValidatedCollectionAsset } from '../../lib/collectionAssets';
 import { api, getSupabase } from '../../lib/supabase';
+import { notifyError, notifyCode } from '../../lib/errors';
 
 const STEPS = [
   { id: 1, label: 'ข้อมูลรางวัล' },
@@ -106,7 +107,7 @@ export function WriterRewardsPage() {
         setWorks(w.map((x) => ({ id: x.id, title: x.title })));
       }
     } catch (err) {
-      toast.error(errMessage(err));
+      notifyError(err);
     }
   }
 
@@ -220,11 +221,11 @@ export function WriterRewardsPage() {
   async function saveDraft() {
     if (!api.creatorUpsertReward) return;
     if (!draft.title.trim()) {
-      toast.error('กรอกชื่อของรางวัล');
+      notifyCode('VAL-175');
       return;
     }
     if (draft.scope === 'work' && !draft.work_id) {
-      toast.error('เลือกผลงานของคุณเท่านั้น');
+      notifyCode('VAL-176');
       return;
     }
     setBusy(true);
@@ -242,7 +243,7 @@ export function WriterRewardsPage() {
       toast.ok('บันทึก Draft แล้ว');
       await load();
     } catch (err) {
-      toast.error(errMessage(err));
+      notifyError(err);
     } finally {
       setBusy(false);
     }
@@ -250,11 +251,11 @@ export function WriterRewardsPage() {
 
   async function submitReview() {
     if (!draft.id) {
-      toast.error('บันทึก Draft ก่อนส่งตรวจ');
+      notifyCode('VAL-177');
       return;
     }
     if (!draft.rights_attested || !draft.rights_source.trim()) {
-      toast.error('ต้องยืนยันสิทธิ์และระบุแหล่งที่มาของภาพ');
+      notifyCode('VAL-178');
       return;
     }
     setBusy(true);
@@ -270,7 +271,7 @@ export function WriterRewardsPage() {
       setStep(1);
       await load();
     } catch (err) {
-      toast.error(errMessage(err));
+      notifyError(err);
     } finally {
       setBusy(false);
     }
@@ -391,7 +392,7 @@ export function WriterRewardsPage() {
                   accept="image/png,image/jpeg,image/webp"
                   onChange={(e) => {
                     const f = e.target.files?.[0];
-                    if (f) void upload('preview', f).catch((err) => toast.error(errMessage(err)));
+                    if (f) void upload('preview', f).catch((err) => notifyError(err));
                   }}
                 />
               </label>
@@ -402,7 +403,7 @@ export function WriterRewardsPage() {
                   accept="image/png,image/jpeg,image/webp"
                   onChange={(e) => {
                     const f = e.target.files?.[0];
-                    if (f) void upload('asset', f).catch((err) => toast.error(errMessage(err)));
+                    if (f) void upload('asset', f).catch((err) => notifyError(err));
                   }}
                 />
               </label>
@@ -508,7 +509,7 @@ export function WriterRewardsPage() {
                   accept="image/png,image/jpeg,image/webp"
                   onChange={(e) => {
                     const f = e.target.files?.[0];
-                    if (f) void upload('evidence', f).catch((err) => toast.error(errMessage(err)));
+                    if (f) void upload('evidence', f).catch((err) => notifyError(err));
                   }}
                 />
               </label>
@@ -561,7 +562,7 @@ export function WriterRewardsPage() {
                           setBusy(true);
                           void api.creatorSubmitReward!(String(r.id))
                             .then(async () => { toast.ok('ส่งตรวจแล้ว'); await load(); })
-                            .catch((err) => toast.error(errMessage(err)))
+                            .catch((err) => notifyError(err))
                             .finally(() => setBusy(false));
                         }}
                       >

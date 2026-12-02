@@ -7,7 +7,7 @@ import { MockBanner } from '../../components/MockBanner';
 import { Select } from '../../components/Select';
 import { Switch } from '../../components/Switch';
 import { TextInput } from '../../components/TextInput';
-import { useApp, errMessage } from '../../context/AppContext';
+import { useApp } from '../../context/AppContext';
 import type {
   AdminUserRow,
   WriterDealCodeRow,
@@ -18,6 +18,7 @@ import type {
 import type { WriterAchievementInfo } from '../../lib/types';
 import { api, isMockMode } from '../../lib/supabase';
 import { toast } from '../../components/Toast';
+import { notifyError, notifyCode } from '../../lib/errors';
 
 type TierTab = 'defs' | 'deals' | 'creators' | 'history';
 
@@ -36,18 +37,6 @@ const LOCK_OPTIONS = [
   { value: '6', label: '6 เดือน' },
   { value: '12', label: '12 เดือน' },
 ] as const;
-
-function tierActionError(e: unknown) {
-  const msg = errMessage(e);
-  if (msg.includes('BASE_TIER_LOCKED')) return 'ระดับเริ่มต้น (t1) ลบไม่ได้';
-  if (msg.includes('LAST_TIER')) return 'ต้องเหลืออย่างน้อย 1 ระดับ';
-  if (msg.includes('TIER_IN_USE_AUTHORS')) return 'มี Creator ใช้อยู่ — ย้ายระดับก่อนลบ';
-  if (msg.includes('TIER_IN_USE_DEALS')) return 'มีรหัสดีลอ้างอิงอยู่ — เปลี่ยนดีลก่อนลบ';
-  if (msg.includes('TIER_IN_USE_HISTORY')) return 'มีประวัติใช้อยู่ — ลบไม่ได้';
-  if (msg.includes('TIER_LIMIT')) return 'ครบจำนวนระดับสูงสุดแล้ว';
-  if (msg.includes('TIER_NOT_FOUND')) return 'ไม่พบระดับนี้';
-  return msg;
-}
 
 function dealStatusLabel(status: WriterDealStatus) {
   if (status === 'suspended') return 'ระงับ';
@@ -120,7 +109,7 @@ export function AdminTiersPage() {
       }
       setAchMap(next);
     } catch (e) {
-      toast.error(errMessage(e));
+      notifyError(e);
     }
   }
 
@@ -140,7 +129,7 @@ export function AdminTiersPage() {
 
   async function createDef() {
     if (!api.adminCreateWriterTierDef) {
-      toast.error('API เพิ่มระดับยังไม่พร้อม — รัน migration 0075');
+      notifyCode('SYS-015');
       return;
     }
     setCreateBusy(true);
@@ -150,7 +139,7 @@ export function AdminTiersPage() {
       await load();
       openEditDef(created);
     } catch (e) {
-      toast.error(tierActionError(e));
+      notifyError(e, { scope: 'tier' });
     } finally {
       setCreateBusy(false);
     }
@@ -158,11 +147,11 @@ export function AdminTiersPage() {
 
   async function deleteDef(row: WriterTierDefRow) {
     if (!api.adminDeleteWriterTierDef) {
-      toast.error('API ลบระดับยังไม่พร้อม — รัน migration 0075');
+      notifyCode('SYS-015');
       return;
     }
     if (row.id === 't1') {
-      toast.error('ระดับเริ่มต้น (t1) ลบไม่ได้');
+      notifyCode('VAL-143');
       return;
     }
     const ok = window.confirm(`ลบระดับ ${row.label} (${row.id})?\nลบได้เฉพาะเมื่อไม่มี Creator / ดีล / ประวัติใช้อยู่`);
@@ -174,7 +163,7 @@ export function AdminTiersPage() {
       if (editDef?.id === row.id) closeEditDef();
       await load();
     } catch (e) {
-      toast.error(tierActionError(e));
+      notifyError(e, { scope: 'tier' });
     } finally {
       setDeleteBusyId(null);
     }
@@ -182,32 +171,32 @@ export function AdminTiersPage() {
 
   async function saveDef() {
     if (!editDef || !api.adminUpsertWriterTierDef) {
-      toast.error('API แก้ระดับยังไม่พร้อม — รัน migration 0072');
+      notifyCode('SYS-015');
       return;
     }
     if (!editDef.label.trim()) {
-      toast.error('กรอกชื่อระดับ');
+      notifyCode('VAL-144');
       return;
     }
     const fee = Math.round(Number(feePercent) * 100);
     if (!(fee >= 0 && fee <= 10000) || !Number.isFinite(fee)) {
-      toast.error('คอมมิชชั่นต้องอยู่ระหว่าง 0–100%');
+      notifyCode('VAL-145');
       return;
     }
     if (editDef.promote_target < 0 || editDef.maintain_need < 0) {
-      toast.error('เป้า/ยอดรักษาต้องไม่ติดลบ');
+      notifyCode('VAL-146');
       return;
     }
     const payoutsRaw = payoutsText.trim();
     const payouts = payoutsRaw === '' ? null : Math.floor(Number(payoutsRaw));
     if (payouts != null && (!(payouts >= 1) || !Number.isFinite(payouts))) {
-      toast.error('ถอนต่อเดือนอย่างน้อย 1 หรือเว้นว่าง = ไม่จำกัด');
+      notifyCode('VAL-147');
       return;
     }
     const pmin = editDef.payout_min ?? 200;
     const pmax = editDef.payout_max ?? 20000;
     if (pmin < 0 || pmax < pmin) {
-      toast.error('ช่วงถอน Diamond ไม่ถูกต้อง');
+      notifyCode('VAL-148');
       return;
     }
     setDefBusy(true);
@@ -227,7 +216,7 @@ export function AdminTiersPage() {
       closeEditDef();
       await load();
     } catch (e) {
-      toast.error(errMessage(e));
+      notifyError(e);
     } finally {
       setDefBusy(false);
     }
@@ -263,7 +252,7 @@ export function AdminTiersPage() {
   async function saveDeal() {
     if (!api.upsertWriterDealCode) return;
     if (!dealForm.code.trim()) {
-      toast.error('กรอกรหัสแนะนำ');
+      notifyCode('VAL-149');
       return;
     }
     setDealSaveBusy(true);
@@ -286,7 +275,7 @@ export function AdminTiersPage() {
       closeDealModal();
       await load();
     } catch (e) {
-      toast.error(errMessage(e));
+      notifyError(e);
     } finally {
       setDealSaveBusy(false);
     }
@@ -295,7 +284,7 @@ export function AdminTiersPage() {
   async function setDealStatus(deal: WriterDealCodeRow, status: WriterDealStatus) {
     if (!api.upsertWriterDealCode) return;
     if (deal.code === '000' && status !== 'active') {
-      toast.error('รหัส 000 เป็นดีลมาตรฐาน ระงับหรือยกเลิกไม่ได้');
+      notifyCode('ADM-010');
       return;
     }
     if (status === 'cancelled') {
@@ -322,7 +311,7 @@ export function AdminTiersPage() {
       );
       await load();
     } catch (e) {
-      toast.error(errMessage(e));
+      notifyError(e);
     } finally {
       setDealBusy(null);
     }
@@ -347,7 +336,7 @@ export function AdminTiersPage() {
   async function saveAuthorTier() {
     if (!authorEdit || !api.adminSetWriterTier) return;
     if (!authorEdit.note.trim()) {
-      toast.error('กรอกหมายเหตุ');
+      notifyCode('VAL-150');
       return;
     }
     setAuthorSaveBusy(true);
@@ -366,7 +355,7 @@ export function AdminTiersPage() {
       closeAuthorEdit();
       await load();
     } catch (e) {
-      toast.error(errMessage(e));
+      notifyError(e);
     } finally {
       setAuthorSaveBusy(false);
     }

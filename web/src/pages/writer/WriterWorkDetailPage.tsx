@@ -23,7 +23,7 @@ import {
   IconTrash,
   IconX,
 } from '../../components/icons';
-import { errMessage, useApp } from '../../context/AppContext';
+import { useApp } from '../../context/AppContext';
 import { api } from '../../lib/supabase';
 import { relativeTime } from '../../lib/format';
 import type { AuthorRecord, WriterChapter, WriterWork } from '../../lib/types';
@@ -31,6 +31,7 @@ import { contentStatusBadgeKind, contentStatusLabel } from '../../lib/mock/store
 import { requireApprovedAuthor } from './WriterLayout';
 import { WriterWorkForm } from './WriterWorkForm';
 import { WriterWorkOverview } from './WriterWorkOverview';
+import { notifyError, notifyCode } from '../../lib/errors';
 
 type BulkPanel = 'price' | 'status' | null;
 type BulkStatusChoice = 'published' | 'hidden';
@@ -109,7 +110,7 @@ export function WriterWorkDetailPage() {
         setSelected([]);
       } catch (e) {
         if (!cancelled) {
-          toast.error(errMessage(e));
+          notifyError(e);
           setWork(null);
           setChapters([]);
         }
@@ -162,7 +163,7 @@ export function WriterWorkDetailPage() {
     if (!rows.length || !work) return;
     const price = Math.max(0.01, Math.round(Number(bulkPrice) * 100) / 100);
     if (bulkPriceMode === 'coin' && !(price > 0)) {
-      toast.error('กรุณาใส่ราคา Gold ที่มากกว่า 0');
+      notifyCode('VAL-179');
       return;
     }
     setBulkBusy(true);
@@ -187,7 +188,7 @@ export function WriterWorkDetailPage() {
       setSelected([]);
       setReloadKey((k) => k + 1);
     } catch (e) {
-      toast.error(errMessage(e));
+      notifyError(e);
     } finally {
       setBulkBusy(false);
     }
@@ -214,7 +215,7 @@ export function WriterWorkDetailPage() {
       setSelected([]);
       setReloadKey((k) => k + 1);
     } catch (e) {
-      toast.error(errMessage(e));
+      notifyError(e);
     } finally {
       setBulkBusy(false);
     }
@@ -244,7 +245,7 @@ export function WriterWorkDetailPage() {
       setSelected([]);
       setReloadKey((k) => k + 1);
     } catch (e) {
-      toast.error(errMessage(e));
+      notifyError(e);
     } finally {
       setDeleteBusy(false);
     }

@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import type { Chapter, Work } from '../lib/types';
 import { seriesPathFor } from '../lib/access';
+import { ERRORS } from '../lib/errors';
 
 export type ReaderGateKind =
   | 'need_login'
@@ -38,7 +39,7 @@ const DEFAULT_BODY: Record<ReaderGateKind, string> = {
   need_login: 'ตอนฟรีอ่านได้โดยไม่สมัคร · ตอนเสียเหรียญต้องเข้าสู่ระบบก่อนจึงจะปลดล็อกได้',
   need_unlock: 'บัญชีนี้ยังไม่ได้ปลดล็อกตอนนี้ — กลับไปหน้าเรื่องเพื่อใช้ Gold',
   need_phone: 'Creator กำหนดให้นักอ่านยืนยันเบอร์ก่อนเข้าอ่าน — กลับไปหน้าเรื่องเพื่อยืนยัน',
-  country_blocked: 'เนื้อหานี้ถูกจำกัดตามประเทศของคุณ',
+  country_blocked: ERRORS['PERM-009'].th,
   need_coins: 'ยอด Gold ไม่พอสำหรับตอนนี้ — เติม Gold แล้วกลับมาอ่านต่อได้',
   auto_limit: 'ถึงวงเงินปลดล็อกอัตโนมัติที่ตั้งไว้แล้ว — ปิดแล้วเปิดใหม่เพื่อตั้งวงเงินใหม่',
   error: 'อาจยังไม่ได้ปลดล็อกหรือโหลดไม่สำเร็จ',

@@ -4,10 +4,10 @@ import { AdminPageHeader } from '../../components/AdminModal';
 import { PillMenu } from '../../components/PillMenu';
 import { PageLoading } from '../../components/PageLoading';
 import { SearchInput } from '../../components/TextInput';
-import { toast } from '../../components/Toast';
-import { useApp, errMessage } from '../../context/AppContext';
+import { useApp } from '../../context/AppContext';
 import type { AdminLedgerRow } from '../../lib/api';
 import { api, isMockMode } from '../../lib/supabase';
+import { notifyError, notifyCode } from '../../lib/errors';
 
 type AccountFilter = 'all' | 'wallet' | 'writer_payable' | 'platform_revenue' | 'other';
 
@@ -28,7 +28,7 @@ export function AdminLedgerPage() {
 
   async function load() {
     if (!api.adminListLedger) {
-      toast.error('API ledger ยังไม่พร้อม — รัน migration 0079');
+      notifyCode('SYS-015');
       setRows([]);
       setLoading(false);
       return;
@@ -38,7 +38,7 @@ export function AdminLedgerPage() {
       setRows(await api.adminListLedger(200));
     } catch (e) {
       setRows([]);
-      toast.error(errMessage(e));
+      notifyError(e);
     } finally {
       setLoading(false);
     }

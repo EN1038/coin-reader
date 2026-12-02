@@ -8,7 +8,7 @@ import { PillMenu } from '../../components/PillMenu';
 import { TextArea, TextInput } from '../../components/TextInput';
 import { toast } from '../../components/Toast';
 import { PageLoading } from '../../components/PageLoading';
-import { errMessage, useApp } from '../../context/AppContext';
+import { useApp } from '../../context/AppContext';
 import {
   ageRatingLabel,
   contentStatusBadgeKind,
@@ -17,6 +17,7 @@ import {
 } from '../../lib/mock/store';
 import { api, isMockMode } from '../../lib/supabase';
 import type { AuthorRecord, WriterChapter, WriterWork } from '../../lib/types';
+import { notifyError, notifyCode } from '../../lib/errors';
 
 export function AdminAuthorDetailPage() {
   const { authorId } = useParams();
@@ -67,7 +68,7 @@ export function AdminAuthorDetailPage() {
         if (!cancelled) {
           setRealAuthor(null);
           setWorks([]);
-          toast.error(errMessage(e));
+          notifyError(e);
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -123,7 +124,7 @@ export function AdminAuthorDetailPage() {
     if (!suspendWork) return;
     const note = workSuspendReason.trim();
     if (!note) {
-      toast.error('กรอกเหตุผลที่ระงับ');
+      notifyCode('VAL-111');
       return;
     }
     setBusy(true);
@@ -133,14 +134,14 @@ export function AdminAuthorDetailPage() {
       } else if (api.setWorkStatus) {
         await api.setWorkStatus(suspendWork.id, 'suspended', note);
       } else {
-        toast.error('API เปลี่ยนสถานะเรื่องยังไม่พร้อม');
+        notifyCode('SYS-015');
         return;
       }
       toast.ok(`ระงับ · ${suspendWork.title}`);
       closeSuspendWork();
       setTick((n) => n + 1);
     } catch (e) {
-      toast.error(errMessage(e));
+      notifyError(e);
     } finally {
       setBusy(false);
     }
@@ -154,13 +155,13 @@ export function AdminAuthorDetailPage() {
       } else if (api.setWorkStatus) {
         await api.setWorkStatus(w.id, 'published');
       } else {
-        toast.error('API เปลี่ยนสถานะเรื่องยังไม่พร้อม');
+        notifyCode('SYS-015');
         return;
       }
       toast.ok(`เผยแพร่ · ${w.title}`);
       setTick((n) => n + 1);
     } catch (e) {
-      toast.error(errMessage(e));
+      notifyError(e);
     } finally {
       setBusy(false);
     }
@@ -168,7 +169,7 @@ export function AdminAuthorDetailPage() {
 
   async function suspendAuthor() {
     if (!author || !api.setAuthorStatus) {
-      toast.error('API ระงับ Creator ยังไม่พร้อม');
+      notifyCode('SYS-015');
       return;
     }
     setBusy(true);
@@ -178,7 +179,7 @@ export function AdminAuthorDetailPage() {
       setSuspendOpen(false);
       setTick((n) => n + 1);
     } catch (e) {
-      toast.error(errMessage(e));
+      notifyError(e);
     } finally {
       setBusy(false);
     }
@@ -186,7 +187,7 @@ export function AdminAuthorDetailPage() {
 
   async function reactivateAuthor() {
     if (!author || !api.setAuthorStatus) {
-      toast.error('API เปิดใช้งานยังไม่พร้อม');
+      notifyCode('SYS-015');
       return;
     }
     setBusy(true);
@@ -195,7 +196,7 @@ export function AdminAuthorDetailPage() {
       toast.ok('เปิดใช้งาน Creator แล้ว');
       setTick((n) => n + 1);
     } catch (e) {
-      toast.error(errMessage(e));
+      notifyError(e);
     } finally {
       setBusy(false);
     }
@@ -211,7 +212,7 @@ export function AdminAuthorDetailPage() {
     e.preventDefault();
     if (!notifyWork || !author) return;
     if (!api.notifyWriterChapterIssue) {
-      toast.error('API แจ้ง Creator ยังไม่พร้อม');
+      notifyCode('SYS-015');
       return;
     }
     setBusy(true);
@@ -225,7 +226,7 @@ export function AdminAuthorDetailPage() {
       setNotifyWork(null);
       toast.ok(`ส่งแจ้งเตือนถึง ${author.display_name} แล้ว`);
     } catch (err) {
-      toast.error(errMessage(err));
+      notifyError(err);
     } finally {
       setBusy(false);
     }

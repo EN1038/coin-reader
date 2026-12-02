@@ -41,6 +41,7 @@ import {
   IconX,
 } from '../../components/icons';
 import { requireApprovedAuthor } from './WriterLayout';
+import { notifyCode, notifyError } from '../../lib/errors';
 
 const OTP_LEN = 4;
 const OTP_RESEND_SEC = 30;
@@ -281,7 +282,7 @@ export function WriterPayoutPage() {
           : [];
       setList(rows);
     } catch (e) {
-      toast.error(errMessage(e));
+      notifyError(e);
     }
   }
 
@@ -398,7 +399,7 @@ export function WriterPayoutPage() {
       else setBookDoc(doc);
       toast.ok(`ย่อรูปแล้ว (${formatBytes(doc.bytes)})`);
     } catch (e) {
-      toast.error(errMessage(e) || 'แนบรูปไม่สำเร็จ');
+      notifyError(e);
     }
   }
 
@@ -421,11 +422,11 @@ export function WriterPayoutPage() {
   async function onSaveProfile(opts?: { bankBookPath?: string }) {
     const invalid = validatePayoutProfile(profile);
     if (invalid) {
-      toast.error(invalid);
+      notifyCode(invalid);
       return false;
     }
     if (!api.upsertPayoutProfile) {
-      toast.error('API โปรไฟล์รับเงินยังไม่พร้อม');
+      notifyCode('SYS-015');
       return false;
     }
     setBusy(true);
@@ -443,7 +444,7 @@ export function WriterPayoutPage() {
       await load();
       return true;
     } catch (err) {
-      toast.error(errMessage(err));
+      notifyError(err);
       return false;
     } finally {
       setBusy(false);
@@ -452,26 +453,29 @@ export function WriterPayoutPage() {
 
   async function submitPayout() {
     if (!profileReady) {
-      toast.error('บันทึกช่องทางถอนเงินก่อนขอถอน');
+      notifyCode('VAL-165');
       setWithdrawOpen(false);
       openBankChange();
       return;
     }
     if (amount < minPayout || amount > maxPayout) {
-      toast.error(`ถอนได้ ${minPayout.toLocaleString()}–${maxPayout.toLocaleString()} Diamond`);
+      notifyCode('VAL-166', { min: minPayout.toLocaleString(), max: maxPayout.toLocaleString() });
       return;
     }
     if (amount + payoutFee > available) {
-      toast.error(
-        payoutFee > 0
-          ? `AVAILABLE ไม่พอ — ถอน ${amount.toLocaleString('th-TH')} D ต้องมีอย่างน้อย ${(amount + payoutFee).toLocaleString('th-TH')} D`
-          : 'Diamond ที่ถอนได้ไม่พอ',
-      );
+      if (payoutFee > 0) {
+        notifyCode('VAL-199', {
+          amount: amount.toLocaleString('th-TH'),
+          total: (amount + payoutFee).toLocaleString('th-TH'),
+        });
+      } else {
+        notifyCode('VAL-169');
+      }
       return;
     }
 
     if (!api.requestPayout) {
-      toast.error('API ขอถอนยังไม่พร้อม');
+      notifyCode('SYS-015');
       return;
     }
     setBusy(true);
@@ -489,17 +493,17 @@ export function WriterPayoutPage() {
     } catch (err) {
       const code = errMessage(err);
       if (code.includes('PAYOUT_PROFILE_REQUIRED')) {
-        toast.error('บันทึกช่องทางถอนเงินก่อนขอถอน');
+        notifyCode('VAL-165');
         setWithdrawOpen(false);
         openBankChange();
       } else if (code.includes('AUTHOR_FUNDS_HELD') || code.includes('ยอดถูกระงับ')) {
-        toast.error('ยอดถูกระงับชั่วคราว — มีผลงานที่ถูกระงับหรือ takedown อยู่ ติดต่อแอดมิน');
+        notifyCode('PAY-202');
       } else if (code.includes('BELOW_MINIMUM') || code.includes('PAYOUT_UNAVAILABLE')) {
-        toast.error(`ถอนได้ ${minPayout.toLocaleString()}–${maxPayout.toLocaleString()} Diamond หรือ AVAILABLE ไม่พอ`);
+        notifyCode('VAL-167', { min: minPayout.toLocaleString(), max: maxPayout.toLocaleString() });
       } else if (code.includes('PAYOUT_MONTHLY_LIMIT')) {
-        toast.error(`เกินโควต้าฟรี — ต้องมี AVAILABLE พอสำหรับค่าธรรมเนียม ${extraFee} D`);
-      } else if (code.includes('INSUFFICIENT') || code.includes('AVAILABLE')) toast.error('Diamond / AVAILABLE ไม่พอ');
-      else toast.error(code || 'ขอถอนไม่สำเร็จ');
+        notifyCode('VAL-168', { fee: extraFee });
+      } else if (code.includes('INSUFFICIENT') || code.includes('AVAILABLE')) notifyCode('VAL-169');
+      else notifyError(err, { scope: 'payout' });
     } finally {
       setBusy(false);
     }
@@ -508,7 +512,7 @@ export function WriterPayoutPage() {
   async function onConvertAll() {
     const n = Math.round(Number(amount) * 100) / 100;
     if (!Number.isFinite(n) || n < 0.01) {
-      toast.error('ใส่จำนวนที่ต้องการแลก (ขั้นต่ำ 0.01)');
+      notifyCode('VAL-170');
       return;
     }
     setBusy(true);
@@ -521,7 +525,7 @@ export function WriterPayoutPage() {
         const res = mockDb.convertDiamondToGold(author!.user_id, n) as { gold_out?: number };
         goldOut = Number(res.gold_out ?? goldOut);
       } else {
-        toast.error('ระบบแลก Diamond→Gold ยังไม่พร้อม');
+        notifyCode('SYS-002');
         return;
       }
       toast.ok(`แลก ${n.toLocaleString()} Diamond → ${goldOut.toLocaleString()} Gold (อัตรา ${d2gRate})`);
@@ -529,7 +533,7 @@ export function WriterPayoutPage() {
       await load();
       refresh();
     } catch (err) {
-      toast.error(errMessage(err) || 'แลกไม่สำเร็จ — Diamond ที่ถอนได้ไม่พอ');
+      notifyError(err);
     } finally {
       setBusy(false);
     }
@@ -537,15 +541,15 @@ export function WriterPayoutPage() {
 
   async function onBankSave() {
     if (!bankConfirm) {
-      toast.error('กรุณายืนยันความถูกต้องของข้อมูล');
+      notifyCode('VAL-171');
       return;
     }
     if (bankReason.trim().length < 5) {
-      toast.error('กรุณาระบุเหตุผลอย่างน้อย 5 ตัวอักษ');
+      notifyCode('VAL-172');
       return;
     }
     if (!idDoc || !bookDoc) {
-      toast.error('แนบสำเนาบัตรประชาชนและสำเนาสมุดบัญชี');
+      notifyCode('VAL-173');
       return;
     }
     const userId = author?.user_id || 'writer';
@@ -557,7 +561,7 @@ export function WriterPayoutPage() {
       const ok = await onSaveProfile({ bankBookPath: bookPath });
       if (ok) setBankOpen(false);
     } catch (err) {
-      toast.error(errMessage(err) || 'อัปโหลดเอกสารไม่สำเร็จ');
+      notifyError(err);
       setBusy(false);
     }
   }
@@ -920,19 +924,22 @@ export function WriterPayoutPage() {
                     return;
                   }
                   if (!profile.account_name.trim() || digitsOnly(profile.bank_account_number).length < 8) {
-                    toast.error('กรอกชื่อบัญชีและเลขบัญชีให้ครบ');
+                    notifyCode('VAL-174');
                     return;
                   }
                   if (amount < minPayout || amount > maxPayout) {
-                    toast.error(`ถอนได้ ${minPayout.toLocaleString()}–${maxPayout.toLocaleString()} Diamond`);
+                    notifyCode('VAL-166', { min: minPayout.toLocaleString(), max: maxPayout.toLocaleString() });
                     return;
                   }
                   if (amount + payoutFee > available) {
-                    toast.error(
-                      payoutFee > 0
-                        ? `AVAILABLE ไม่พอ — ถอน ${amount.toLocaleString('th-TH')} D ต้องมีอย่างน้อย ${(amount + payoutFee).toLocaleString('th-TH')} D`
-                        : 'Diamond ที่ถอนได้ไม่พอ',
-                    );
+                    if (payoutFee > 0) {
+                      notifyCode('VAL-199', {
+                        amount: amount.toLocaleString('th-TH'),
+                        total: (amount + payoutFee).toLocaleString('th-TH'),
+                      });
+                    } else {
+                      notifyCode('VAL-169');
+                    }
                     return;
                   }
                   issueOtp({ toast: false });

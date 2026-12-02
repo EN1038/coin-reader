@@ -4,9 +4,10 @@ import { MockBanner } from '../components/MockBanner';
 import { PasswordInput } from '../components/PasswordInput';
 import { Topbar } from '../components/Topbar';
 import { toast } from '../components/Toast';
-import { useApp, errMessage } from '../context/AppContext';
+import { useApp } from '../context/AppContext';
 import { api, isMockMode } from '../lib/supabase';
 import { mockDb } from '../lib/mock/store';
+import { appErr, notifyCode, notifyError } from '../lib/errors';
 
 export function DeleteAccountPage() {
   const { user, logout, isMock } = useApp();
@@ -32,7 +33,7 @@ export function DeleteAccountPage() {
   async function onDelete(e: React.FormEvent) {
     e.preventDefault();
     if (confirmText.trim() !== 'DELETE') {
-      toast.error('พิมพ์ DELETE ให้ตรงทุกตัวอักษร');
+      notifyCode('VAL-103');
       return;
     }
     setBusy(true);
@@ -42,16 +43,16 @@ export function DeleteAccountPage() {
       } else if (api.closeAccount) {
         await api.closeAccount(password);
       } else {
-        throw new Error('ไม่รองรับ');
+        throw appErr('SYS-015');
       }
       await logout();
       toast.ok('ปิดบัญชีแล้ว');
       nav('/auth/login');
     } catch (err) {
       if (err instanceof Error && err.message === 'INVALID_PASSWORD') {
-        toast.error('รหัสผ่านไม่ถูกต้อง');
+        notifyCode('AUTH-009');
       } else {
-        toast.error(errMessage(err) || 'ลบไม่สำเร็จ');
+        notifyError(err);
       }
     } finally {
       setBusy(false);

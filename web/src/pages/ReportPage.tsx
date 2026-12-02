@@ -2,10 +2,11 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Topbar } from '../components/Topbar';
 import { MockBanner } from '../components/MockBanner';
-import { useApp, errMessage } from '../context/AppContext';
+import { useApp } from '../context/AppContext';
 import { api, isMockMode } from '../lib/supabase';
 import { mockDb } from '../lib/mock/store';
 import { toast } from '../components/Toast';
+import { appErr, notifyCode, notifyError } from '../lib/errors';
 
 const CATEGORIES = ['อ่าน / ปลดล็อก', 'เนื้อหา / ลิขสิทธิ์', 'เติมเหรียญ', 'บัญชี', 'อื่น ๆ'] as const;
 
@@ -49,11 +50,11 @@ export function ReportPage() {
     e.preventDefault();
     const blob = `${subject} ${detail}`;
     if (/คืนเหรียญ|คืนเงิน|refund|แลกเงินสด/i.test(blob)) {
-      toast.error('ไม่ใช่แบบฟอร์มคืนเหรียญ — เหรียญคืน/แลกเงินสดไม่ได้ ดูนโยบายเหรียญ หรืออธิบายปัญหาการใช้งานอย่างเดียว');
+      notifyCode('VAL-106');
       return;
     }
     if (!isMockMode && !user) {
-      toast.error('กรุณาเข้าสู่ระบบก่อนส่งรายงาน');
+      notifyCode('AUTH-003');
       nav('/auth/login?next=/help/report');
       return;
     }
@@ -65,14 +66,14 @@ export function ReportPage() {
       } else if (api.submitHelpReport) {
         id = (await api.submitHelpReport({ category, subject, detail, email })).id;
       } else {
-        throw new Error('ไม่รองรับ');
+        throw appErr('SYS-015');
       }
       setDoneId(id);
       setSubject('');
       setDetail('');
       toast.ok('รับรายงานแล้ว');
     } catch (err) {
-      toast.error(errMessage(err) || 'บันทึกไม่สำเร็จ');
+      notifyError(err);
     } finally {
       setBusy(false);
     }

@@ -5,12 +5,13 @@ import { MockBanner } from '../components/MockBanner';
 import { PasswordInput } from '../components/PasswordInput';
 import { IconClock, IconDevices, IconLogOut, IconPhone } from '../components/icons';
 import { toast } from '../components/Toast';
-import { errMessage, useApp } from '../context/AppContext';
+import { useApp } from '../context/AppContext';
 import { api } from '../lib/supabase';
 import { MAX_USER_DEVICES } from '../lib/device';
 import { relativeTime } from '../lib/format';
 import { evaluatePassword } from '../lib/passwordStrength';
 import type { UserDevice } from '../lib/types';
+import { notifyError, notifyCode } from '../lib/errors';
 
 export function DevicesPage() {
   const { user, isMock } = useApp();
@@ -36,7 +37,7 @@ export function DevicesPage() {
     try {
       setRows(await api.listDevices());
     } catch (e) {
-      toast.error(errMessage(e));
+      notifyError(e);
       setRows([]);
     } finally {
       setLoading(false);
@@ -66,23 +67,23 @@ export function DevicesPage() {
   async function onChangePassword(e: React.FormEvent) {
     e.preventDefault();
     if (!api.updatePassword) {
-      toast.error('ยังไม่รองรับการเปลี่ยนรหัสผ่าน');
+      notifyCode('SYS-015');
       return;
     }
     if (!currentPassword.trim()) {
-      toast.error('กรอกรหัสผ่านปัจจุบัน');
+      notifyCode('VAL-104');
       return;
     }
     if (!strength.acceptable) {
-      toast.error('ตั้งรหัสผ่านใหม่ให้ครบเงื่อนไขความปลอดภัยก่อน');
+      notifyCode('VAL-007');
       return;
     }
     if (newPassword !== confirmPassword) {
-      toast.error('รหัสผ่านใหม่ทั้งสองช่องไม่ตรงกัน');
+      notifyCode('VAL-006');
       return;
     }
     if (newPassword === currentPassword) {
-      toast.error('รหัสผ่านใหม่ต้องต่างจากรหัสผ่านปัจจุบัน');
+      notifyCode('VAL-105');
       return;
     }
     setPwBusy(true);
@@ -93,7 +94,7 @@ export function DevicesPage() {
       setConfirmPassword('');
       toast.ok('เปลี่ยนรหัสผ่านแล้ว');
     } catch (err) {
-      toast.error(errMessage(err));
+      notifyError(err);
     } finally {
       setPwBusy(false);
     }
@@ -108,7 +109,7 @@ export function DevicesPage() {
       toast.ok('ออกจากระบบอุปกรณ์นั้นแล้ว');
       await load();
     } catch (e) {
-      toast.error(errMessage(e));
+      notifyError(e);
     } finally {
       setBusyId(null);
     }
@@ -128,7 +129,7 @@ export function DevicesPage() {
       toast.ok(`ออกแล้ว ${r.revoked_count} เครื่อง`);
       await load();
     } catch (e) {
-      toast.error(errMessage(e));
+      notifyError(e);
     } finally {
       setBusyId(null);
     }

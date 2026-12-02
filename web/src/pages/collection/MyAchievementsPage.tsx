@@ -2,9 +2,9 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Topbar } from '../../components/Topbar';
 import { IconTrophy } from '../../components/icons';
-import { toast } from '../../components/Toast';
-import { errMessage, useApp } from '../../context/AppContext';
+import { useApp } from '../../context/AppContext';
 import { api } from '../../lib/supabase';
+import { notifyError } from '../../lib/errors';
 
 export function MyAchievementsPage() {
   const { user } = useApp();
@@ -25,7 +25,7 @@ export function MyAchievementsPage() {
         }
         setRows(await listAchievements());
       } catch (err) {
-        toast.error(errMessage(err));
+        notifyError(err);
       } finally {
         setLoading(false);
       }

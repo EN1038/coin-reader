@@ -6,7 +6,7 @@ import { IconBack, IconCheck, IconUserPlus } from '../../components/icons';
 import { ThemeToggle } from '../../components/ThemeToggle';
 import { Topbar } from '../../components/Topbar';
 import { toast } from '../../components/Toast';
-import { useApp, errMessage } from '../../context/AppContext';
+import { useApp } from '../../context/AppContext';
 import { PRODUCT_NAME } from '../../lib/brand';
 import { profilePathFor } from '../../lib/profileSlug';
 import { api } from '../../lib/supabase';
@@ -18,6 +18,7 @@ import {
   hasAcceptedWriterPolicy,
   markWriterPolicyAccepted,
 } from '../../lib/writerPolicy';
+import { notifyError, notifyCode } from '../../lib/errors';
 
 const SUCCESS_REDIRECT_MS = 2200;
 
@@ -139,7 +140,7 @@ export function WriterRegisterPage() {
     };
     const invalid = validateLightApply(payload);
     if (invalid) {
-      toast.error(invalid);
+      notifyCode(invalid);
       return;
     }
     setBusy(true);
@@ -149,7 +150,7 @@ export function WriterRegisterPage() {
       setSuccessOpen(true);
       refreshAuthor?.();
     } catch (err) {
-      toast.error(errMessage(err));
+      notifyError(err);
     } finally {
       setBusy(false);
     }
@@ -195,7 +196,7 @@ export function WriterRegisterPage() {
       await navigator.clipboard.writeText(profileUrl);
       toast.ok('คัดลอก URL โปรไฟล์แล้ว');
     } catch {
-      toast.error('คัดลอกไม่สำเร็จ — เลือกข้อความแล้วคัดลอกเอง');
+      notifyCode('SYS-016');
     }
   }
 

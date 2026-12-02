@@ -2,12 +2,12 @@ import { Link, useOutletContext } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import { Badge } from '../../components/Badge';
 import { PageLoading } from '../../components/PageLoading';
-import { toast } from '../../components/Toast';
-import { errMessage } from '../../context/AppContext';
+
 import type { WriterReportRow } from '../../lib/api';
 import type { AuthorRecord } from '../../lib/types';
 import { api } from '../../lib/supabase';
 import { requireApprovedAuthor } from './WriterLayout';
+import { notifyError } from '../../lib/errors';
 
 export function WriterReportsPage() {
   const { author } = useOutletContext<{ author?: AuthorRecord }>();
@@ -21,7 +21,7 @@ export function WriterReportsPage() {
     setLoading(true);
     api.writerListReports?.(100)
       .then((list) => { if (!cancelled) setRows(list); })
-      .catch((e) => { if (!cancelled) toast.error(errMessage(e)); })
+      .catch((e) => { if (!cancelled) notifyError(e); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [author, gate]);

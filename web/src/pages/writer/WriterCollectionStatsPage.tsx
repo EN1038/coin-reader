@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { toast } from '../../components/Toast';
-import { errMessage } from '../../context/AppContext';
+
 import { api } from '../../lib/supabase';
+import { notifyError } from '../../lib/errors';
 
 export function WriterCollectionStatsPage() {
   const [stats, setStats] = useState<Record<string, unknown> | null>(null);
@@ -19,7 +19,7 @@ export function WriterCollectionStatsPage() {
       try {
         setStats(await loadStats(null));
       } catch (err) {
-        toast.error(errMessage(err));
+        notifyError(err);
       } finally {
         setLoading(false);
       }

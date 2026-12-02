@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CollectionAssetImage } from './CollectionAssetImage';
-import { toast } from './Toast';
-import { errMessage, useApp } from '../context/AppContext';
+import { useApp } from '../context/AppContext';
 import { api } from '../lib/supabase';
+import { notifyError } from '../lib/errors';
 
 type RewardRow = Record<string, unknown>;
 
@@ -69,7 +69,7 @@ export function CreatorFanRewardsPanel(props: {
           if (!cancelled) setProgress(map);
         }
       } catch (err) {
-        if (!cancelled) toast.error(errMessage(err));
+        if (!cancelled) notifyError(err);
       } finally {
         if (!cancelled) setLoading(false);
       }

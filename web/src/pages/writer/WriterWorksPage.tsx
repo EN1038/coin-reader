@@ -16,9 +16,9 @@ import { useSiteAsset } from '../../context/SiteAssetsContext';
 import { requireApprovedAuthor } from './WriterLayout';
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../../lib/supabase';
-import { errMessage, useApp } from '../../context/AppContext';
-import { toast } from '../../components/Toast';
+import { useApp } from '../../context/AppContext';
 import { PageLoading } from '../../components/PageLoading';
+import { notifyError } from '../../lib/errors';
 
 type StatusFilter = 'all' | 'published' | 'draft' | 'pending_review' | 'suspended';
 type KindFilter = 'all' | WorkKind;
@@ -105,7 +105,7 @@ export function WriterWorksPage() {
         setRows(enriched);
         setCategories(cats.filter((c) => c.active !== false));
       } catch (e) {
-        if (!cancelled) toast.error(errMessage(e));
+        if (!cancelled) notifyError(e);
       } finally {
         if (!cancelled) setLoading(false);
       }

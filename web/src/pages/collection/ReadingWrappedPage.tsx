@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Topbar } from '../../components/Topbar';
-import { toast } from '../../components/Toast';
-import { errMessage, useApp } from '../../context/AppContext';
+import { useApp } from '../../context/AppContext';
 import { api } from '../../lib/supabase';
+import { notifyError } from '../../lib/errors';
 
 export function ReadingWrappedPage() {
   const { user } = useApp();
@@ -24,7 +24,7 @@ export function ReadingWrappedPage() {
           setYearly(await api.collectionBuildYearlyWrapped(Number(year)));
         }
       } catch (err) {
-        toast.error(errMessage(err));
+        notifyError(err);
       }
     })();
   }, [user?.id, year, month]);

@@ -2,8 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../lib/supabase';
 import type { Author, Chapter, Work } from '../lib/types';
-import { ApiError } from '../lib/types';
-import { useApp, errMessage } from '../context/AppContext';
+import { isCode, notifyError, notifyCode, toAppError } from '../lib/errors';
+import { useApp } from '../context/AppContext';
 import { CommentThread } from '../components/CommentThread';
 import { Cover } from '../components/CoverCard';
 import { CoverBadges, MangaPosterCard } from '../components/SeriesCard';
@@ -118,8 +118,8 @@ export function SeriesPage() {
     if (!slug) return;
     setError('');
     load(slug).catch((e) => {
-      if (e instanceof ApiError && e.status === 404) setError('ไม่พบเรื่อง');
-      else setError(errMessage(e) || 'โหลดเรื่องไม่สำเร็จ');
+      // หน้าเต็มจอ (inline) ใช้ข้อความจาก catalog + รหัส เหมือน toast
+      setError(toAppError(e, { scope: 'series' }).display);
     });
   }, [slug, user]);
 
@@ -146,7 +146,7 @@ export function SeriesPage() {
         nav(`/auth/login?next=/works/${work.slug}`);
         return;
       }
-      toast.error(accessGate === 'country' ? 'เนื้อหานี้ถูกจำกัดตามประเทศของคุณ' : 'ต้องยืนยันเบอร์มือถือก่อนอ่าน');
+      notifyCode(accessGate === 'country' ? 'PERM-009' : 'PERM-010');
       return;
     }
     const state = episodeState(work, c, { unlocked: purchased[c.id], following: inShelf });
@@ -181,7 +181,7 @@ export function SeriesPage() {
           setSheet(null);
           nav(readPath(c));
         } catch (e) {
-          if (e instanceof ApiError && e.code === 'INSUFFICIENT_COINS') {
+          if (isCode(e, 'PAY-001')) {
             setSheet({ chapter: c, insufficient: true });
             return;
           }
@@ -190,7 +190,7 @@ export function SeriesPage() {
       }
       await refresh();
     } catch (e) {
-      toast.error(errMessage(e));
+      notifyError(e);
     } finally {
       setBusy(false);
     }
@@ -211,7 +211,7 @@ export function SeriesPage() {
       return;
     }
     if (!api.followAuthor) {
-      toast.error('ยังไม่รองรับการติดตาม');
+      notifyCode('SYS-015');
       return;
     }
     setFollowBusy(true);
@@ -220,7 +220,7 @@ export function SeriesPage() {
       setCreator({ ...creator, following: r.following, follower_count: r.follower_count });
       toast.ok(r.following ? 'ติดตามแล้ว' : 'เลิกติดตามแล้ว');
     } catch (e) {
-      toast.error(errMessage(e));
+      notifyError(e);
     } finally {
       setFollowBusy(false);
     }
@@ -245,9 +245,9 @@ export function SeriesPage() {
       toast.ok(`สนับสนุน ${work.author_name} ${tipAmount} Gold แล้ว`);
       await refresh();
     } catch (e) {
-      if (e instanceof ApiError && e.code === 'INSUFFICIENT_COINS') {
-        toast.error('Gold ไม่พอสำหรับสนับสนุน');
-      } else toast.error(errMessage(e));
+      if (isCode(e, 'PAY-001')) {
+        notifyCode('PAY-001');
+      } else notifyError(e);
     } finally {
       setBusy(false);
     }

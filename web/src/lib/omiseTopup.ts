@@ -1,4 +1,10 @@
 import { getSupabase } from './supabase';
+import { AppError, appErrorFromBody, toAppError, type ErrorCode } from './errors';
+
+/** error ฝั่ง client ที่มีรหัสแล้ว (ไม่มีข้อความดิบถึงผู้ใช้) */
+function clientErr(code: ErrorCode, raw: string): AppError {
+  return new AppError(code, { raw: { source: 'client', rawCode: raw }, scope: 'topup' });
+}
 
 export type OmiseCreateChargeResult = {
   ok: true;
@@ -46,29 +52,6 @@ export type PendingOmiseTopup = {
 
 const PENDING_KEY = 'omise_pending_topup';
 
-/** Thai copy for Omise failure_code (keep in sync with api/_lib/omise.ts). */
-export function mapOmiseFailureMessage(
-  failureCode: string | null | undefined,
-  fallback = 'การชำระไม่สำเร็จ',
-): string {
-  const code = String(failureCode || '').trim().toLowerCase();
-  if (!code) return fallback;
-  const map: Record<string, string> = {
-    insufficient_fund: 'ยอดเงินในบัญชีไม่พอ',
-    payment_rejected: 'ธนาคารปฏิเสธรายการ',
-    failed_processing: 'ประมวลผลไม่สำเร็จ กรุณาลองใหม่',
-    payment_cancelled: 'ยกเลิกการชำระแล้ว',
-    expired_charge: 'รายการหมดอายุ กรุณาสร้าง QR ใหม่',
-    stolen_or_lost_card: 'บัตรไม่สามารถใช้ได้',
-    failed_fraud_check: 'ระบบตรวจพบความเสี่ยง — ไม่สามารถชำระได้',
-    invalid_account_number: 'บัญชีปลายทางไม่ถูกต้อง',
-    invalid_account: 'บัญชีไม่ถูกต้อง',
-    failed: 'การชำระไม่สำเร็จ',
-    expired: 'QR หมดอายุ กรุณาสร้างใหม่',
-  };
-  return map[code] || fallback;
-}
-
 export function savePendingOmiseTopup(row: PendingOmiseTopup): void {
   try {
     sessionStorage.setItem(PENDING_KEY, JSON.stringify(row));
@@ -99,7 +82,7 @@ export function clearPendingOmiseTopup(): void {
 
 async function accessToken(): Promise<string> {
   const sb = getSupabase();
-  if (!sb) throw new Error('SUPABASE_UNAVAILABLE');
+  if (!sb) throw clientErr('SYS-001', 'SUPABASE_UNAVAILABLE');
 
   let { data, error } = await sb.auth.getSession();
   if (error) throw error;
@@ -116,7 +99,7 @@ async function accessToken(): Promise<string> {
     token = data.session?.access_token;
   }
 
-  if (!token) throw new Error('LOGIN_REQUIRED');
+  if (!token) throw clientErr('AUTH-003', 'LOGIN_REQUIRED');
   return token;
 }
 
@@ -134,14 +117,14 @@ type PrepareRow = {
 /** Prepare pending payment via Supabase RPC (same auth path as wallet/packs). */
 async function prepareTopup(packId: string, clientRequestId: string): Promise<PrepareRow> {
   const sb = getSupabase();
-  if (!sb) throw new Error('SUPABASE_UNAVAILABLE');
+  if (!sb) throw clientErr('SYS-001', 'SUPABASE_UNAVAILABLE');
   const { data, error } = await sb.rpc('omise_prepare_topup', {
     p_pack: packId,
     p_client_request_id: clientRequestId,
   });
-  if (error) throw new Error(error.message || 'PREPARE_FAILED');
+  if (error) throw toAppError(error, { scope: 'topup' });
   const row = data as PrepareRow;
-  if (!row?.payment_id) throw new Error('PREPARE_FAILED');
+  if (!row?.payment_id) throw clientErr('PAY-109', 'PREPARE_FAILED');
   return row;
 }
 
@@ -161,8 +144,7 @@ async function fetchCreateCharge(paymentId: string, packId: string, clientReques
   });
   const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
   if (!res.ok || body.ok === false) {
-    const hint = body.hint ? ` — ${String(body.hint)}` : '';
-    throw new Error(String(body.error || `OMISE_CREATE_FAILED:${res.status}`) + hint);
+    throw appErrorFromBody(res.status, body, { scope: 'topup' });
   }
   if (body.already_paid) {
     return {
@@ -257,11 +239,11 @@ export async function restoreOmisePromptPayCharge(input: {
 
 export async function getOmisePaymentStatus(paymentId: string): Promise<OmisePaymentStatus> {
   const sb = getSupabase();
-  if (!sb) throw new Error('SUPABASE_UNAVAILABLE');
+  if (!sb) throw clientErr('SYS-001', 'SUPABASE_UNAVAILABLE');
   const { data, error } = await sb.rpc('omise_get_payment_status', {
     p_payment_id: paymentId,
   });
-  if (error) throw new Error(error.message || 'OMISE_STATUS_FAILED');
+  if (error) throw toAppError(error, { scope: 'topup' });
   const body = data as Record<string, unknown>;
   return {
     ok: true,
@@ -307,25 +289,20 @@ export async function syncOmisePayment(
       });
       const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
       if (!res.ok || body.ok === false) {
-        // 5xx / 502 may be transient; 4xx (except 429) are not
-        if (res.status >= 500 || res.status === 429) {
-          throw new Error(String(body.error || `OMISE_SYNC_FAILED:${res.status}`));
-        }
-        throw new Error(String(body.error || `OMISE_SYNC_FAILED:${res.status}`));
+        // retry ตัดสินจาก status (5xx/429 ชั่วคราว) ไม่ใช่จากข้อความ
+        throw appErrorFromBody(res.status, body, { scope: 'topup' });
       }
       return getOmisePaymentStatus(paymentId);
     } catch (e) {
       lastErr = e;
-      const retryable = isNetworkishError(e)
-        || /OMISE_SYNC_FAILED:5|OMISE_SYNC_FAILED:429|RETRIEVE_FAILED|502|503/i.test(
-          e instanceof Error ? e.message : '',
-        );
+      const status = e instanceof AppError ? (e.status ?? 0) : 0;
+      const retryable = isNetworkishError(e) || status >= 500 || status === 429;
       if (!retryable || attempt >= maxAttempts - 1) throw e;
       const delay = Math.min(8000, 800 * (2 ** attempt)) + Math.floor(Math.random() * 200);
       await new Promise((r) => setTimeout(r, delay));
     }
   }
-  throw lastErr instanceof Error ? lastErr : new Error('OMISE_SYNC_FAILED');
+  throw lastErr instanceof Error ? lastErr : clientErr('PAY-109', 'OMISE_SYNC_FAILED');
 }
 
 /**
@@ -340,7 +317,7 @@ export async function getOmisePaymentStatusByCharge(chargeId: string): Promise<O
   });
   const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
   if (!res.ok || body.ok === false) {
-    throw new Error(String(body.error || `OMISE_STATUS_FAILED:${res.status}`));
+    throw appErrorFromBody(res.status, body, { scope: 'topup' });
   }
   return {
     ok: true,

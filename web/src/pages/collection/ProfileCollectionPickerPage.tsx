@@ -5,9 +5,10 @@ import { Select } from '../../components/Select';
 import { UserAvatar } from '../../components/UserAvatar';
 import { CollectionAssetImage } from '../../components/CollectionAssetImage';
 import { toast } from '../../components/Toast';
-import { errMessage, useApp } from '../../context/AppContext';
+import { useApp } from '../../context/AppContext';
 import { api } from '../../lib/supabase';
 import type { CollectionEquipmentInfo, CollectionItemType, CollectionOwnershipRow } from '../../lib/types';
+import { notifyError } from '../../lib/errors';
 
 function ownedOfType(items: CollectionOwnershipRow[], type: CollectionItemType) {
   return items.filter((item) => item.item_type === type && item.asset_status === 'equippable' && item.ownership_status === 'active');
@@ -40,7 +41,7 @@ export function ProfileCollectionPickerPage() {
       setBackgroundId(eq.background_item_id ?? '');
       setBgFailed(false);
     } catch (err) {
-      toast.error(errMessage(err));
+      notifyError(err);
     } finally {
       setLoading(false);
     }
@@ -66,7 +67,7 @@ export function ProfileCollectionPickerPage() {
       toast.ok('อัปเดตของตกแต่งโปรไฟล์แล้ว');
       await load();
     } catch (err) {
-      toast.error(errMessage(err));
+      notifyError(err);
     } finally {
       setSaving(false);
     }

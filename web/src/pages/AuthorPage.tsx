@@ -19,12 +19,13 @@ import { RailSeriesCard, SeriesCard } from '../components/SeriesCard';
 import { SearchInput } from '../components/TextInput';
 import { UserAvatar } from '../components/UserAvatar';
 import { toast } from '../components/Toast';
-import { useApp, errMessage } from '../context/AppContext';
+import { useApp } from '../context/AppContext';
 import { formatCount } from '../lib/format';
 import { PageLoading } from '../components/PageLoading';
 import { CreatorFanRewardsPanel } from '../components/CreatorFanRewardsPanel';
 import { TWILIGHT_COLLECTION_HIDDEN } from '../lib/hiddenFeatures';
 import { profilePathFor, profileSlugFor } from '../lib/profileSlug';
+import { notifyError, notifyCode } from '../lib/errors';
 
 type TabId = 'home' | 'works';
 
@@ -204,7 +205,7 @@ export function AuthorPage() {
       return;
     }
     if (!api.followAuthor) {
-      toast.error('ยังไม่รองรับการติดตาม');
+      notifyCode('SYS-015');
       return;
     }
     setBusy(true);
@@ -213,7 +214,7 @@ export function AuthorPage() {
       setAuthor({ ...author, following: r.following, follower_count: r.follower_count });
       toast.ok(r.following ? 'ติดตามแล้ว' : 'เลิกติดตามแล้ว');
     } catch (e) {
-      toast.error(errMessage(e));
+      notifyError(e);
     } finally {
       setBusy(false);
     }

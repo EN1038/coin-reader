@@ -5,7 +5,7 @@ import { Cover } from '../../components/CoverCard';
 import { AdminModal, AdminPageHeader } from '../../components/AdminModal';
 import { PillMenu } from '../../components/PillMenu';
 import { SearchInput } from '../../components/TextInput';
-import { useApp, errMessage } from '../../context/AppContext';
+import { useApp } from '../../context/AppContext';
 import {
   ageRatingLabel,
   contentStatusBadgeKind,
@@ -16,6 +16,7 @@ import {
 import type { WriterChapter } from '../../lib/types';
 import { api, isMockMode } from '../../lib/supabase';
 import { toast } from '../../components/Toast';
+import { appErr, notifyError, notifyCode } from '../../lib/errors';
 
 type FilterStatus = 'all' | WorkAdminStatus;
 
@@ -79,7 +80,7 @@ export function AdminWorksPage() {
       .catch((e) => {
         if (cancelled) return;
         setWorks([]);
-        toast.error(errMessage(e));
+        notifyError(e);
       })
       .finally(() => {
         if (!cancelled) setListLoading(false);
@@ -104,7 +105,7 @@ export function AdminWorksPage() {
       .catch((e) => {
         if (!cancelled) {
           setDetailChapters([]);
-          toast.error(errMessage(e));
+          notifyError(e);
         }
       })
       .finally(() => {
@@ -139,7 +140,7 @@ export function AdminWorksPage() {
     } else if (api.setWorkStatus) {
       await api.setWorkStatus(id, next);
     } else {
-      throw new Error('API เปลี่ยนสถานะเรื่องยังไม่พร้อม');
+      throw appErr('SYS-015');
     }
     setTick((n) => n + 1);
     setSelected((prev) => (prev && prev.id === id ? { ...prev, status: next } : prev));
@@ -158,7 +159,7 @@ export function AdminWorksPage() {
       };
       toast.ok(labels[next] || 'อัปเดตสถานะแล้ว');
     } catch (e) {
-      toast.error(errMessage(e));
+      notifyError(e);
     } finally {
       setBusy(false);
     }
@@ -174,13 +175,13 @@ export function AdminWorksPage() {
         const r = await api.adminApproveWork(work.id);
         toast.ok(`อนุมัติเรื่องแล้ว · เผยแพร่ ${r.chapters_approved} ตอน`);
       } else {
-        toast.error('API อนุมัติเรื่องยังไม่พร้อม');
+        notifyCode('SYS-015');
         return;
       }
       setSelected(null);
       setTick((n) => n + 1);
     } catch (e) {
-      toast.error(errMessage(e));
+      notifyError(e);
     } finally {
       setBusy(false);
     }
@@ -196,13 +197,13 @@ export function AdminWorksPage() {
         await api.adminRejectWork(work.id, 'แอดมินส่งกลับเป็นแบบร่าง');
         toast.ok('ส่งเรื่องกลับเป็นแบบร่างแล้ว');
       } else {
-        toast.error('API ปฏิเสธเรื่องยังไม่พร้อม');
+        notifyCode('SYS-015');
         return;
       }
       setSelected(null);
       setTick((n) => n + 1);
     } catch (e) {
-      toast.error(errMessage(e));
+      notifyError(e);
     } finally {
       setBusy(false);
     }

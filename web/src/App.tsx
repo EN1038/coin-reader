@@ -7,6 +7,9 @@ import { SiteAssetsProvider } from './context/SiteAssetsContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { AppShell } from './components/AppShell';
 import { ToastProvider } from './components/Toast';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { createErrorReporter, notifyError, setErrorReporter } from './lib/errors';
+import { getSupabase } from './lib/supabase';
 import { HomePage } from './pages/HomePage';
 import { SearchPage } from './pages/SearchPage';
 import { SeriesPage } from './pages/SeriesPage';
@@ -102,12 +105,25 @@ function RedirectKeepSearch({ to }: { to: string }) {
   return <Navigate to={`${to}${search}`} replace />;
 }
 
+// รายงาน error ไป log (ไม่ผูกกับ React) — ไม่มี Supabase (mock) จะข้ามเงียบ ๆ
+setErrorReporter(createErrorReporter({
+  rpc: async (fn, args) => {
+    const sb = getSupabase();
+    if (!sb) return { error: null };
+    return sb.rpc(fn, args);
+  },
+  route: () => window.location.pathname,
+  appVersion: import.meta.env.VITE_APP_VERSION ?? 'dev',
+}));
+window.addEventListener('unhandledrejection', (ev) => { notifyError(ev.reason, { scope: 'unhandled' }); });
+
 export default function App() {
   return (
     <ThemeProvider>
     <AppProvider>
     <SiteAssetsProvider>
     <ToastProvider>
+      <ErrorBoundary>
       <BrowserRouter>
         <AuthHydrationGate>
         <AdultCatalogProvider>
@@ -222,6 +238,7 @@ export default function App() {
         </AdultCatalogProvider>
         </AuthHydrationGate>
       </BrowserRouter>
+      </ErrorBoundary>
     </ToastProvider>
     </SiteAssetsProvider>
     </AppProvider>

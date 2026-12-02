@@ -31,6 +31,7 @@ import {
 } from '../lib/identityCardExport';
 import { api } from '../lib/supabase';
 import type { CollectionOwnershipRow } from '../lib/types';
+import { notifyError, notifyCode } from '../lib/errors';
 
 type Rec = Record<string, unknown>;
 
@@ -202,7 +203,7 @@ export function IdentityCardEditor({ kind, fallbackName }: Props) {
       else if (/AUTHOR_NOT_FOUND/i.test(msg)) setUnavailable('ไม่พบข้อมูล Creator ของบัญชีนี้');
       else {
         setUnavailable('โหลดการ์ดไม่สำเร็จ');
-        toast.error(msg);
+        notifyError(err);
       }
     } finally {
       setLoading(false);
@@ -267,7 +268,7 @@ export function IdentityCardEditor({ kind, fallbackName }: Props) {
       applyView(res, templates);
       toast.ok('บันทึกการ์ดแล้ว');
     } catch (err) {
-      toast.error(describeError(err));
+      notifyError(err);
     } finally {
       setBusy(false);
     }
@@ -281,7 +282,7 @@ export function IdentityCardEditor({ kind, fallbackName }: Props) {
       applyView(res, templates);
       toast.ok('เผยแพร่ลิงก์การ์ดแล้ว (ผู้ที่มีลิงก์เท่านั้นที่เปิดดูได้)');
     } catch (err) {
-      toast.error(describeError(err));
+      notifyError(err);
     } finally {
       setBusy(false);
     }
@@ -296,7 +297,7 @@ export function IdentityCardEditor({ kind, fallbackName }: Props) {
       toast.ok('ยกเลิกลิงก์สาธารณะแล้ว');
       toast.info('การยกเลิกลิงก์ไม่ลบภาพที่ผู้อื่นเคยบันทึกไว้');
     } catch (err) {
-      toast.error(describeError(err));
+      notifyError(err);
     } finally {
       setBusy(false);
     }
@@ -311,7 +312,7 @@ export function IdentityCardEditor({ kind, fallbackName }: Props) {
       setConfirmRegen(false);
       toast.ok('สร้างลิงก์ใหม่แล้ว — ลิงก์เดิมใช้ไม่ได้อีก');
     } catch (err) {
-      toast.error(describeError(err));
+      notifyError(err);
     } finally {
       setBusy(false);
     }
@@ -322,7 +323,7 @@ export function IdentityCardEditor({ kind, fallbackName }: Props) {
       await navigator.clipboard.writeText(shareUrl);
       toast.ok('คัดลอกลิงก์แล้ว');
     } catch {
-      toast.error('คัดลอกไม่สำเร็จ — เลือกข้อความในช่องลิงก์แล้วคัดลอกเอง');
+      notifyCode('SYS-016');
     }
   }
 
@@ -333,7 +334,7 @@ export function IdentityCardEditor({ kind, fallbackName }: Props) {
       downloadBlob(blob, identityExportFilename(model, size, 'png'));
       toast.ok(`ดาวน์โหลดภาพ PNG ${size.label} แล้ว`);
     } catch (err) {
-      toast.error(`ส่งออก PNG ไม่สำเร็จ${err instanceof Error && err.message ? ` (${err.message})` : ''}`);
+      notifyError(err, { scope: 'exportPng' });
       toast.info('ลองดาวน์โหลด SVG (สำรอง) หรือแคปหน้าจอแทน');
     } finally {
       setExporting(false);
@@ -345,7 +346,7 @@ export function IdentityCardEditor({ kind, fallbackName }: Props) {
       downloadBlob(exportIdentityCardSvg(model, size), identityExportFilename(model, size, 'svg'));
       toast.ok('ดาวน์โหลด SVG (สำรอง) แล้ว');
     } catch (err) {
-      toast.error(errMessage(err));
+      notifyError(err);
     }
   }
 
@@ -354,7 +355,7 @@ export function IdentityCardEditor({ kind, fallbackName }: Props) {
       if (on) {
         if (d.featured.includes(id)) return d;
         if (d.featured.length >= MAX_FEATURED) {
-          toast.error(`เลือกความสำเร็จเด่นได้สูงสุด ${MAX_FEATURED} รายการ`);
+          notifyCode('VAL-102', { n: MAX_FEATURED });
           return d;
         }
         return { ...d, featured: [...d.featured, id] };
@@ -594,22 +595,4 @@ export function IdentityCardEditor({ kind, fallbackName }: Props) {
     </div>
   );
 }
-
-const ERROR_TH: Array<[RegExp, string]> = [
-  [/SHARING_DISABLED/i, 'การแชร์ลิงก์ถูกปิดโดยระบบชั่วคราว'],
-  [/FEATURE_DISABLED/i, 'ฟีเจอร์ Identity Card ยังไม่เปิดใช้งาน'],
-  [/AUTHOR_NOT_APPROVED/i, 'บัญชี Creator ต้องได้รับอนุมัติก่อนจึงจะเผยแพร่ลิงก์ได้'],
-  [/ACCOUNT_INACTIVE/i, 'บัญชีนี้ไม่พร้อมใช้งาน'],
-  [/NOT_PUBLISHED/i, 'การ์ดนี้ยังไม่ได้เผยแพร่'],
-  [/OWNERSHIP_REQUIRED/i, 'ไม่พบสิทธิ์ครอบครองไอเท็มที่เลือก'],
-  [/ACHIEVEMENT_NOT_OWNED/i, 'ความสำเร็จที่เลือกยังไม่ปลดล็อก หรือใช้กับการ์ดนี้ไม่ได้'],
-  [/TOO_MANY_FEATURED/i, `เลือกความสำเร็จเด่นได้สูงสุด ${MAX_FEATURED} รายการ`],
-  [/CARD_TEMPLATE_NOT_AVAILABLE/i, 'เทมเพลตนี้ใช้ไม่ได้แล้ว'],
-  [/UNKNOWN_FIELD|UNKNOWN_STAT/i, 'พบฟิลด์ที่ระบบไม่รองรับ'],
-];
-
-function describeError(err: unknown): string {
-  const msg = errMessage(err);
-  for (const [re, th] of ERROR_TH) if (re.test(msg)) return th;
-  return msg;
-}
+

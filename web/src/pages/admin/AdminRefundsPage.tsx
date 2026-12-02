@@ -3,10 +3,10 @@ import { Link } from 'react-router-dom';
 import { Badge } from '../../components/Badge';
 import { AdminPageHeader } from '../../components/AdminModal';
 import { PageLoading } from '../../components/PageLoading';
-import { toast } from '../../components/Toast';
-import { useApp, errMessage } from '../../context/AppContext';
+import { useApp } from '../../context/AppContext';
 import type { AdminPaymentRow } from '../../lib/api';
 import { api, isMockMode } from '../../lib/supabase';
+import { notifyError, notifyCode } from '../../lib/errors';
 
 export function AdminRefundsPage() {
   const { isMock } = useApp();
@@ -15,7 +15,7 @@ export function AdminRefundsPage() {
 
   async function load() {
     if (!api.adminListPayments) {
-      toast.error('API payments ยังไม่พร้อม — รัน migration 0079');
+      notifyCode('SYS-015');
       setRows([]);
       setLoading(false);
       return;
@@ -25,7 +25,7 @@ export function AdminRefundsPage() {
       setRows(await api.adminListPayments(200));
     } catch (e) {
       setRows([]);
-      toast.error(errMessage(e));
+      notifyError(e);
     } finally {
       setLoading(false);
     }

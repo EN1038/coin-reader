@@ -16,7 +16,8 @@ import {
   setShowAdultCatalog,
 } from '../lib/adultCatalog';
 import { api } from '../lib/supabase';
-import { useApp, errMessage } from './AppContext';
+import { useApp } from './AppContext';
+import { notifyError } from '../lib/errors';
 
 type AdultCatalogCtx = {
   /** User opted in to see 18+ catalog this browser */
@@ -103,7 +104,7 @@ export function AdultCatalogProvider({ children }: { children: ReactNode }) {
       setConfirmOpen(false);
       toast.ok('เปิดโซน 18+ แล้ว');
     } catch (e) {
-      toast.error(errMessage(e));
+      notifyError(e);
     } finally {
       setBusy(false);
     }

@@ -2,12 +2,13 @@
 
 import type { UserDevice } from './types';
 import { ApiError } from './types';
+import { isCode } from './errors';
 
 export const MAX_USER_DEVICES = 5;
 
 /** Devices attached to a DEVICE_LIMIT ApiError (for the replace picker). */
 export function devicesFromLimitError(err: unknown): UserDevice[] {
-  if (!(err instanceof ApiError) || err.code !== 'DEVICE_LIMIT') return [];
+  if (!(err instanceof ApiError) || !isCode(err, 'AUTH-014')) return [];
   const raw = err.extra?.devices;
   if (!Array.isArray(raw)) return [];
   return raw.filter((d): d is UserDevice =>

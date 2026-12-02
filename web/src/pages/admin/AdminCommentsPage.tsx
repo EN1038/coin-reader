@@ -6,9 +6,10 @@ import { PageLoading } from '../../components/PageLoading';
 import { PillMenu } from '../../components/PillMenu';
 import { SearchInput, TextArea } from '../../components/TextInput';
 import { toast } from '../../components/Toast';
-import { errMessage, useApp } from '../../context/AppContext';
+import { useApp } from '../../context/AppContext';
 import type { AdminCommentRow } from '../../lib/api';
 import { api, isMockMode } from '../../lib/supabase';
+import { notifyError, notifyCode } from '../../lib/errors';
 
 type StatusFilter = 'all' | 'visible' | 'hidden' | 'deleted';
 type ConfirmAction = 'hidden' | 'deleted' | 'visible';
@@ -85,7 +86,7 @@ export function AdminCommentsPage() {
         limit: 200,
       }));
     } catch (e) {
-      toast.error(errMessage(e));
+      notifyError(e);
       setList([]);
     } finally {
       setLoading(false);
@@ -113,7 +114,7 @@ export function AdminCommentsPage() {
 
   async function confirmAction() {
     if (!confirm || !api.setAdminCommentStatus) {
-      toast.error('API จัดการคอมเมนต์ยังไม่พร้อม');
+      notifyCode('SYS-015');
       return;
     }
     const note = reason.trim() || actionNote(confirm.action);
@@ -130,7 +131,7 @@ export function AdminCommentsPage() {
       closeConfirm();
       await load();
     } catch (e) {
-      toast.error(errMessage(e));
+      notifyError(e);
     } finally {
       setBusyId(null);
     }

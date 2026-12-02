@@ -4,11 +4,11 @@ import type { WorkType } from '../../lib/types';
 import { AdminEditButton } from '../../components/AdminEditButton';
 import { Switch } from '../../components/Switch';
 import { SearchInput, TextInput } from '../../components/TextInput';
-import { errMessage } from '../../context/AppContext';
+
 import { AdminModal, AdminPageHeader } from '../../components/AdminModal';
 import { PillMenu } from '../../components/PillMenu';
 import { Badge } from '../../components/Badge';
-import { toast } from '../../components/Toast';
+import { notifyError } from '../../lib/errors';
 
 const emptyForm = {
   id: undefined as string | undefined,
@@ -77,7 +77,7 @@ export function AdminWorkTypesPage() {
       closeModal();
       await reload();
     } catch (err) {
-      toast.error(errMessage(err));
+      notifyError(err);
     } finally {
       setBusy(false);
     }
@@ -91,7 +91,7 @@ export function AdminWorkTypesPage() {
       if (form.id === id) closeModal();
       await reload();
     } catch (err) {
-      toast.error(errMessage(err));
+      notifyError(err);
     } finally {
       setBusy(false);
     }

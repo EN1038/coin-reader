@@ -27,14 +27,4 @@ export function takedownNoticeError(input: TakedownNoticeInput): string | null {
   if (evidence.length > 2000) return 'EVIDENCE_TOO_LONG';
   return null;
 }
-
-export const TAKEDOWN_ERROR_TH: Record<string, string> = {
-  GOOD_FAITH_REQUIRED: 'กรุณายืนยันคำรับรองโดยสุจริตก่อนส่ง',
-  INVALID_NAME: 'กรุณาระบุชื่อผู้แจ้ง',
-  INVALID_EMAIL: 'อีเมลติดต่อไม่ถูกต้อง',
-  INVALID_PHONE: 'เบอร์โทรยาวเกินไป',
-  INVALID_WORK_URL: 'กรุณาระบุ URL หรือ slug ของเนื้อหา',
-  CLAIM_TOO_SHORT: 'คำอธิบายต้องยาวอย่างน้อย 20 ตัวอักษร',
-  EVIDENCE_TOO_LONG: 'หลักฐานยาวเกินไป',
-  RATE_LIMIT: 'ส่งคำขอจากอีเมลนี้ครบจำนวนที่รับได้ใน 24 ชั่วโมงแล้ว กรุณาลองใหม่ภายหลัง',
-};
+

@@ -7,13 +7,14 @@ import { UserAvatar } from '../components/UserAvatar';
 import { IconChevronRight } from '../components/icons';
 import { Switch } from '../components/Switch';
 import { toast } from '../components/Toast';
-import { errMessage, useApp } from '../context/AppContext';
+import { useApp } from '../context/AppContext';
 import { useTheme } from '../context/ThemeContext';
 import { api } from '../lib/supabase';
 import { CONTACT_EMAIL } from '../lib/brand';
 import { TWILIGHT_COLLECTION_HIDDEN } from '../lib/hiddenFeatures';
 import { profilePathFor } from '../lib/profileSlug';
 import type { AuthorRecord } from '../lib/types';
+import { notifyError } from '../lib/errors';
 
 export function SettingsPage() {
   const { user, refresh, isMock, logout } = useApp();
@@ -86,7 +87,7 @@ export function SettingsPage() {
       setEditing(false);
       nav(profilePathFor(next), { replace: true });
     } catch (err) {
-      toast.error(errMessage(err));
+      notifyError(err);
     } finally {
       setSaving(false);
     }

@@ -1,3 +1,4 @@
+import type { ErrorCode } from './errors/codes';
 /** Age / adult helpers — calendar day in Asia/Bangkok */
 
 const BANGKOK = 'Asia/Bangkok';
@@ -43,13 +44,14 @@ export function isAdultFromBirthDate(iso: string, today = new Date()): boolean {
 }
 
 /** Valid signup DOB: not future, age 1–120 */
-export function validateSignupBirthDate(iso: string, today = new Date()): string | null {
+/** คืนรหัสข้อผิดพลาดจาก catalog (ไม่คืนข้อความ) หรือ null เมื่อถูกต้อง */
+export function validateSignupBirthDate(iso: string, today = new Date()): ErrorCode | null {
   const birth = parseBirthDate(iso);
-  if (!birth) return 'กรอกวัน เดือน ปีเกิดให้ครบและถูกต้อง';
+  if (!birth) return 'VAL-008';
   const age = ageFromBirthDate(iso, today);
-  if (age == null) return 'กรอกวัน เดือน ปีเกิดให้ครบและถูกต้อง';
-  if (age < 1) return 'วันเกิดต้องไม่ใช่วันในอนาคต';
-  if (age > 120) return 'วันเกิดไม่ถูกต้อง';
+  if (age == null) return 'VAL-008';
+  if (age < 1) return 'VAL-009';
+  if (age > 120) return 'VAL-008';
   return null;
 }
 

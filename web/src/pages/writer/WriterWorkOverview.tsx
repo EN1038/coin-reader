@@ -27,8 +27,8 @@ import type { WriterSaleRow } from '../../lib/api';
 import { profilePathFor } from '../../lib/profileSlug';
 import { api } from '../../lib/supabase';
 import type { WriterChapter, WriterWork } from '../../lib/types';
-import { errMessage } from '../../context/AppContext';
-import { toast } from '../../components/Toast';
+
+import { notifyError } from '../../lib/errors';
 
 const MONTHS = [
   { value: '1', label: 'มกราคม' },
@@ -389,7 +389,7 @@ export function WriterWorkOverview({
       } catch (e) {
         if (!cancelled) {
           setSales([]);
-          toast.error(errMessage(e));
+          notifyError(e);
         }
       }
     })();

@@ -4,11 +4,11 @@ import { Badge } from '../../components/Badge';
 import { AdminPageHeader } from '../../components/AdminModal';
 import { PillMenu } from '../../components/PillMenu';
 import { SearchInput } from '../../components/TextInput';
-import { toast } from '../../components/Toast';
 import { PageLoading } from '../../components/PageLoading';
-import { errMessage, useApp } from '../../context/AppContext';
+import { useApp } from '../../context/AppContext';
 import type { AdminActivityRow } from '../../lib/api';
 import { api, isMockMode } from '../../lib/supabase';
+import { notifyError } from '../../lib/errors';
 
 type FilterAction = 'all' | string;
 
@@ -67,7 +67,7 @@ export function AdminActivityPage() {
       .catch((e) => {
         if (!cancelled) {
           setRows([]);
-          toast.error(errMessage(e));
+          notifyError(e);
         }
       })
       .finally(() => {

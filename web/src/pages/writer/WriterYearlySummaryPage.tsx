@@ -2,9 +2,9 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useOutletContext } from 'react-router-dom';
 import { Badge } from '../../components/Badge';
 import { Select } from '../../components/Select';
-import { toast } from '../../components/Toast';
 import { IconCalendar, IconInfo, IconRefresh } from '../../components/icons';
 import { errMessage } from '../../context/AppContext';
+import { notifyError } from '../../lib/errors';
 import { api } from '../../lib/supabase';
 import type { AuthorRecord } from '../../lib/types';
 import { requireApprovedAuthor } from './WriterLayout';
@@ -75,7 +75,7 @@ export function WriterYearlySummaryPage() {
       else if (/AUTHOR_NOT_FOUND/i.test(msg)) setUnavailable('ไม่พบข้อมูล Creator ของบัญชีนี้');
       else {
         setUnavailable('โหลดสรุปไม่สำเร็จ');
-        toast.error(msg);
+        notifyError(err, { scope: 'yearlySummary' });
       }
     } finally {
       setLoading(false);
