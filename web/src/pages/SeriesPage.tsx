@@ -2,8 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../lib/supabase';
 import type { Author, Chapter, Work } from '../lib/types';
-import { isCode, notifyError, notifyCode } from '../lib/errors';
-import { useApp, errMessage } from '../context/AppContext';
+import { isCode, notifyError, notifyCode, toAppError } from '../lib/errors';
+import { useApp } from '../context/AppContext';
 import { CommentThread } from '../components/CommentThread';
 import { Cover } from '../components/CoverCard';
 import { CoverBadges, MangaPosterCard } from '../components/SeriesCard';
@@ -118,8 +118,8 @@ export function SeriesPage() {
     if (!slug) return;
     setError('');
     load(slug).catch((e) => {
-      if (isCode(e, 'CNT-001')) setError('ไม่พบเรื่อง');
-      else setError(errMessage(e) || 'โหลดเรื่องไม่สำเร็จ');
+      // หน้าเต็มจอ (inline) ใช้ข้อความจาก catalog + รหัส เหมือน toast
+      setError(toAppError(e, { scope: 'series' }).display);
     });
   }, [slug, user]);
 
