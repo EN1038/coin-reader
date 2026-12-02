@@ -406,6 +406,14 @@ export interface MockState {
   ledger: LedgerEntry[];
   /** idempotency: userId|key -> { pack_id, transaction_id, coins } */
   topupKeys: Record<string, { pack_id: string; transaction_id: string; coins: number }>;
+  /** Auto-unlock settings keyed by user id (mirrors profiles.auto_unlock_* in 0115) */
+  autoUnlock: Record<string, {
+    enabled: boolean;
+    limit: number | null;
+    spent: number;
+    consent_version: string | null;
+    enabled_at: string | null;
+  }>;
   helpReports: HelpReport[];
   takedownRequests: TakedownRequest[];
   passwordResetRequests: PasswordResetRequest[];
@@ -649,6 +657,7 @@ function defaultState(): MockState {
     progress: [],
     ledger: [],
     topupKeys: {},
+    autoUnlock: {},
     helpReports: [],
     takedownRequests: [],
     passwordResetRequests: [],
@@ -728,6 +737,7 @@ function normalize(parsed: Partial<MockState>): MockState {
     balances: { ...base.balances, ...(parsed.balances ?? {}) },
     diamondBalances: { ...base.diamondBalances, ...(parsed.diamondBalances ?? {}) },
     readerEconomy: { ...base.readerEconomy, ...(parsed.readerEconomy ?? {}) },
+    autoUnlock: parsed.autoUnlock ?? {},
     writerEconomy: { ...base.writerEconomy, ...(parsed.writerEconomy ?? {}) },
     writerTierHistory: parsed.writerTierHistory ?? base.writerTierHistory ?? [],
     authorsRegistry: (parsed.authorsRegistry?.length ? parsed.authorsRegistry : base.authorsRegistry).map((a) => ({
@@ -1559,10 +1569,9 @@ export const mockDb = {
 
   isUnlocked(userId: string | undefined, chapterId: string): boolean {
     if (!userId) return false;
-    if (state.unlocks.some((u) => u.user_id === userId && u.chapter_id === chapterId)) return true;
-    const ch = seedChapters.find((c) => c.id === chapterId);
-    if (!ch) return false;
-    return state.workPurchases.some((p) => p.user_id === userId && p.work_id === ch.work_id);
+    // Whole-work purchase writes unlock rows for every paid chapter that exists at purchase time (same as unlock_work).
+    // Chapters published after the purchase have no row and must be paid (0115 can_read_chapter).
+    return state.unlocks.some((u) => u.user_id === userId && u.chapter_id === chapterId);
   },
 
   hasWorkPurchase(userId: string, workId: string): boolean {

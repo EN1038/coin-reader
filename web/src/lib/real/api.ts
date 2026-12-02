@@ -7,7 +7,7 @@ import type {
   HeroBanner, WriterWork, WriterChapter, WorkOrigin, ReaderComment, UserDevice,
   LegalPageDoc, LegalPageId, CollectionItem, CollectionOwnershipRow,
   CollectionEquipmentInfo, CollectionGrantHistoryRow, CollectionSettingsInfo, QualifiedReadResult,
-  CollectionPublicEquipment, AgeRating, MangaPageUrl,
+  CollectionPublicEquipment, AgeRating, MangaPageUrl, AutoUnlockState,
 } from '../types';
 import { COVER_DEFAULT } from '../brand';
 import { normalizeAgeRating } from '../ageRating';
@@ -38,6 +38,29 @@ function actionLabelTh(action: string): string {
   return map[action] || action.replace(/^ADMIN_/, '').replace(/_/g, ' ');
 }
 
+function mapAutoUnlockState(data: unknown): AutoUnlockState {
+  const row = (data ?? {}) as Record<string, unknown>;
+  return {
+    enabled: Boolean(row.enabled),
+    limit: row.limit == null ? null : Number(row.limit),
+    spent: Number(row.spent ?? 0),
+    consent_version: row.consent_version ? String(row.consent_version) : null,
+    enabled_at: row.enabled_at ? String(row.enabled_at) : null,
+  };
+}
+
+function autoUnlockRpcError(error: { message?: string }): ApiError {
+  const msg = error.message || '';
+  if (msg.includes('INSUFFICIENT_COINS')) return new ApiError(402, 'INSUFFICIENT_COINS', 'Gold ไม่พอ');
+  if (msg.includes('PRICE_CHANGED')) return new ApiError(409, 'PRICE_CHANGED', 'ราคาตอนเปลี่ยนแล้ว');
+  if (msg.includes('AUTO_LIMIT_REACHED')) return new ApiError(409, 'AUTO_LIMIT_REACHED', 'วงเงินปลดล็อกอัตโนมัติหมดแล้ว');
+  if (msg.includes('AUTO_UNLOCK_OFF')) return new ApiError(409, 'AUTO_UNLOCK_OFF', 'ยังไม่ได้เปิดปลดล็อกอัตโนมัติ');
+  if (msg.includes('LOGIN_REQUIRED')) return new ApiError(401, 'UNAUTHORIZED');
+  if (msg.includes('CONSENT_REQUIRED')) return new ApiError(400, 'VALIDATION', 'ต้องยืนยันก่อนเปิดปลดล็อกอัตโนมัติ');
+  if (msg.includes('INVALID_LIMIT')) return new ApiError(400, 'VALIDATION', 'วงเงินต้องมากกว่า 0 Gold');
+  return new ApiError(400, 'VALIDATION', msg);
+}
+
 const WALLET_KIND_LABEL: Record<string, { kind: LedgerKind; label: string }> = {
   gateway_topup: { kind: 'topup', label: 'เติม Gold' },
   mock_topup: { kind: 'topup', label: 'เติม Gold' },
@@ -63,6 +86,7 @@ function mapWalletLedgerRow(row: Record<string, unknown>, i: number): LedgerEntr
   const mapped = WALLET_KIND_LABEL[txKind];
   let kind: LedgerKind = mapped?.kind ?? 'topup';
   let label = mapped?.label ?? (reason || txKind || 'รายการเหรียญ');
+  if (row.auto === true && txKind === 'chapter_unlock') label = 'ปลดล็อกอัตโนมัติ';
 
   // Promo + admin both use ledger kind admin_adjustment — split by reason.
   // "เติม Gold" is reserved for gateway/mock top-ups only.
@@ -1627,6 +1651,39 @@ export const realApi: CoinReaderApi = {
     const { data, error } = await sb().rpc('can_read_chapter', { p_chapter: chapterId });
     if (error) return false;
     return Boolean(data);
+  },
+
+  async autoUnlockState() {
+    const { data, error } = await sb().rpc('my_auto_unlock_state');
+    if (error) throw new ApiError(500, 'UNKNOWN', error.message);
+    return mapAutoUnlockState(data);
+  },
+
+  async setAutoUnlock(input) {
+    const { data, error } = await sb().rpc('set_auto_unlock', {
+      p_enabled: input.enabled,
+      p_limit: input.enabled ? (input.limit ?? null) : null,
+      p_consent_version: input.enabled ? (input.consent_version ?? null) : null,
+    });
+    if (error) throw autoUnlockRpcError(error);
+    return mapAutoUnlockState(data);
+  },
+
+  async autoUnlockChapter(input) {
+    const { data, error } = await sb().rpc('auto_unlock_chapter', {
+      p_chapter: input.chapter_id,
+      p_expected_price: input.expected_price,
+    });
+    if (error) throw autoUnlockRpcError(error);
+    const row = (data ?? {}) as Record<string, unknown>;
+    return {
+      free: Boolean(row.free),
+      already: Boolean(row.replayed),
+      transaction_id: row.transaction_id ? String(row.transaction_id) : undefined,
+      balance: Number(row.balance ?? 0),
+      gold: Number(row.balance ?? 0),
+      chapter_id: input.chapter_id,
+    } satisfies UnlockResult;
   },
 
   async listRecentUpdates(limit = 8) {

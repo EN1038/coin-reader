@@ -548,6 +548,14 @@ export function IconWarning({ size = 18, className }: IconProps) {
   );
 }
 
+export function IconBolt({ size = 18, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" className={className} {...base}>
+      <path d="M13 2.8 4.8 13.4h6.1L10 21.2l8.2-10.6h-6.1L13 2.8Z" />
+    </svg>
+  );
+}
+
 export function IconX({ size = 18, className }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" className={className} {...base}>

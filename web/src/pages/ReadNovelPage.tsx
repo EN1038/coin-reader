@@ -13,6 +13,8 @@ import { isCountryAllowed, isFreeEpisode, needsPhoneVerify, readPathFor } from '
 import { detectCountryCode } from '../lib/countries';
 import { useReadingProgress } from '../hooks/useReadingProgress';
 import { useQualifiedReadReporter } from '../hooks/useQualifiedReadReporter';
+import { AutoUnlockToggle } from '../components/AutoUnlockToggle';
+import { attemptAutoUnlock } from '../lib/autoUnlock';
 
 export function ReadNovelPage() {
   const { workId, chapterId } = useParams();
@@ -25,6 +27,9 @@ export function ReadNovelPage() {
   const [body, setBody] = useState('');
   const [siblings, setSiblings] = useState<Chapter[]>([]);
   const [gate, setGate] = useState<ReaderGateKind | null>(null);
+  const [gateMessage, setGateMessage] = useState<string | undefined>();
+  /** Bump to re-run the unlock check (e.g. right after auto-unlock was turned on) */
+  const [retryKey, setRetryKey] = useState(0);
   const [loading, setLoading] = useState(true);
 
   useReadingProgress(workId, chapterId, !!user && !!body && !gate);
@@ -35,6 +40,7 @@ export function ReadNovelPage() {
     let cancelled = false;
     setLoading(true);
     setGate(null);
+    setGateMessage(undefined);
     setBody('');
     (async () => {
       try {
@@ -65,8 +71,13 @@ export function ReadNovelPage() {
             return;
           }
           if (!free) {
-            setGate('need_unlock');
-            return;
+            const attempt = await attemptAutoUnlock(c);
+            if (cancelled) return;
+            if (!attempt.ok) {
+              setGate(attempt.gate);
+              setGateMessage(attempt.message);
+              return;
+            }
           }
         }
 
@@ -87,15 +98,23 @@ export function ReadNovelPage() {
     return () => {
       cancelled = true;
     };
-  }, [workId, chapterId, user, authLoading]);
+  }, [workId, chapterId, user, authLoading, retryKey]);
 
   if (gate) {
+    const showAuto = Boolean(user && chapter && (gate === 'need_unlock' || gate === 'need_coins' || gate === 'auto_limit'));
     return (
       <ReaderAccessGate
         kind={gate}
         work={work}
         chapter={chapter}
         readerClass={readerClass}
+        message={gateMessage}
+        extra={showAuto && chapter ? (
+          <AutoUnlockToggle
+            target={{ id: chapter.id, coin_price: chapter.coin_price }}
+            onEnabled={() => setRetryKey((k) => k + 1)}
+          />
+        ) : undefined}
       />
     );
   }
@@ -137,6 +156,11 @@ export function ReadNovelPage() {
         ))}
       </article>
       {user && <CommentThread chapterId={chapter.id} />}
+      {user && next && next.pricing === 'coin' && (
+        <div className="reader-autounlock">
+          <AutoUnlockToggle target={{ id: next.id, coin_price: next.coin_price }} />
+        </div>
+      )}
       <div className="reader-nav">
         <button type="button" className="btn reader-nav-btn" disabled={!prev} onClick={() => prev && go(prev)}>
           <IconArrowLeft size={16} /> ก่อนหน้า

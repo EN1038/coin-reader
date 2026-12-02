@@ -388,6 +388,8 @@ export interface LedgerEntry {
   transaction_id: string;
   /** Omise charge id (gateway top-ups) */
   reference?: string | null;
+  /** Chapter unlock charged automatically (auto-unlock) */
+  auto?: boolean;
 }
 
 export interface UnlockRecord {
@@ -432,6 +434,10 @@ export type ApiErrorCode =
   | 'VALIDATION'
   | 'MOCK_DISABLED'
   | 'ALREADY_UNLOCKED'
+  /** Auto-unlock is not turned on for this account */
+  | 'AUTO_UNLOCK_OFF'
+  /** Auto-unlock total limit reached; turn off and on again to set a new limit */
+  | 'AUTO_LIMIT_REACHED'
   /** Signup/login succeeded but email still needs OTP confirmation */
   | 'EMAIL_PENDING'
   /** Account already has max concurrent devices logged in */
@@ -484,6 +490,17 @@ export interface UnlockResult {
   diamond?: number;
   chapter_id?: string;
   work_id?: string;
+}
+
+/** Reader auto-unlock settings (ปลดล็อกตอนอัตโนมัติ) */
+export interface AutoUnlockState {
+  enabled: boolean;
+  /** Total Gold cap counted from turn-on until turn-off; null = ไม่จำกัด */
+  limit: number | null;
+  /** Gold already auto-unlocked since turn-on */
+  spent: number;
+  consent_version: string | null;
+  enabled_at: string | null;
 }
 
 export interface TopupResult {

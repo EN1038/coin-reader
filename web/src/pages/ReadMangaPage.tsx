@@ -22,6 +22,8 @@ import { isFreeEpisode, isCountryAllowed, needsPhoneVerify, readPathFor, seriesP
 import { detectCountryCode } from '../lib/countries';
 import { useReadingProgress } from '../hooks/useReadingProgress';
 import { useQualifiedReadReporter } from '../hooks/useQualifiedReadReporter';
+import { AutoUnlockToggle } from '../components/AutoUnlockToggle';
+import { attemptAutoUnlock } from '../lib/autoUnlock';
 
 export function ReadMangaPage() {
   const { workId, chapterId } = useParams();
@@ -35,6 +37,8 @@ export function ReadMangaPage() {
   const [siblings, setSiblings] = useState<Chapter[]>([]);
   const [gate, setGate] = useState<ReaderGateKind | null>(null);
   const [gateMessage, setGateMessage] = useState<string | undefined>();
+  /** Bump to re-run the unlock check (e.g. right after auto-unlock was turned on) */
+  const [retryKey, setRetryKey] = useState(0);
   const [loading, setLoading] = useState(true);
   const [chromeVisible, setChromeVisible] = useState(true);
   const [showToTop, setShowToTop] = useState(false);
@@ -82,8 +86,13 @@ export function ReadMangaPage() {
             return;
           }
           if (!free) {
-            setGate('need_unlock');
-            return;
+            const attempt = await attemptAutoUnlock(c);
+            if (cancelled) return;
+            if (!attempt.ok) {
+              setGate(attempt.gate);
+              setGateMessage(attempt.message);
+              return;
+            }
           }
         }
 
@@ -115,7 +124,7 @@ export function ReadMangaPage() {
     return () => {
       cancelled = true;
     };
-  }, [workId, chapterId, user, authLoading]);
+  }, [workId, chapterId, user, authLoading, retryKey]);
 
   useEffect(() => {
     if (gate || loading) return;
@@ -175,6 +184,7 @@ export function ReadMangaPage() {
   }, [gate, loading, pages.length, chapterId]);
 
   if (gate) {
+    const showAuto = Boolean(user && chapter && (gate === 'need_unlock' || gate === 'need_coins' || gate === 'auto_limit'));
     return (
       <ReaderAccessGate
         kind={gate}
@@ -182,6 +192,12 @@ export function ReadMangaPage() {
         chapter={chapter}
         readerClass={readerClass}
         message={gateMessage}
+        extra={showAuto && chapter ? (
+          <AutoUnlockToggle
+            target={{ id: chapter.id, coin_price: chapter.coin_price }}
+            onEnabled={() => setRetryKey((k) => k + 1)}
+          />
+        ) : undefined}
       />
     );
   }
@@ -263,6 +279,11 @@ export function ReadMangaPage() {
             {` · ${pages.length} หน้า`}
           </p>
         </div>
+        {user && next && next.pricing === 'coin' && (
+          <div className="manga-reader-autounlock">
+            <AutoUnlockToggle target={{ id: next.id, coin_price: next.coin_price }} />
+          </div>
+        )}
         {user && (
           <div className="manga-reader-comments">
             <CommentThread chapterId={chapter.id} />

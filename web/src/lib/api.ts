@@ -1,4 +1,5 @@
 import type {
+  AutoUnlockState,
   Work, Chapter, ChapterContent, CoinPack, SessionUser, WalletInfo,
   LedgerEntry, UnlockResult, TopupResult, MangaPageUrl, BookshelfItem,
   ReadingProgress, SeriesUpdate, CheckInCalendar, CheckInClaim,
@@ -88,6 +89,17 @@ export interface CoinReaderApi {
   listHistory(): Promise<ReadingProgress[]>;
   saveProgress(workId: string, chapterId: string, position: number): Promise<void>;
   isChapterUnlocked(chapterId: string): Promise<boolean>;
+  /** Auto-unlock settings for the logged-in reader */
+  autoUnlockState(): Promise<AutoUnlockState>;
+  /** Turn auto-unlock on (with consent + optional total Gold limit) or off */
+  setAutoUnlock(input: {
+    enabled: boolean;
+    /** Gold cap while on; null = ไม่จำกัด */
+    limit?: number | null;
+    consent_version?: string;
+  }): Promise<AutoUnlockState>;
+  /** Server-side auto unlock of one chapter. expected_price = price the reader saw. */
+  autoUnlockChapter(input: { chapter_id: string; expected_price: number }): Promise<UnlockResult>;
   listRecentUpdates(limit?: number): Promise<SeriesUpdate[]>;
   checkInCalendar(): Promise<CheckInCalendar>;
   claimCheckIn(): Promise<CheckInClaim>;

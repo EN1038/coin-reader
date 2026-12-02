@@ -1,5 +1,5 @@
 import { ApiError } from '../types';
-import type { Chapter, SessionUser } from '../types';
+import type { AutoUnlockState, Chapter, SessionUser } from '../types';
 import { getShowAdultCatalog, workIsAdult } from '../adultCatalog';
 import { isAdultFromBirthDate, validateSignupBirthDate } from '../age';
 import { deviceRegisterPayload, getDeviceKey, MAX_USER_DEVICES } from '../device';
@@ -29,6 +29,17 @@ function withAuthorAvatars<T extends { author_id: string; author_avatar_url?: st
 
 function canReadChapter(userId: string | undefined, chapter: Chapter): boolean {
   return mockDb.canRead(userId, chapter.id);
+}
+
+function mockAutoUnlockState(userId: string): AutoUnlockState {
+  const rec = mockDb.getState().autoUnlock[userId];
+  return {
+    enabled: !!rec?.enabled,
+    limit: rec?.limit ?? null,
+    spent: rec?.spent ?? 0,
+    consent_version: rec?.consent_version ?? null,
+    enabled_at: rec?.enabled_at ?? null,
+  };
 }
 
 /** SVG placeholder as data URL — richer comic-panel look for demo scroll */
@@ -778,6 +789,91 @@ export const mockApi: CoinReaderApi = {
     const chapter = mockDb.chapters.find((c) => c.id === chapterId);
     if (!chapter) return false;
     return mockDb.canRead(mockDb.getState().user?.id, chapterId);
+  },
+
+  async autoUnlockState() {
+    const u = requireUser();
+    return mockAutoUnlockState(u.id);
+  },
+
+  async setAutoUnlock(input) {
+    const u = requireUser();
+    const state = mockDb.getState();
+    const prev = state.autoUnlock[u.id];
+    if (input.enabled) {
+      if (!input.consent_version) throw new ApiError(400, 'VALIDATION', 'ต้องยืนยันก่อนเปิดปลดล็อกอัตโนมัติ');
+      if (input.limit != null && input.limit <= 0) throw new ApiError(400, 'VALIDATION', 'วงเงินต้องมากกว่า 0 Gold');
+      state.autoUnlock[u.id] = {
+        enabled: true,
+        limit: input.limit ?? null,
+        spent: 0,
+        consent_version: input.consent_version,
+        enabled_at: new Date().toISOString(),
+      };
+    } else {
+      state.autoUnlock[u.id] = {
+        enabled: false,
+        limit: prev?.limit ?? null,
+        spent: prev?.spent ?? 0,
+        consent_version: prev?.consent_version ?? null,
+        enabled_at: prev?.enabled_at ?? null,
+      };
+    }
+    mockDb.persist();
+    return mockAutoUnlockState(u.id);
+  },
+
+  async autoUnlockChapter(input) {
+    const u = requireUser();
+    const rec = mockDb.getState().autoUnlock[u.id];
+    if (!rec?.enabled) throw new ApiError(409, 'AUTO_UNLOCK_OFF');
+    const chapter = mockDb.chapters.find((c) => c.id === input.chapter_id);
+    if (!chapter) throw new ApiError(404, 'NOT_FOUND');
+    if (mockDb.canRead(u.id, chapter.id)) {
+      return { free: true, already: true, balance: mockDb.balanceOf(u.id), chapter_id: chapter.id };
+    }
+    if (input.expected_price !== chapter.coin_price) {
+      throw new ApiError(409, 'PRICE_CHANGED', undefined, { current_price: chapter.coin_price });
+    }
+    const price = chapter.coin_price;
+    if (rec.limit != null && rec.spent + price > rec.limit) {
+      throw new ApiError(409, 'AUTO_LIMIT_REACHED', undefined, { limit: rec.limit, spent: rec.spent });
+    }
+    const bal = mockDb.balanceOf(u.id);
+    if (bal < price) {
+      throw new ApiError(409, 'INSUFFICIENT_COINS', undefined, { balance: bal, price });
+    }
+    const tx = mockDb.newTxId();
+    const next = bal - price;
+    mockDb.setBalance(u.id, next);
+    mockDb.addUnlock({
+      user_id: u.id,
+      chapter_id: chapter.id,
+      work_id: chapter.work_id,
+      transaction_id: tx,
+      free: false,
+    });
+    const work = mockDb.works.find((w) => w.id === chapter.work_id);
+    mockDb.addLedger({
+      kind: 'unlock',
+      amount: -price,
+      coins: price,
+      currency: 'gold',
+      label: `ปลดล็อกอัตโนมัติ · ตอนที่ ${chapter.number} · ${work?.title ?? ''}`,
+      transaction_id: tx,
+    });
+    if (work) {
+      mockDb.creditWriterSale({
+        authorId: work.author_id,
+        goldSpent: price,
+        kind: 'sales',
+        tx,
+        label: `ขายตอนที่ ${chapter.number} · ${work.title}`,
+      });
+    }
+    rec.spent += price;
+    mockDb.persist();
+    return { transaction_id: tx, balance: next, gold: next, chapter_id: chapter.id };
   },
 
   async listRecentUpdates(limit = 10) {
