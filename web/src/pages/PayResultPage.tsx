@@ -7,8 +7,8 @@ import { PageLoading } from '../components/PageLoading';
 import { IconCheck, IconX } from '../components/icons';
 import {
   getOmisePaymentStatusByCharge,
-  mapOmiseFailureMessage,
 } from '../lib/omiseTopup';
+import { describeOmiseFailure, ERRORS, mapOmiseFailure, type ErrorCode } from '../lib/errors';
 
 type ViewState =
   | { kind: 'loading' }
@@ -22,7 +22,7 @@ export function PayResultPage() {
   const nav = useNavigate();
   const [search] = useSearchParams();
   const loc = useLocation() as {
-    state?: { coins?: number; balance?: number; message?: string; failure_code?: string };
+    state?: { coins?: number; balance?: number; message?: string; failure_code?: string; code?: string };
   };
   const routeStatus = status === 'success' || status === 'fail' || status === 'pending' ? status : 'pending';
   const charge = String(search.get('charge') || '').trim();
@@ -35,8 +35,9 @@ export function PayResultPage() {
     async function run() {
       // Fail page: map Omise codes; charge optional
       if (routeStatus === 'fail') {
-        const raw = loc.state?.failure_code || loc.state?.message || '';
-        const message = mapOmiseFailureMessage(raw, loc.state?.message || 'การชำระไม่สำเร็จ');
+        const fromState = loc.state?.code;
+        const code: ErrorCode = fromState && fromState in ERRORS ? (fromState as ErrorCode) : mapOmiseFailure(loc.state?.failure_code || '');
+        const message = `${ERRORS[code].th} (${code})`;
         if (!cancelled) setView({ kind: 'fail', message });
         return;
       }
@@ -74,7 +75,7 @@ export function PayResultPage() {
         if (st.status === 'failed' || st.status === 'expired') {
           setView({
             kind: 'fail',
-            message: mapOmiseFailureMessage(st.status, 'การชำระไม่สำเร็จ'),
+            message: describeOmiseFailure(st.status),
           });
           return;
         }

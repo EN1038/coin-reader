@@ -11,6 +11,8 @@ export const setToastSink = (s: ToastSink | null) => { sink = s; };
 type Reporter = (e: AppError) => void;
 let reporter: Reporter = () => {};
 export const setErrorReporter = (r: Reporter) => { reporter = r; };
+/** รายงานตรง ๆ (เช่น ErrorBoundary) — ไม่ผ่าน toast */
+export function reportAppError(e: AppError): void { reporter(e); }
 
 /** ใช้ใน catch ทุกที่: แปลง + log + แสดง toast; คืน AppError ให้ branch ต่อได้ */
 export function notifyError(err: unknown, ctx: TranslateContext = {}): AppError {

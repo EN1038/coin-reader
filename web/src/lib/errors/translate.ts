@@ -202,15 +202,26 @@ export function toAppError(err: unknown, ctx: TranslateContext = {}): AppError {
   return make(UNKNOWN_CODE, { source: 'unknown', rawMessage: String(err) }, ctx, { cause: err });
 }
 
+/** ใช้เมื่ออ่าน body JSON ไปแล้ว (เช่น ต้องตรวจ body.ok ก่อน) */
+export function appErrorFromBody(status: number, body: Obj, ctx: TranslateContext = {}): AppError {
+  const failure = str(body.failure_code);
+  if (failure && OMISE_FAILURE_TO_CODE[failure]) {
+    return make(OMISE_FAILURE_TO_CODE[failure], { source: 'http', rawCode: failure, rawStatus: status }, ctx, { serverRequestId: str(body.request_id) || undefined });
+  }
+  return toAppError({ error: str(body.error), status, message: str(body.error), request_id: body.request_id }, ctx);
+}
+
 /** ใช้กับ HTTP response ที่ได้จาก fetch('/api/...') โดยตรง */
 export async function appErrorFromResponse(res: Response, ctx: TranslateContext = {}): Promise<AppError> {
   let body: Obj = {};
   try { body = (await res.json()) as Obj; } catch { /* ไม่ใช่ JSON */ }
-  const failure = str(body.failure_code);
-  if (failure && OMISE_FAILURE_TO_CODE[failure]) {
-    return make(OMISE_FAILURE_TO_CODE[failure], { source: 'http', rawCode: failure, rawStatus: res.status }, ctx, { serverRequestId: str(body.request_id) || undefined });
-  }
-  return toAppError({ error: str(body.error), status: res.status, message: str(body.error), request_id: body.request_id }, ctx);
+  return appErrorFromBody(res.status, body, ctx);
+}
+
+/** ข้อความหน้าสถานะชำระเงิน (ไทย + รหัสท้าย) จาก failure_code ของ Omise */
+export function describeOmiseFailure(failureCode: string | null | undefined): string {
+  const code = mapOmiseFailure(failureCode);
+  return `${ERRORS[code].th} (${code})`;
 }
 
 export function mapOmiseFailure(code: string | null | undefined): ErrorCode {

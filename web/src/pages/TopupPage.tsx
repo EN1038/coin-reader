@@ -14,11 +14,11 @@ import {
   clearPendingOmiseTopup,
   createOmisePromptPayCharge,
   loadPendingOmiseTopup,
-  mapOmiseFailureMessage,
   restoreOmisePromptPayCharge,
   savePendingOmiseTopup,
   syncOmisePayment,
 } from '../lib/omiseTopup';
+import { mapOmiseFailure, notifyCode, notifyError } from '../lib/errors';
 import {
   effectiveQrDeadlineMs,
   formatCountdown,
@@ -317,10 +317,9 @@ export function TopupPage() {
                 toast.error('QR หมดอายุแล้ว');
                 return;
               }
-              const msg = mapOmiseFailureMessage(st.status);
-              toast.error(msg);
+              const failed = notifyCode(mapOmiseFailure(st.status));
               nav(`/wallet/pay/fail?charge=${qCharge}`, {
-                state: { message: msg, failure_code: st.status },
+                state: { code: failed.code, failure_code: st.status },
               });
               return;
             }
@@ -430,8 +429,8 @@ export function TopupPage() {
         state: { coins: result.coins_added, balance: result.balance, replayed: result.replayed },
       });
     } catch (e) {
-      toast.error(errMessage(e));
-      nav('/wallet/pay/fail', { state: { message: errMessage(e) } });
+      const failed = notifyError(e, { scope: 'topup' });
+      nav('/wallet/pay/fail', { state: { code: failed.code } });
     } finally {
       setBusy(false);
     }

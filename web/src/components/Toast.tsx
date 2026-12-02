@@ -48,6 +48,8 @@ export function useToast(): PushFn {
 }
 
 const TTL_MS = 3800;
+/** error อยู่นานกว่า เพื่อให้ผู้ใช้ทันอ่านและจดรหัส (สเปก §0 #10) */
+const TTL_DANGER_MS = 7000;
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<ToastItem[]>([]);
@@ -67,7 +69,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     if (!text) return;
     const id = `t-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     setItems((prev) => [...prev.slice(-4), { id, message: text, kind }]);
-    const handle = window.setTimeout(() => dismiss(id), TTL_MS);
+    const handle = window.setTimeout(() => dismiss(id), kind === 'danger' ? TTL_DANGER_MS : TTL_MS);
     timers.current.set(id, handle);
   }, [dismiss]);
 
@@ -89,7 +91,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {children}
       <div className="toast-host" aria-live="polite" aria-relevant="additions">
         {items.map((t) => (
-          <div key={t.id} className={`toast toast-${t.kind}`} role="status">
+          <div key={t.id} className={`toast toast-${t.kind}`} role={t.kind === 'danger' ? 'alert' : 'status'}>
             <span className="toast-ic" aria-hidden>
               {t.kind === 'ok' ? <IconCheck size={16} /> : t.kind === 'danger' ? <IconX size={16} /> : null}
             </span>

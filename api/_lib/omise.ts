@@ -185,27 +185,6 @@ export function chargeMatchesGatewayPayment(
   return chargeCur === 'THB' && payCur === 'THB';
 }
 
-/** Map Omise failure_code to Thai UI copy (fail page). */
-export function mapOmiseFailureMessage(
-  failureCode: string | null | undefined,
-  fallback = 'การชำระไม่สำเร็จ',
-): string {
-  const code = String(failureCode || '').trim().toLowerCase();
-  if (!code) return fallback;
-  const map: Record<string, string> = {
-    insufficient_fund: 'ยอดเงินในบัญชีไม่พอ',
-    payment_rejected: 'ธนาคารปฏิเสธรายการ',
-    failed_processing: 'ประมวลผลไม่สำเร็จ กรุณาลองใหม่',
-    payment_cancelled: 'ยกเลิกการชำระแล้ว',
-    expired_charge: 'รายการหมดอายุ กรุณาสร้าง QR ใหม่',
-    stolen_or_lost_card: 'บัตรไม่สามารถใช้ได้',
-    failed_fraud_check: 'ระบบตรวจพบความเสี่ยง — ไม่สามารถชำระได้',
-    invalid_account_number: 'บัญชีปลายทางไม่ถูกต้อง',
-    invalid_account: 'บัญชีไม่ถูกต้อง',
-  };
-  return map[code] || fallback;
-}
-
 function bytesToBase64(buf: Uint8Array): string {
   let binary = '';
   const chunk = 0x8000;

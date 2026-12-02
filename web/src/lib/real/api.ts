@@ -1033,7 +1033,7 @@ export const realApi: CoinReaderApi = {
           const { blobToDataUrl } = await import('../avatar');
           patch.avatar_url = await blobToDataUrl(input.avatar_blob);
         } catch {
-          throw new ApiError(400, 'VALIDATION', upErr.message || 'อัปโหลดรูปไม่สำเร็จ');
+          throw toAppError(upErr, { scope: 'upload:avatar' });
         }
       } else {
         const { data: pub } = client.storage.from('avatars').getPublicUrl(path);
@@ -1869,7 +1869,7 @@ export const realApi: CoinReaderApi = {
           bannerUrl = await blobToDataUrl(input.banner_blob);
           bannerPath = null;
         } catch {
-          throw new ApiError(400, 'VALIDATION', upErr.message || 'อัปโหลดแบนเนอร์ไม่สำเร็จ');
+          throw toAppError(upErr, { scope: 'upload:banner' });
         }
       } else {
         const { data: pub } = client.storage.from('avatars').getPublicUrl(path);
@@ -2721,7 +2721,7 @@ export const realApi: CoinReaderApi = {
         contentType: blob.type || 'image/webp',
         upsert: false,
       });
-      if (upErr) throw new ApiError(400, 'VALIDATION', upErr.message);
+      if (upErr) throw toAppError(upErr, { scope: 'upload:cover' });
       cover_path = path;
     }
 
@@ -2926,7 +2926,7 @@ export const realApi: CoinReaderApi = {
           contentType: blob.type || 'image/webp',
           upsert: true,
         });
-        if (upErr) throw new ApiError(400, 'VALIDATION', upErr.message);
+        if (upErr) throw toAppError(upErr, { scope: 'upload:page' });
         paths.push(path);
       }
       const { error: setErr } = await client.rpc('writer_set_chapter_pages', {
