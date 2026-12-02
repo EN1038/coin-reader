@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Badge } from '../../components/Badge';
+import { Cover } from '../../components/CoverCard';
 import { AdminModal, AdminPageHeader } from '../../components/AdminModal';
 import { PillMenu } from '../../components/PillMenu';
 import { SearchInput } from '../../components/TextInput';
@@ -239,6 +240,7 @@ export function AdminWorksPage() {
         <table className="admin-table">
           <thead>
             <tr>
+              <th>ปก</th>
               <th>เรื่อง</th>
               <th>ประเภท</th>
               <th>หมวด</th>
@@ -251,6 +253,9 @@ export function AdminWorksPage() {
           <tbody>
             {rows.map((w) => (
               <tr key={w.id}>
+                <td>
+                  <Cover work={w} className="admin-cover-thumb" />
+                </td>
                 <td>
                   <div style={{ fontWeight: 600 }}>{w.title}</div>
                   <div className="muted" style={{ fontSize: 11 }}>{w.slug}</div>
@@ -276,10 +281,10 @@ export function AdminWorksPage() {
               </tr>
             ))}
             {listLoading && (
-              <tr><td colSpan={7} className="muted" style={{ padding: 20 }}>กำลังโหลด…</td></tr>
+              <tr><td colSpan={8} className="muted" style={{ padding: 20 }}>กำลังโหลด…</td></tr>
             )}
             {!listLoading && !rows.length && (
-              <tr><td colSpan={7} className="muted" style={{ padding: 20 }}>ยังไม่มีผลงาน</td></tr>
+              <tr><td colSpan={8} className="muted" style={{ padding: 20 }}>ยังไม่มีผลงาน</td></tr>
             )}
           </tbody>
         </table>

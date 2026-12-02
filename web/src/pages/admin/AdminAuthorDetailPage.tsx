@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { AdminModal, AdminPageHeader } from '../../components/AdminModal';
 import { Badge } from '../../components/Badge';
+import { Cover } from '../../components/CoverCard';
 import { IconBack, IconExternalLink } from '../../components/icons';
 import { PillMenu } from '../../components/PillMenu';
 import { TextArea, TextInput } from '../../components/TextInput';
@@ -317,6 +318,7 @@ export function AdminAuthorDetailPage() {
         <table className="admin-table">
           <thead>
             <tr>
+              <th>ปก</th>
               <th>เรื่อง</th>
               <th>หมวด</th>
               <th>เรท</th>
@@ -328,6 +330,9 @@ export function AdminAuthorDetailPage() {
           <tbody>
             {works.map((w) => (
               <tr key={w.id}>
+                <td>
+                  <Cover work={w} className="admin-cover-thumb" />
+                </td>
                 <td>
                   <div style={{ fontWeight: 700 }}>{w.title}</div>
                   {w.slug ? (
@@ -367,7 +372,7 @@ export function AdminAuthorDetailPage() {
             ))}
             {!works.length && (
               <tr>
-                <td colSpan={6} className="muted" style={{ textAlign: 'center', padding: 24 }}>
+                <td colSpan={7} className="muted" style={{ textAlign: 'center', padding: 24 }}>
                   ยังไม่มีผลงาน
                 </td>
               </tr>

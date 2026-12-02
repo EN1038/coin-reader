@@ -2409,8 +2409,21 @@ export const realApi: CoinReaderApi = {
     const { data, error } = await sb().rpc('admin_list_author_works', { p_author: authorId });
     if (error) throw rpcErr(error.message);
     const rows = Array.isArray(data) ? (data as Array<Record<string, unknown>>) : [];
+    // admin_list_author_works does not return cover columns; admins can read works (RLS works_read).
+    const ids = rows.map((r) => String(r.id));
+    const covers = new Map<string, { cover_path: string | null; cover_url: string | null }>();
+    if (ids.length) {
+      const { data: coverRows } = await sb().from('works').select('id,cover_path,cover_url').in('id', ids);
+      for (const c of (coverRows ?? []) as Array<Record<string, unknown>>) {
+        covers.set(String(c.id), {
+          cover_path: c.cover_path ? String(c.cover_path) : null,
+          cover_url: c.cover_url ? String(c.cover_url) : null,
+        });
+      }
+    }
     const mapped = rows.map((row) => mapWriterWork({
       ...row,
+      ...(covers.get(String(row.id)) ?? {}),
       author_id: authorId,
       chapter_count: Number(row.chapter_count ?? 0),
     }, cats));

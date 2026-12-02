@@ -1198,6 +1198,9 @@ html[data-theme="dark"] .stars .off{color:#334155}
 .legal p,.legal li,.legal-body p,.legal-body li{margin-bottom:8px;color:var(--text-muted)}
 .legal ul,.legal-body ul{padding-left:20px}
 .legal-body img{display:block;max-width:100%;height:auto;margin:10px 0;border-radius:8px}
+/* Admin review: small cover thumbnail in works tables (reuses shared Cover) */
+.admin-cover-thumb{width:44px;margin:0}
+.admin-table .admin-cover-thumb .im{border-radius:4px}
 .legal strong,.legal-body strong{color:var(--text);font-weight:600}
 .legal .callout,.legal-body .callout{
   background:var(--note-bg);border:1px solid color-mix(in srgb, var(--accent-coin) 45%, var(--line));border-radius:var(--r-md);
