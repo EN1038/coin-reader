@@ -639,7 +639,6 @@ function mapPayoutIdentity(raw: unknown): WriterPayoutIdentity {
     address: String(r.address ?? ''),
     has_id_card: Boolean(r.has_id_card),
     has_bank_book: Boolean(r.has_bank_book),
-    has_signed_copy: Boolean(r.has_signed_copy),
     submitted_at: r.submitted_at ? String(r.submitted_at) : null,
   };
 }
@@ -2939,7 +2938,6 @@ export const realApi: CoinReaderApi = {
       p_address: input.address,
       p_id_card_path: input.id_card_path ?? null,
       p_bank_book_path: input.bank_book_path ?? null,
-      p_signed_copy_path: input.signed_copy_path ?? null,
     });
     if (error) throw toAppError(error, { scope: 'saveWriterPayoutIdentity' });
     return mapPayoutIdentity(data);

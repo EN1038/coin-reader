@@ -21,7 +21,7 @@ export interface ListWorksParams {
 }
 
 /** ประเภทเอกสารยืนยันตัวตนสำหรับถอนเงิน (ไม่มีเลขบัตรประชาชน) */
-export type PayoutDocKind = 'id_card' | 'bank_book' | 'signed_copy';
+export type PayoutDocKind = 'id_card' | 'bank_book';
 
 export interface WriterPayoutIdentity {
   complete: boolean;
@@ -31,7 +31,6 @@ export interface WriterPayoutIdentity {
   address: string;
   has_id_card: boolean;
   has_bank_book: boolean;
-  has_signed_copy: boolean;
   submitted_at: string | null;
 }
 
@@ -42,7 +41,6 @@ export interface WriterPayoutIdentityInput {
   address: string;
   id_card_path?: string | null;
   bank_book_path?: string | null;
-  signed_copy_path?: string | null;
 }
 
 export interface AdminAuthorIdentity {

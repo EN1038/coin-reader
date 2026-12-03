@@ -4,10 +4,9 @@ import type { AdminAuthorIdentity } from '../../lib/api';
 import { notifyError } from '../../lib/errors';
 import { api } from '../../lib/supabase';
 
-const DOC_ROWS: Array<{ key: 'id_card_path' | 'bank_book_path' | 'signed_copy_path'; label: string }> = [
+const DOC_ROWS: Array<{ key: 'id_card_path' | 'bank_book_path'; label: string }> = [
   { key: 'id_card_path', label: 'สำเนาบัตรประชาชน' },
   { key: 'bank_book_path', label: 'สำเนาสมุดบัญชีธนาคาร' },
-  { key: 'signed_copy_path', label: 'รูปเซ็นรับรองสำเนา' },
 ];
 
 /** การ์ดยืนยันตัวตนสำหรับการเงิน — ดูเอกสารผ่านลิงก์อายุสั้นเท่านั้น */
