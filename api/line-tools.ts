@@ -192,8 +192,20 @@ async function adminSyncMenu(body: { image_base64?: unknown }): Promise<Response
   const newId = String(created.data.richMenuId ?? '');
   if (!created.ok || !newId) {
     // สรุป payload ที่ส่งไป (ไม่มี token) ไว้ใน Vercel logs เพื่อตรวจสาเหตุ
-    console.error('LINE richmenu create failed', created.status, created.raw, JSON.stringify(payload));
-    return json(502, { error: 'LINE_API_FAILED', step: 'create', status: created.status, detail: lineDetail(created) });
+    // ทดสอบเพิ่ม (อ่านอย่างเดียว ไม่สร้าง/แก้ไขอะไรใน LINE): token เดียวกันเรียก endpoint อ่านได้หรือไม่
+    const probe = await lineFetch(token, 'https://api.line.me/v2/bot/info');
+    console.error(
+      'LINE richmenu create failed',
+      created.status,
+      created.raw,
+      JSON.stringify(payload),
+      'bot/info probe',
+      probe.status,
+      probe.raw,
+    );
+    const probeText = probe.raw ? ` ${probe.raw.replace(/\s+/g, ' ').slice(0, 80)}` : '';
+    const detail = `${lineDetail(created)} | ทดสอบ bot/info: HTTP ${probe.status}${probeText}`.slice(0, 400);
+    return json(502, { error: 'LINE_API_FAILED', step: 'create', status: created.status, detail });
   }
 
   const cleanup = () =>
