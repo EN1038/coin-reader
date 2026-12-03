@@ -438,6 +438,8 @@ export interface MockState {
   activityLog: ActivityLogEntry[];
   /** Active login devices keyed by user id (max 5) */
   devices: Record<string, UserDevice[]>;
+  /** เวลารีเซ็ตอุปกรณ์ล่าสุดของแต่ละบัญชี (ได้ 1 ครั้งทุก 90 วัน) */
+  deviceResets: Record<string, string>;
   /** Writer-blocked readers: authorId -> blocked user ids */
   writerBlocks: { author_id: string; blocked_user_id: string; note?: string | null; created_at: string }[];
   /** P5 tunables for special-deal top-up tube */
@@ -710,6 +712,7 @@ function defaultState(): MockState {
     notifications: [],
     activityLog: [],
     devices: {},
+    deviceResets: {},
   };
 }
 
@@ -773,6 +776,7 @@ function normalize(parsed: Partial<MockState>): MockState {
           parsed.authorsRegistry?.length ? parsed.authorsRegistry : base.authorsRegistry,
         ),
     devices: { ...base.devices, ...(parsed.devices ?? {}) },
+    deviceResets: { ...(parsed.deviceResets ?? {}) },
     writerBlocks: parsed.writerBlocks ?? base.writerBlocks ?? [],
     topupCycleSettings: {
       ...DEFAULT_TOPUP_CYCLE_SETTINGS,
@@ -855,6 +859,9 @@ function normalize(parsed: Partial<MockState>): MockState {
   }
   return ensureDemoBookshelf(merged);
 }
+
+/** รีเซ็ตอุปกรณ์ได้ 1 ครั้งทุก 90 วัน (ตรงกับ device_reset_cooldown_days ใน DB) */
+const DEVICE_RESET_COOLDOWN_MS = 90 * 24 * 60 * 60 * 1000;
 
 function load(): MockState {
   try {
@@ -1426,25 +1433,34 @@ export const mockDb = {
       .map((d) => ({ ...d, is_current: d.device_key === currentKey }));
   },
 
-  revokeDevice(deviceId: string): void {
+  deviceResetStatus(): { can_reset: boolean; reset_available_at: string | null } {
     const u = state.user;
     if (!u) throw new Error('UNAUTHORIZED');
-    const list = state.devices[u.id] ?? [];
-    const next = list.filter((d) => d.id !== deviceId);
-    if (next.length === list.length) throw new Error('NOT_FOUND');
-    state.devices[u.id] = next;
-    save(state);
+    const last = state.deviceResets[u.id];
+    if (!last) return { can_reset: true, reset_available_at: null };
+    const avail = +new Date(last) + DEVICE_RESET_COOLDOWN_MS;
+    if (avail <= Date.now()) return { can_reset: true, reset_available_at: null };
+    return { can_reset: false, reset_available_at: new Date(avail).toISOString() };
   },
 
-  revokeOtherDevices(keepKey: string): number {
+  /** รีเซ็ต = ออกจากทุกเครื่องอื่น (ต้องทำจากเครื่องในรายการ และยังไม่ถึง 90 วัน) */
+  revokeOtherDevices(keepKey: string): { revoked_count: number; reset_available_at: string | null } {
     const u = state.user;
     if (!u) throw new Error('UNAUTHORIZED');
     const list = state.devices[u.id] ?? [];
+    if (!list.some((d) => d.device_key === keepKey)) throw new Error('NOT_ON_DEVICE');
+    const status = this.deviceResetStatus();
+    if (!status.can_reset) throw new Error('DEVICE_RESET_COOLDOWN');
     const keep = list.filter((d) => d.device_key === keepKey);
     const revoked = list.length - keep.length;
     state.devices[u.id] = keep;
+    const at = nowIso();
+    state.deviceResets[u.id] = at;
     save(state);
-    return revoked;
+    return {
+      revoked_count: revoked,
+      reset_available_at: new Date(+new Date(at) + DEVICE_RESET_COOLDOWN_MS).toISOString(),
+    };
   },
 
   revokeCurrentDevice(deviceKey: string): void {

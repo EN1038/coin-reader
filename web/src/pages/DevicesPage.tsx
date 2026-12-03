@@ -13,11 +13,24 @@ import { evaluatePassword } from '../lib/passwordStrength';
 import type { UserDevice } from '../lib/types';
 import { notifyError, notifyCode } from '../lib/errors';
 
+type ResetStatus = { can_reset: boolean; reset_available_at: string | null };
+
+/** วันที่รูปแบบไทย (เขตเวลาไทย) สำหรับวันที่รีเซ็ตครั้งถัดไป */
+function formatResetDate(iso: string): string {
+  return new Date(iso).toLocaleDateString('th-TH', {
+    timeZone: 'Asia/Bangkok',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+}
+
 export function DevicesPage() {
   const { user, isMock } = useApp();
   const [rows, setRows] = useState<UserDevice[]>([]);
   const [loading, setLoading] = useState(true);
-  const [busyId, setBusyId] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [resetStatus, setResetStatus] = useState<ResetStatus | null>(null);
 
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -26,6 +39,19 @@ export function DevicesPage() {
 
   const strength = evaluatePassword(newPassword);
   const mismatch = confirmPassword.length > 0 && confirmPassword !== newPassword;
+
+  const loadResetStatus = useCallback(async () => {
+    if (!user || !api.deviceResetStatus) {
+      setResetStatus(null);
+      return;
+    }
+    try {
+      setResetStatus(await api.deviceResetStatus());
+    } catch (e) {
+      notifyError(e);
+      setResetStatus(null);
+    }
+  }, [user]);
 
   const load = useCallback(async () => {
     if (!user || !api.listDevices) {
@@ -42,7 +68,8 @@ export function DevicesPage() {
     } finally {
       setLoading(false);
     }
-  }, [user]);
+    void loadResetStatus();
+  }, [user, loadResetStatus]);
 
   useEffect(() => {
     void load();
@@ -100,40 +127,30 @@ export function DevicesPage() {
     }
   }
 
-  async function revokeOne(d: UserDevice) {
-    if (!api.revokeDevice || d.is_current) return;
-    if (!window.confirm(`ออกจากระบบบน “${d.label}” (${d.platform})?`)) return;
-    setBusyId(d.id);
-    try {
-      await api.revokeDevice(d.id);
-      toast.ok('ออกจากระบบอุปกรณ์นั้นแล้ว');
-      await load();
-    } catch (e) {
-      notifyError(e);
-    } finally {
-      setBusyId(null);
-    }
-  }
-
-  async function revokeOthers() {
+  // รีเซ็ต: ออกจากทุกเครื่องอื่น — ทำได้เฉพาะจากเครื่องในรายการ และ 1 ครั้งต่อ 90 วัน (ไม่มีการลบทีละเครื่อง)
+  async function resetOtherDevices() {
     if (!api.revokeOtherDevices) return;
     const others = rows.filter((d) => !d.is_current).length;
     if (others < 1) {
       toast.info('ไม่มีอุปกรณ์อื่นที่ต้องออก');
       return;
     }
-    if (!window.confirm(`ออกจากระบบทุกเครื่องยกเว้นอุปกรณ์นี้ (${others} เครื่อง)?`)) return;
-    setBusyId('all');
+    if (!window.confirm(`ออกจากระบบทุกเครื่องอื่น (${others} เครื่อง)?\n\nรีเซ็ตได้ 1 ครั้งทุก 90 วัน`)) return;
+    setBusy(true);
     try {
       const r = await api.revokeOtherDevices();
-      toast.ok(`ออกแล้ว ${r.revoked_count} เครื่อง`);
+      toast.ok(`ออกจากเครื่องอื่นแล้ว ${r.revoked_count} เครื่อง`);
       await load();
     } catch (e) {
       notifyError(e);
+      await loadResetStatus();
     } finally {
-      setBusyId(null);
+      setBusy(false);
     }
   }
+
+  const canReset = resetStatus?.can_reset === true;
+  const resetDate = resetStatus?.reset_available_at ? formatResetDate(resetStatus.reset_available_at) : null;
 
   return (
     <>
@@ -209,7 +226,14 @@ export function DevicesPage() {
       <section className="security-section">
         <div className="security-section-head">
           <h2>อุปกรณ์ที่เข้าสู่ระบบ</h2>
-          <p>บัญชีหนึ่งเข้าสู่ระบบได้สูงสุด {MAX_USER_DEVICES} เครื่อง — ป้องกันแชร์ไอดี</p>
+          <p>
+            บัญชีนี้เข้าสู่ระบบได้สูงสุด {MAX_USER_DEVICES} เครื่อง — เครื่องที่ 6 จะเข้าสู่ระบบไม่ได้เลย
+            <br />
+            หากต้องการออกจากเครื่องอื่น ให้กด “ออกจากทุกเครื่องอื่น” จากหนึ่งในเครื่องทั้ง 5 นี้ได้เพียงครั้งเดียวทุก 90 วัน
+            (ไม่สามารถลบทีละเครื่องได้)
+            <br />
+            หากทั้ง 5 เครื่องไม่สามารถใช้งานได้แล้ว กรุณาติดต่อแอดมินเพื่อยืนยันตัวตน
+          </p>
         </div>
 
         <div className="devices-head">
@@ -219,13 +243,18 @@ export function DevicesPage() {
           <button
             type="button"
             className="devices-logout-all"
-            disabled={busyId !== null || rows.filter((d) => !d.is_current).length === 0}
-            onClick={() => { void revokeOthers(); }}
+            disabled={busy || loading || !canReset || rows.filter((d) => !d.is_current).length === 0}
+            onClick={() => { void resetOtherDevices(); }}
           >
             <IconLogOut size={18} />
-            <span>ออกทั้งหมด</span>
+            <span>ออกจากทุกเครื่องอื่น</span>
           </button>
         </div>
+        {!loading && resetStatus && !canReset && resetDate && (
+          <p className="devices-count" style={{ marginTop: 8 }}>
+            รีเซ็ตได้อีกครั้งตั้งแต่วันที่ {resetDate}
+          </p>
+        )}
 
         <div className="devices-list">
           {loading && <div className="devices-empty">กำลังโหลด…</div>}
@@ -253,16 +282,6 @@ export function DevicesPage() {
                     </span>
                   </div>
                 </div>
-                {!d.is_current && (
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-sm devices-revoke"
-                    disabled={busyId !== null}
-                    onClick={() => { void revokeOne(d); }}
-                  >
-                    {busyId === d.id ? '…' : 'ออก'}
-                  </button>
-                )}
               </div>
             );
           })}

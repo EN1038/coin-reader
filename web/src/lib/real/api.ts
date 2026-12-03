@@ -26,7 +26,7 @@ import { COVER_DEFAULT } from '../brand';
 import { normalizeAgeRating } from '../ageRating';
 import { getShowAdultCatalog, workIsAdult } from '../adultCatalog';
 import { isAdultFromBirthDate, validateSignupBirthDate } from '../age';
-import { deviceRegisterPayload, getDeviceKey, MAX_USER_DEVICES } from '../device';
+import { deviceRegisterPayload, getDeviceKey } from '../device';
 import {
   decideAuthRead,
   isTransientAuthFailure,
@@ -625,18 +625,9 @@ async function enforceDeviceOrSignOut(): Promise<void> {
     await registerCurrentDevice();
   } catch (e) {
     if (isCode(e, 'AUTH-014')) {
-      let devices: UserDevice[] = [];
-      try {
-        devices = await listDevicesNow();
-      } catch {
-        // still throw limit even if list fails
-      }
-      throw new ApiError(
-        403,
-        'DEVICE_LIMIT',
-        `บัญชีนี้เข้าสู่ระบบครบ ${MAX_USER_DEVICES} อุปกรณ์แล้ว — เลือกเครื่องที่จะออกเพื่อใช้เครื่องนี้แทน`,
-        { limit: MAX_USER_DEVICES, devices },
-      );
+      // เครื่องที่ 6 เข้าไม่ได้: ออก session ของเบราว์เซอร์นี้ทันที (ไม่มีการเลือกเครื่องเพื่อแทนที่)
+      await sb().auth.signOut().catch(() => undefined);
+      throw appErr('AUTH-014', 403);
     }
     if (isCode(e, 'AUTH-015')) {
       await sb().auth.signOut().catch(() => undefined);
@@ -1104,49 +1095,28 @@ export const realApi: CoinReaderApi = {
     return listDevicesNow();
   },
 
-  async revokeDevice(deviceId) {
-    const { error } = await sb().rpc('revoke_user_device', { p_device_id: deviceId });
-    if (error) throw rpcErr(error, 'revokeDevice');
+  async deviceResetStatus() {
+    const { data, error } = await sb().rpc('my_device_reset_status');
+    if (error) throw rpcErr(error, 'deviceResetStatus');
+    const r = (data ?? {}) as Record<string, unknown>;
+    return {
+      can_reset: Boolean(r.can_reset),
+      reset_available_at: r.reset_available_at ? String(r.reset_available_at) : null,
+    };
   },
 
+  /** รีเซ็ต: ออกจากทุกเครื่องอื่น (ทำได้จากเครื่องในรายการ 5 เครื่อง และทุก 90 วันครั้งเดียว) */
   async revokeOtherDevices() {
     const { data, error } = await sb().rpc('revoke_other_user_devices', {
       p_keep_device_key: getDeviceKey(),
     });
     if (error) throw rpcErr(error, 'revokeOtherDevices');
-    const count = typeof data === 'object' && data && 'revoked_count' in data
-      ? Number((data as { revoked_count: number }).revoked_count)
-      : 0;
-    return { revoked_count: Number.isFinite(count) ? count : 0 };
-  },
-
-  async replaceDeviceSlot(revokeDeviceId) {
-    if (!revokeDeviceId) throw appErr('VAL-017', 400);
-    const p = deviceRegisterPayload();
-    // Prefer atomic RPC (0112): revoke chosen device + register this browser in one txn
-    const { error: swapErr } = await sb().rpc('replace_user_device_slot', {
-      p_revoke_device_id: revokeDeviceId,
-      p_device_key: p.device_key,
-      p_label: p.label,
-      p_platform: p.platform,
-      p_user_agent: p.user_agent,
-    });
-    if (swapErr) {
-      if (isMissingRpc(swapErr.message)) {
-        const { error: revErr } = await sb().rpc('revoke_user_device', { p_device_id: revokeDeviceId });
-        if (revErr) throw rpcErr(revErr, 'replaceDeviceSlot');
-        await registerCurrentDevice();
-      } else {
-        throw rpcErr(swapErr, 'replaceDeviceSlot');
-      }
-    }
-    const u = await mapUser();
-    if (!u) throw appErr('AUTH-003', 401);
-    return u;
-  },
-
-  async abortDeviceClaim() {
-    await sb().auth.signOut().catch(() => undefined);
+    const r = (data ?? {}) as Record<string, unknown>;
+    const count = Number(r.revoked_count ?? 0);
+    return {
+      revoked_count: Number.isFinite(count) ? count : 0,
+      reset_available_at: r.reset_available_at ? String(r.reset_available_at) : null,
+    };
   },
 
   async updateProfile(input) {

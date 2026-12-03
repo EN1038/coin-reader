@@ -147,13 +147,9 @@ export const mockApi: CoinReaderApi = {
         mockDb.registerDevice(deviceRegisterPayload());
       } catch (e) {
         if (e instanceof Error && e.message === 'DEVICE_LIMIT') {
-          const devices = mockDb.listDevices(getDeviceKey());
-          throw new ApiError(
-            403,
-            'DEVICE_LIMIT',
-            `บัญชีนี้เข้าสู่ระบบครบ ${MAX_USER_DEVICES} อุปกรณ์แล้ว — เลือกเครื่องที่จะออกเพื่อใช้เครื่องนี้แทน`,
-            { limit: MAX_USER_DEVICES, devices },
-          );
+          // เครื่องที่ 6 เข้าไม่ได้: ออก session ทันที (ไม่มีการเลือกเครื่องเพื่อแทนที่)
+          mockDb.logout();
+          throw new ApiError(403, 'DEVICE_LIMIT', `บัญชีนี้เข้าสู่ระบบครบ ${MAX_USER_DEVICES} เครื่องแล้ว`);
         }
         mockDb.logout();
         throw e;
@@ -186,13 +182,9 @@ export const mockApi: CoinReaderApi = {
         mockDb.registerDevice(deviceRegisterPayload());
       } catch (e) {
         if (e instanceof Error && e.message === 'DEVICE_LIMIT') {
-          const devices = mockDb.listDevices(getDeviceKey());
-          throw new ApiError(
-            403,
-            'DEVICE_LIMIT',
-            `บัญชีนี้เข้าสู่ระบบครบ ${MAX_USER_DEVICES} อุปกรณ์แล้ว — เลือกเครื่องที่จะออกเพื่อใช้เครื่องนี้แทน`,
-            { limit: MAX_USER_DEVICES, devices },
-          );
+          // เครื่องที่ 6 เข้าไม่ได้: ออก session ทันที (ไม่มีการเลือกเครื่องเพื่อแทนที่)
+          mockDb.logout();
+          throw new ApiError(403, 'DEVICE_LIMIT', `บัญชีนี้เข้าสู่ระบบครบ ${MAX_USER_DEVICES} เครื่องแล้ว`);
         }
         throw e;
       }
@@ -220,37 +212,21 @@ export const mockApi: CoinReaderApi = {
     return mockDb.listDevices(getDeviceKey());
   },
 
-  async revokeDevice(deviceId) {
+  async deviceResetStatus() {
     requireUser();
-    try {
-      mockDb.revokeDevice(deviceId);
-    } catch {
-      throw appErr('CNT-001', 404);
-    }
+    return mockDb.deviceResetStatus();
   },
 
+  /** รีเซ็ต = ออกจากทุกเครื่องอื่น (ลบทีละเครื่องไม่ได้) */
   async revokeOtherDevices() {
     requireUser();
-    const revoked_count = mockDb.revokeOtherDevices(getDeviceKey());
-    return { revoked_count };
-  },
-
-  async replaceDeviceSlot(revokeDeviceId) {
-    requireUser();
-    if (!revokeDeviceId) throw appErr('VAL-017', 400);
     try {
-      mockDb.revokeDevice(revokeDeviceId);
-    } catch {
-      throw appErr('CNT-001', 404);
+      return mockDb.revokeOtherDevices(getDeviceKey());
+    } catch (e) {
+      if (e instanceof Error && e.message === 'NOT_ON_DEVICE') throw appErr('AUTH-032', 403);
+      if (e instanceof Error && e.message === 'DEVICE_RESET_COOLDOWN') throw appErr('AUTH-033', 429);
+      throw e;
     }
-    mockDb.registerDevice(deviceRegisterPayload());
-    const u = mockDb.getState().user;
-    if (!u) throw appErr('AUTH-003', 401);
-    return u;
-  },
-
-  async abortDeviceClaim() {
-    mockDb.logout();
   },
 
   async updateProfile(input) {

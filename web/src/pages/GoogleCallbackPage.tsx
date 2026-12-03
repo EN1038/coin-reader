@@ -1,14 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { PageLoading } from '../components/PageLoading';
-import { DeviceLimitSheet } from '../components/DeviceLimitSheet';
 import { toast } from '../components/Toast';
 import { useApp } from '../context/AppContext';
-import { devicesFromLimitError } from '../lib/device';
-import { isCode, notifyCode, notifyError } from '../lib/errors';
+import { notifyCode, notifyError } from '../lib/errors';
 import { takeGoogleNext } from '../lib/googleLogin';
 import { api } from '../lib/supabase';
-import type { SessionUser, UserDevice } from '../lib/types';
+import type { SessionUser } from '../lib/types';
 
 /** ล้าง token/error ออกจาก URL หลังอ่านเสร็จ */
 function clearAuthParamsFromUrl() {
@@ -21,8 +19,6 @@ export function GoogleCallbackPage() {
   const { applySession } = useApp();
   const started = useRef(false);
   const nextRef = useRef('/');
-  const [limitDevices, setLimitDevices] = useState<UserDevice[] | null>(null);
-  const [claimBusy, setClaimBusy] = useState(false);
 
   function afterLogin(u: SessionUser) {
     // บัญชีจาก Google มีอีเมลจริงอยู่แล้ว แต่ยังต้องกรอกวันเกิดก่อนใช้งาน (ถ้ายังไม่มี)
@@ -63,20 +59,8 @@ export function GoogleCallbackPage() {
       await applySession(u);
       afterLogin(u);
     } catch (err) {
+      // AUTH-014 (เครื่องที่ 6) แสดงเป็นข้อความ และกลับไปหน้าเข้าสู่ระบบ (ไม่มีหน้าเลือกเครื่องแล้ว)
       clearAuthParamsFromUrl();
-      if (isCode(err, 'AUTH-014')) {
-        let devices = devicesFromLimitError(err);
-        if (!devices.length && api.listDevices) {
-          try {
-            devices = await api.listDevices();
-          } catch {
-            /* แสดงรายการว่าง */
-          }
-        }
-        setLimitDevices(devices);
-        toast.info('เลือกเครื่องที่จะออกจากระบบเพื่อใช้เครื่องนี้');
-        return;
-      }
       notifyError(err);
       nav(loginDest, { replace: true });
     }
@@ -89,47 +73,5 @@ export function GoogleCallbackPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  async function onPickDevice(deviceId: string) {
-    if (!api.replaceDeviceSlot) {
-      notifyCode('SYS-015');
-      return;
-    }
-    setClaimBusy(true);
-    try {
-      const u = await api.replaceDeviceSlot(deviceId);
-      await applySession(u);
-      setLimitDevices(null);
-      afterLogin(u);
-    } catch (err) {
-      notifyError(err);
-    } finally {
-      setClaimBusy(false);
-    }
-  }
-
-  async function onCancelClaim() {
-    setClaimBusy(true);
-    try {
-      await api.abortDeviceClaim?.();
-    } catch {
-      /* ไม่เป็นไร */
-    } finally {
-      setLimitDevices(null);
-      setClaimBusy(false);
-      nav('/auth/login', { replace: true });
-    }
-  }
-
-  return (
-    <>
-      <PageLoading label="กำลังเข้าสู่ระบบด้วย Google…" />
-      <DeviceLimitSheet
-        open={limitDevices !== null}
-        devices={limitDevices ?? []}
-        busy={claimBusy}
-        onPick={(id) => { void onPickDevice(id); }}
-        onCancel={() => { void onCancelClaim(); }}
-      />
-    </>
-  );
+  return <PageLoading label="กำลังเข้าสู่ระบบด้วย Google…" />;
 }
