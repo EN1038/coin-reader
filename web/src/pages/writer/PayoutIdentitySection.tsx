@@ -1,18 +1,23 @@
 import { useEffect, useState } from 'react';
 import { BirthDateField, type BirthDateValue } from '../../components/BirthDateField';
+import { FileDropZone } from '../../components/FileDropZone';
 import { TextArea, TextInput } from '../../components/TextInput';
 import { toast } from '../../components/Toast';
-import { IconUpload } from '../../components/icons';
-import type { PayoutDocKind, WriterPayoutIdentity } from '../../lib/api';
+import { PAYOUT_DOC_MAX_FILES, type PayoutDocKind, type WriterPayoutIdentity } from '../../lib/api';
 import { notifyCode, notifyError } from '../../lib/errors';
 import { prepareSlipImage } from '../../lib/slipImage';
 import { api } from '../../lib/supabase';
 
+const DOC_ACCEPT = ['image/jpeg', 'image/png', 'image/webp'] as const;
+
 /** เอกสาร 2 รายการที่ต้องแนบ (ไม่มีเลขบัตรประชาชน · ข้อความรับรองเซ็นกำกับบนสำเนาแต่ละใบ) */
-const DOCS: Array<{ kind: PayoutDocKind; label: string; done: 'has_id_card' | 'has_bank_book' }> = [
-  { kind: 'id_card', label: 'สำเนาบัตรประชาชน', done: 'has_id_card' },
-  { kind: 'bank_book', label: 'สำเนาสมุดบัญชีธนาคาร', done: 'has_bank_book' },
+const DOCS: Array<{ kind: PayoutDocKind; label: string; count: 'id_card_count' | 'bank_book_count' }> = [
+  { kind: 'id_card', label: 'สำเนาบัตรประชาชน', count: 'id_card_count' },
+  { kind: 'bank_book', label: 'สำเนาสมุดบัญชีธนาคาร', count: 'bank_book_count' },
 ];
+
+type DocFiles = Record<PayoutDocKind, File[]>;
+const NO_FILES: DocFiles = { id_card: [], bank_book: [] };
 
 /** ส่วนยืนยันตัวตนสำหรับถอนเงิน — อยู่ในหน้าตั้งค่าการถอน แยกการบันทึกจากช่องทางรับเงิน */
 export function PayoutIdentitySection() {
@@ -21,7 +26,7 @@ export function PayoutIdentitySection() {
   const [birth, setBirth] = useState<BirthDateValue>({ iso: '', ok: false, error: null, isAdult: false });
   const [phone, setPhone] = useState('');
   const [address, setAddress] = useState('');
-  const [files, setFiles] = useState<Partial<Record<PayoutDocKind, File>>>({});
+  const [files, setFiles] = useState<DocFiles>(NO_FILES);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -39,6 +44,10 @@ export function PayoutIdentitySection() {
     return () => { cancelled = true; };
   }, []);
 
+  function setKindFiles(kind: PayoutDocKind, next: File[]) {
+    setFiles((prev) => ({ ...prev, [kind]: next }));
+  }
+
   async function save() {
     if (!api.saveWriterPayoutIdentity || !api.uploadPayoutDocument) {
       notifyCode('SYS-015');
@@ -51,28 +60,33 @@ export function PayoutIdentitySection() {
     if (!birth.ok || !birth.iso) { notifyCode(birth.error ?? 'VAL-206'); return; }
     if (!/^0\d{8,9}$/.test(digits)) { notifyCode('VAL-205'); return; }
     if (ad.length < 10 || ad.length > 500) { notifyCode('PAY-207'); return; }
-    const missing = DOCS.filter((d) => !files[d.kind] && !identity?.[d.done]);
+    const missing = DOCS.filter((d) => files[d.kind].length === 0 && !(identity?.[d.count] ?? 0));
     if (missing.length) { notifyCode('VAL-173'); return; }
 
     setBusy(true);
     try {
-      const paths: Partial<Record<PayoutDocKind, string>> = {};
+      // รายการที่เลือกไฟล์ใหม่ → อัปโหลดทีละไฟล์แล้วแทนที่ทั้งชุด · รายการที่ไม่เลือก → ใช้ไฟล์เดิม
+      const paths: Record<PayoutDocKind, string[] | null> = { id_card: null, bank_book: null };
       for (const d of DOCS) {
-        const f = files[d.kind];
-        if (!f) continue;
-        const blob = await prepareSlipImage(f);
-        paths[d.kind] = await api.uploadPayoutDocument(d.kind, blob);
+        const list = files[d.kind];
+        if (list.length === 0) continue;
+        const uploaded: string[] = [];
+        for (const f of list) {
+          const blob = await prepareSlipImage(f);
+          uploaded.push(await api.uploadPayoutDocument(d.kind, blob));
+        }
+        paths[d.kind] = uploaded;
       }
       const next = await api.saveWriterPayoutIdentity({
         legal_name: nm,
         birth_date: birth.iso,
         phone: digits,
         address: ad,
-        id_card_path: paths.id_card ?? null,
-        bank_book_path: paths.bank_book ?? null,
+        id_card_paths: paths.id_card,
+        bank_book_paths: paths.bank_book,
       });
       setIdentity(next);
-      setFiles({});
+      setFiles(NO_FILES);
       toast.ok(next.complete ? 'บันทึกยืนยันตัวตนแล้ว ถอนเงินได้ตามปกติ' : 'บันทึกแล้ว กรุณาแนบเอกสารให้ครบ');
     } catch (e) {
       notifyError(e, { scope: 'payoutIdentity' });
@@ -130,27 +144,32 @@ export function PayoutIdentitySection() {
       </div>
 
       <div className="wp-form-grid" style={{ marginTop: 12 }}>
-        {DOCS.map((d) => (
-          <div className="field wp-field-full" key={d.kind}>
-            <label className="slip-drop">
-              <span className="slip-drop-label">
-                <IconUpload size={18} />
-                <span>
-                  {files[d.kind]?.name
-                    ?? (identity?.[d.done] ? `${d.label} · อัปโหลดแล้ว (เลือกใหม่เพื่อเปลี่ยน)` : d.label)}
-                </span>
-              </span>
-              <input
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  if (f) setFiles((prev) => ({ ...prev, [d.kind]: f }));
+        {DOCS.map((d) => {
+          const uploaded = identity?.[d.count] ?? 0;
+          return (
+            <div className="field wp-field-full" key={d.kind}>
+              <FileDropZone
+                files={files[d.kind]}
+                onChange={(next) => setKindFiles(d.kind, next)}
+                onReject={(reason) => {
+                  if (reason === 'type') notifyCode('UPL-002');
+                  else notifyCode('VAL-207', { max: PAYOUT_DOC_MAX_FILES });
                 }}
+                accept={DOC_ACCEPT}
+                maxFiles={PAYOUT_DOC_MAX_FILES}
+                label={d.label}
+                disabled={busy}
               />
-            </label>
-          </div>
-        ))}
+              {uploaded > 0 && (
+                <p className="hint" style={{ margin: '6px 0 0' }}>
+                  {files[d.kind].length > 0
+                    ? `จะแทนที่ไฟล์เดิมที่อัปโหลดไว้ ${uploaded} ไฟล์`
+                    : `อัปโหลดแล้ว ${uploaded} ไฟล์ · เลือกไฟล์ใหม่เพื่อแทนที่ทั้งชุด`}
+                </p>
+              )}
+            </div>
+          );
+        })}
       </div>
 
       <div className="wp-modal-actions" style={{ marginTop: 12 }}>
