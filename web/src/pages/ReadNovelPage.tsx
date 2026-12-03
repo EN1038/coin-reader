@@ -9,7 +9,7 @@ import { useTheme } from '../context/ThemeContext';
 import { CommentThread } from '../components/CommentThread';
 import { PageLoading } from '../components/PageLoading';
 import { ReaderAccessGate, type ReaderGateKind } from '../components/ReaderAccessGate';
-import { isCountryAllowed, isFreeEpisode, needsPhoneVerify, readPathFor } from '../lib/access';
+import { isCountryAllowed, isFreeEpisode, readPathFor } from '../lib/access';
 import { detectCountryCode } from '../lib/countries';
 import { useReadingProgress } from '../hooks/useReadingProgress';
 import { useQualifiedReadReporter } from '../hooks/useQualifiedReadReporter';
@@ -56,11 +56,6 @@ export function ReadNovelPage() {
           setGate('country_blocked');
           return;
         }
-        if (needsPhoneVerify(w, user)) {
-          setGate(user ? 'need_phone' : 'need_login');
-          return;
-        }
-
         const free = isFreeEpisode(w, c);
         const unlocked = await api.isChapterUnlocked(chapterId);
         if (cancelled) return;

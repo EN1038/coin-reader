@@ -7,7 +7,6 @@ import { ERRORS } from '../lib/errors';
 export type ReaderGateKind =
   | 'need_login'
   | 'need_unlock'
-  | 'need_phone'
   | 'country_blocked'
   /** Auto-unlock on, but Gold not enough for this chapter */
   | 'need_coins'
@@ -28,7 +27,6 @@ type Props = {
 const TITLE: Record<ReaderGateKind, string> = {
   need_login: 'ต้องสมัครหรือเข้าสู่ระบบ',
   need_unlock: 'ตอนนี้ต้องใช้ Gold',
-  need_phone: 'ต้องยืนยันเบอร์มือถือ',
   country_blocked: 'ไม่สามารถเข้าถึงเนื้อหานี้ได้',
   need_coins: 'Gold ไม่พอ',
   auto_limit: 'วงเงินปลดล็อกอัตโนมัติหมดแล้ว',
@@ -38,7 +36,6 @@ const TITLE: Record<ReaderGateKind, string> = {
 const DEFAULT_BODY: Record<ReaderGateKind, string> = {
   need_login: 'ตอนฟรีอ่านได้โดยไม่สมัคร · ตอนเสียเหรียญต้องเข้าสู่ระบบก่อนจึงจะปลดล็อกได้',
   need_unlock: 'บัญชีนี้ยังไม่ได้ปลดล็อกตอนนี้ — กลับไปหน้าเรื่องเพื่อใช้ Gold',
-  need_phone: 'Creator กำหนดให้นักอ่านยืนยันเบอร์ก่อนเข้าอ่าน — กลับไปหน้าเรื่องเพื่อยืนยัน',
   country_blocked: ERRORS['PERM-009'].th,
   need_coins: 'ยอด Gold ไม่พอสำหรับตอนนี้ — เติม Gold แล้วกลับมาอ่านต่อได้',
   auto_limit: 'ถึงวงเงินปลดล็อกอัตโนมัติที่ตั้งไว้แล้ว — ปิดแล้วเปิดใหม่เพื่อตั้งวงเงินใหม่',
@@ -72,7 +69,7 @@ export function ReaderAccessGate({ kind, work, chapter, message, readerClass, ex
             <Link className="btn btn-ghost btn-block" to="/auth/signup">สมัครสมาชิก</Link>
           </>
         )}
-        {(kind === 'need_unlock' || kind === 'need_phone') && work && (
+        {kind === 'need_unlock' && work && (
           <Link className="btn btn-primary btn-block" to={seriesHref}>ไปที่หน้าเรื่อง</Link>
         )}
         {kind === 'need_coins' && (

@@ -12,6 +12,8 @@ interface AppCtx {
   /** Gold — reader spendable (alias kept as balance) */
   balance: number;
   gold: number;
+  /** ส่วนของ gold ที่เป็นเหรียญฟรี (หมดอายุได้ ใช้ทิปไม่ได้) */
+  freeGold: number;
   diamond: number;
   loading: boolean;
   isMock: boolean;
@@ -36,6 +38,7 @@ const Ctx = createContext<AppCtx | null>(null);
 export function AppProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<SessionUser | null>(null);
   const [gold, setGold] = useState(0);
+  const [freeGold, setFreeGold] = useState(0);
   const [diamond, setDiamond] = useState(0);
   const [loading, setLoading] = useState(true);
   const balance = gold;
@@ -51,14 +54,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setUser(next);
   }, []);
 
-  const applyWallet = useCallback((w: { gold?: number; diamond?: number; balance?: number }) => {
+  const applyWallet = useCallback((w: { gold?: number; diamond?: number; balance?: number; free_gold?: number }) => {
     const g = w.gold ?? w.balance ?? 0;
     setGold(g);
+    setFreeGold(Math.min(w.free_gold ?? 0, g));
     setDiamond(w.diamond ?? 0);
   }, []);
 
   const clearWallet = useCallback(() => {
     setGold(0);
+    setFreeGold(0);
     setDiamond(0);
   }, []);
 
@@ -195,10 +200,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo(
     () => ({
-      user, balance, gold, diamond, loading, isMock: isMockMode,
+      user, balance, gold, freeGold, diamond, loading, isMock: isMockMode,
       refresh, login, signup, applySession, logout, setBalance, setGold, setDiamond,
     }),
-    [user, balance, gold, diamond, loading, refresh, login, signup, applySession, logout],
+    [user, balance, gold, freeGold, diamond, loading, refresh, login, signup, applySession, logout],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

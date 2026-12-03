@@ -40,7 +40,7 @@ type DetailTab = 'chapters' | 'reviews';
 export function SeriesPage() {
   const { slug } = useParams();
   const nav = useNavigate();
-  const { user, setBalance, refresh, applySession } = useApp();
+  const { user, setBalance, refresh, gold, freeGold } = useApp();
   const [work, setWork] = useState<Work | null>(null);
   const [chapters, setChapters] = useState<Chapter[]>([]);
   const [related, setRelated] = useState<Work[]>([]);
@@ -137,16 +137,12 @@ export function SeriesPage() {
     return work.kind === 'manga' ? `/read/manga/${work.id}/${c.id}` : `/read/novel/${work.id}/${c.id}`;
   }
 
-  const { canAccess, gate: accessGate } = useWorkAccessGate(work, user);
+  const { canAccess, gate: accessGate } = useWorkAccessGate(work);
 
   function openChapter(c: Chapter) {
     if (!work) return;
     if (!canAccess) {
-      if (accessGate === 'phone' && !user) {
-        nav(`/auth/login?next=/works/${work.slug}`);
-        return;
-      }
-      notifyCode(accessGate === 'country' ? 'PERM-009' : 'PERM-010');
+      notifyCode('PERM-009');
       return;
     }
     const state = episodeState(work, c, { unlocked: purchased[c.id], following: inShelf });
@@ -291,11 +287,7 @@ export function SeriesPage() {
       </nav>
 
       {accessGate ? (
-        <WorkAccessGatePanel
-          kind={accessGate}
-          user={user}
-          onVerified={(next) => { void applySession(next); }}
-        />
+        <WorkAccessGatePanel kind={accessGate} />
       ) : null}
 
       <section className="cm-detail-hero">
@@ -647,6 +639,11 @@ export function SeriesPage() {
               <p className="muted" style={{ fontSize: 13, margin: '8px 0 14px' }}>
                 ใช้ Gold ในบัญชี · คืนไม่ได้ · Creator ได้เป็น Diamond หลังหักค่าคอม
               </p>
+              {freeGold > 0 && (
+                <p className="muted" style={{ fontSize: 13, margin: '-6px 0 14px' }}>
+                  เหรียญฟรีใช้สนับสนุนไม่ได้ · สนับสนุนได้เฉพาะ Gold ที่เติมเอง ({Math.max(gold - freeGold, 0)} Gold)
+                </p>
+              )}
               <div className="tip-grid">
                 {TIP_AMOUNTS.map((n) => (
                   <button key={n} type="button" className={tipAmount === n ? 'on' : undefined} onClick={() => setTipAmount(n)}>

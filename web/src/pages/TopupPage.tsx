@@ -10,6 +10,10 @@ import { TopupCycleBar } from '../components/TopupCycleBar';
 import { useApp } from '../context/AppContext';
 import { useSiteAsset } from '../context/SiteAssetsContext';
 import { toast } from '../components/Toast';
+import { IconDownload, IconUpload } from '../components/icons';
+import { TextInput } from '../components/TextInput';
+import { downloadQrImage, qrFilename } from '../lib/qrImage';
+import { prepareSlipImage } from '../lib/slipImage';
 import {
   clearPendingOmiseTopup,
   createOmisePromptPayCharge,
@@ -78,6 +82,14 @@ export function TopupPage() {
   const [countdown, setCountdown] = useState<string | null>(null);
   const [restoring, setRestoring] = useState(false);
   const [cycle, setCycle] = useState<TopupCycleStatusInfo | null>(null);
+  const [savingQr, setSavingQr] = useState(false);
+  // สลิปหลักฐาน (โหมดจริง): แนบเผื่อจ่ายแล้วเหรียญไม่เข้า ให้ทีมงานตรวจย้อนหลัง
+  const [evFile, setEvFile] = useState<File | null>(null);
+  const [evPreview, setEvPreview] = useState('');
+  const [evNote, setEvNote] = useState('');
+  const [evBusy, setEvBusy] = useState(false);
+  const [evSent, setEvSent] = useState(0);
+  const [evInputKey, setEvInputKey] = useState(0);
   const [ref] = useState(() => `SM${Date.now().toString().slice(-8)}`);
   const pollTimerRef = useRef<number | null>(null);
   const pollFailRef = useRef(0);
@@ -277,6 +289,55 @@ export function TopupPage() {
     setSlipName(file?.name ?? '');
     if (slipUrl) URL.revokeObjectURL(slipUrl);
     setSlipUrl(file ? URL.createObjectURL(file) : '');
+  }
+
+  function pickEvidence(file: File | undefined) {
+    setEvPreview((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return file ? URL.createObjectURL(file) : '';
+    });
+    setEvFile(file ?? null);
+  }
+
+  async function sendEvidence() {
+    if (!live || evBusy) return;
+    if (!evFile) {
+      notifyCode('PAY-016');
+      return;
+    }
+    if (!api.submitTopupSlip) {
+      notifyCode('SYS-015');
+      return;
+    }
+    setEvBusy(true);
+    try {
+      const blob = await prepareSlipImage(evFile);
+      await api.submitTopupSlip({ payment_id: live.paymentId, file: blob, note: evNote });
+      setEvSent((n) => n + 1);
+      pickEvidence(undefined);
+      setEvNote('');
+      setEvInputKey((k) => k + 1);
+      toast.ok('ส่งสลิปแล้ว ทีมงานจะตรวจสอบให้ หากชำระสำเร็จ Gold จะเข้าอัตโนมัติ');
+    } catch (e) {
+      notifyError(e, { scope: 'topup' });
+    } finally {
+      setEvBusy(false);
+    }
+  }
+
+  async function saveQr(src: string, amountThb: number, refCode: string) {
+    if (!src || savingQr) return;
+    setSavingQr(true);
+    try {
+      const asPng = await downloadQrImage(src, qrFilename({ amountThb, ref: refCode }));
+      toast.ok(asPng
+        ? 'บันทึกภาพ QR แล้ว เปิดแอปธนาคารแล้วเลือกสแกนจากรูปภาพได้เลย'
+        : 'บันทึกไฟล์ QR แล้ว');
+    } catch {
+      notifyCode('PAY-107');
+    } finally {
+      setSavingQr(false);
+    }
   }
 
   function startPoll(paymentId: string, chargeId: string, paidCoins: number, packBonus: number) {
@@ -563,6 +624,23 @@ export function TopupPage() {
                   ) : (
                     <p className="muted">{qrExpired ? 'QR หมดอายุแล้ว — สร้างใหม่ด้านล่าง' : 'กำลังโหลด QR…'}</p>
                   )}
+                  {qrSrc && !qrExpired && (
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm qr-save-btn"
+                      disabled={savingQr}
+                      onClick={() => {
+                        void saveQr(
+                          qrSrc,
+                          payAmount ?? 0,
+                          omisePath && live ? (live.chargeId || live.paymentId.slice(0, 8)) : ref,
+                        );
+                      }}
+                    >
+                      <IconDownload size={18} />
+                      <span>{savingQr ? 'กำลังบันทึก…' : 'บันทึกภาพ QR'}</span>
+                    </button>
+                  )}
                   <p>จำนวน <strong>{(payAmount ?? 0).toLocaleString('th-TH')} บาท</strong></p>
                   {omisePath && live ? (
                     <p className="muted">รหัสอ้างอิง {live.chargeId || live.paymentId.slice(0, 8)}</p>
@@ -607,6 +685,47 @@ export function TopupPage() {
                       </label>
                       {slipUrl && <img className="slip-preview" src={slipUrl} alt="ตัวอย่างสลิปที่เลือก" />}
                     </>
+                  )}
+                  {omisePath && live && (
+                    <div className="slip-evidence">
+                      <h3>โอนแล้วแต่ Gold ยังไม่เข้า?</h3>
+                      <p className="muted">
+                        แนบสลิปไว้เป็นหลักฐาน ทีมงานจะตรวจสอบย้อนหลังให้ ·
+                        หากระบบตรวจพบการชำระ Gold จะเข้าอัตโนมัติอยู่แล้ว
+                      </p>
+                      <label className="slip-drop">
+                        <span className="slip-drop-label">
+                          <IconUpload size={18} />
+                          <span>{evFile ? evFile.name : 'เลือกรูปสลิป (JPEG / PNG / WebP)'}</span>
+                        </span>
+                        <input
+                          key={evInputKey}
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp"
+                          onChange={(e) => pickEvidence(e.target.files?.[0])}
+                        />
+                      </label>
+                      {evPreview && <img className="slip-preview" src={evPreview} alt="ตัวอย่างสลิปที่เลือก" />}
+                      <TextInput
+                        value={evNote}
+                        onChange={(e) => setEvNote(e.target.value)}
+                        placeholder="หมายเหตุถึงทีมงาน (ไม่บังคับ)"
+                        maxLength={500}
+                        aria-label="หมายเหตุสลิป"
+                      />
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm slip-evidence-send"
+                        disabled={evBusy || !evFile}
+                        onClick={() => { void sendEvidence(); }}
+                      >
+                        <IconUpload size={18} />
+                        <span>{evBusy ? 'กำลังส่งสลิป…' : 'ส่งสลิป'}</span>
+                      </button>
+                      {evSent > 0 && (
+                        <p className="muted">ส่งสลิปแล้ว {evSent} ใบ · รหัสอ้างอิง {live.chargeId || live.paymentId.slice(0, 8)}</p>
+                      )}
+                    </div>
                   )}
                 </section>
               )}

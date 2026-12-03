@@ -50,6 +50,12 @@ export interface CoinReaderApi {
   adminListLedger?(limit?: number): Promise<AdminLedgerRow[]>;
   /** Soft-launch payment / pack topup records (basis for future gateway refunds) */
   adminListPayments?(limit?: number): Promise<AdminPaymentRow[]>;
+  /** แนบสลิปโอนเงินเป็นหลักฐานของรายการเติม (โหมดจริงเท่านั้น) */
+  submitTopupSlip?(input: { payment_id: string; file: Blob; note?: string }): Promise<string>;
+  adminListTopupSlips?(input?: { status?: 'new' | 'reviewed' | ''; limit?: number }): Promise<AdminTopupSlipRow[]>;
+  adminReviewTopupSlip?(id: string): Promise<void>;
+  /** URL ชั่วคราวสำหรับเปิดสลิป (private bucket) */
+  adminTopupSlipUrl?(storagePath: string): Promise<string>;
   getLegalPage?(id: import('./types').LegalPageId): Promise<import('./types').LegalPageDoc | null>;
   adminListLegalPages?(): Promise<import('./types').LegalPageDoc[]>;
   adminUpsertLegalPage?(input: {
@@ -237,7 +243,6 @@ export interface CoinReaderApi {
   getWriterWork(workId: string): Promise<WriterWork>;
   saveWriterWork(input: SaveWriterWorkInput): Promise<WriterWork>;
   saveWriterWorkAccess?(input: SaveWriterWorkAccessInput): Promise<WriterWork>;
-  verifyReaderPhone?(phone: string): Promise<{ phone: string; phone_verified_at: string }>;
   listWriterChapters(workId: string): Promise<WriterChapter[]>;
   /** Batch list chapters for many works (lite — no page signed URLs). */
   listWriterChaptersByWorkIds?(workIds: string[]): Promise<Record<string, WriterChapter[]>>;
@@ -491,8 +496,28 @@ export interface CoinReaderApi {
     code: string;
     gold: number;
     transaction_id: string;
+    /** ยอดใช้ได้รวม (เหรียญที่เติมเอง + เหรียญฟรี) */
     balance: number;
+    /** โค้ดแจก Gold ให้เป็นเหรียญฟรี (หมดอายุได้) */
+    free?: boolean;
+    expires_at?: string | null;
+    expiry_days?: number;
   }>;
+  /** ล็อตเหรียญฟรีของฉัน (ยอด/วันหมดอายุ/สถานะ) */
+  myFreeCoins?(): Promise<{ balance: number; nearest_expires_at: string | null; lots: import('./types').FreeCoinLot[] }>;
+  adminFreeCoinSummary?(): Promise<AdminFreeCoinSummary>;
+  adminListFreeCoinSpends?(input?: { limit?: number; search?: string }): Promise<AdminFreeCoinSpendRow[]>;
+  adminListFreeCoinLots?(input?: { status?: 'active' | 'used' | 'expired' | ''; limit?: number }): Promise<AdminFreeCoinLotRow[]>;
+  adminSetFreeCoinExpiryDays?(days: number): Promise<number>;
+  /** กวาดเหรียญหมดอายุทั้งระบบลง ledger — คืนจำนวนเหรียญที่ตัด */
+  adminExpireFreeCoins?(): Promise<number>;
+  /** เมลแจ้งเตือน: สรุปจำนวนที่ส่ง (ช่วงเวลา ISO, to = ไม่รวม) */
+  adminEmailSummary?(range?: { from?: string; to?: string }): Promise<AdminEmailSummary>;
+  adminListEmailLog?(filter?: AdminEmailLogFilter): Promise<{ total: number; rows: AdminEmailLogRow[] }>;
+  adminListEmailTypes?(): Promise<AdminEmailType[]>;
+  adminSetEmailTypeEnabled?(key: string, enabled: boolean): Promise<void>;
+  /** ส่งซ้ำเมลที่ล้มเหลว (เข้าคิวใหม่) */
+  adminRetryEmail?(id: string): Promise<void>;
   writerAchievement?(authorId?: string): Promise<import('./types').WriterAchievementInfo>;
   readerAchievement?(): Promise<import('./types').ReaderAchievementInfo>;
   notifyWriterChapterIssue?(input: {
@@ -696,6 +721,133 @@ export interface AdminPaymentRow {
   amount_thb: number;
   transaction_id: string | null;
   created_at: string;
+}
+
+/** สรุปเหรียญฟรี (แยกจากการเงินหลัก — ไม่นับเป็นกำไร) */
+export interface AdminFreeCoinSummary {
+  expiry_days: number;
+  granted_total: number;
+  granted_lots: number;
+  granted_users: number;
+  spent_total: number;
+  spent_count: number;
+  spent_users: number;
+  expired_total: number;
+  outstanding_total: number;
+  /** ค่าคอมของเราจากเหรียญฟรี — ไม่รวมอยู่ใน platform_revenue จึงห้ามนับเป็นกำไร */
+  fee_not_counted_total: number;
+  /** ไดมอนด์ที่ครีเอเตอร์ได้จากเหรียญฟรี = เงินจริงที่ต้องจ่าย → หักออกจากกำไร */
+  creator_cost_total: number;
+  platform_revenue_total: number;
+  profit_after_free_cost: number;
+}
+
+export interface AdminFreeCoinSpendRow {
+  id: string;
+  user_id: string;
+  email: string;
+  display_name: string;
+  kind: 'chapter' | 'work' | 'auto';
+  price: number;
+  free_used: number;
+  paid_used: number;
+  writer_amount: number;
+  fee_amount: number;
+  author_name: string;
+  work_title: string;
+  chapter_title: string;
+  chapter_number: number | null;
+  allocations: Array<{ lot_id: string; source_ref: string; amount: number }>;
+  created_at: string;
+}
+
+export interface AdminFreeCoinLotRow {
+  id: string;
+  user_id: string;
+  email: string;
+  display_name: string;
+  source_ref: string;
+  amount: number;
+  remaining: number;
+  expired_amount: number;
+  spent_amount: number;
+  expiry_days: number;
+  granted_at: string;
+  expires_at: string;
+  status: 'active' | 'used' | 'expired';
+}
+
+export type AdminEmailStatus = 'queued' | 'sending' | 'sent' | 'failed' | 'skipped';
+
+export interface AdminEmailSummary {
+  total: number;
+  sent: number;
+  failed: number;
+  /** รอส่ง + กำลังส่ง */
+  queued: number;
+  /** ถูกข้ามเพราะแอดมินปิดประเภทนี้ไว้ */
+  skipped: number;
+  unique_recipients: number;
+  by_type: Array<{ type_key: string; label: string; total: number; sent: number; failed: number; skipped: number }>;
+}
+
+export interface AdminEmailLogFilter {
+  /** ISO — เริ่ม (รวม) */
+  from?: string;
+  /** ISO — สิ้นสุด (ไม่รวม) */
+  to?: string;
+  type?: string;
+  status?: AdminEmailStatus | '';
+  /** ค้นชื่อ/อีเมลผู้รับ */
+  search?: string;
+  limit?: number;
+  offset?: number;
+}
+
+export interface AdminEmailLogRow {
+  id: string;
+  type_key: string;
+  type_label: string;
+  user_id: string;
+  recipient_email: string;
+  recipient_name: string;
+  subject: string;
+  status: AdminEmailStatus;
+  attempts: number;
+  last_error: string;
+  created_at: string;
+  sent_at: string | null;
+}
+
+export interface AdminEmailType {
+  key: string;
+  label: string;
+  description: string;
+  category: string;
+  enabled: boolean;
+  /** ฟังก์ชันหลัก — ปิดไม่ได้ */
+  locked: boolean;
+  sort: number;
+  updated_at: string;
+}
+
+export interface AdminTopupSlipRow {
+  id: string;
+  user_id: string;
+  email: string;
+  display_name: string;
+  payment_id: string | null;
+  charge_id: string;
+  /** สถานะรายการชำระ: pending / successful / failed / expired — successful แปลว่า Gold เข้าแล้ว */
+  payment_status: string;
+  amount_thb: number;
+  coins: number;
+  pack_name: string;
+  storage_path: string;
+  note: string;
+  status: 'new' | 'reviewed';
+  created_at: string;
+  reviewed_at: string | null;
 }
 
 export interface GoldPromoCodeRow {

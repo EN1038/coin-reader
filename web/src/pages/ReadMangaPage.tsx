@@ -19,7 +19,7 @@ import { CommentThread } from '../components/CommentThread';
 import { MangaStripPage } from '../components/MangaStripPage';
 import { PageLoading } from '../components/PageLoading';
 import { ReaderAccessGate, type ReaderGateKind } from '../components/ReaderAccessGate';
-import { isFreeEpisode, isCountryAllowed, needsPhoneVerify, readPathFor, seriesPathFor } from '../lib/access';
+import { isFreeEpisode, isCountryAllowed, readPathFor, seriesPathFor } from '../lib/access';
 import { detectCountryCode } from '../lib/countries';
 import { useReadingProgress } from '../hooks/useReadingProgress';
 import { useQualifiedReadReporter } from '../hooks/useQualifiedReadReporter';
@@ -72,11 +72,6 @@ export function ReadMangaPage() {
           setGate('country_blocked');
           return;
         }
-        if (needsPhoneVerify(w, user)) {
-          setGate(user ? 'need_phone' : 'need_login');
-          return;
-        }
-
         const free = isFreeEpisode(w, c);
         const unlocked = await api.isChapterUnlocked(chapterId);
         if (cancelled) return;

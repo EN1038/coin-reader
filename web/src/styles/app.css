@@ -343,6 +343,11 @@ button{cursor:pointer}
 .wallet-bal-value{font-size:28px;line-height:1}
 .wallet-bal-value .coin-amount{font-size:28px;gap:8px;align-items:center;line-height:1}
 .wallet-bal-value .coin-amount-img{width:28px;height:28px;display:block}
+.wallet-free-split{list-style:none;margin:12px 0 4px;padding:10px 12px;border-radius:12px;background:var(--surface-2);display:grid;gap:6px;font-size:13px}
+.wallet-free-split li{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.wallet-free-split .wallet-free-exp{display:block;font-size:12px;color:var(--muted)}
+.kind-tag.free-lot-active{background:var(--ok-bg);color:var(--ok)}
+.kind-tag.free-lot-expired{background:var(--danger-bg,var(--surface-2));color:var(--danger)}
 .wallet-bal-card .btn{min-height:42px;display:inline-flex;align-items:center;justify-content:center;gap:4px}
 .wallet-meta-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:14px 0 0}
 .wallet-meta-chip{
@@ -5556,9 +5561,17 @@ html[data-theme='dark'] .cm-detail-stars .ic-star-off,
   background:transparent;
 }
 .qr-card h2{font-size:16px}
+.qr-card .qr-save-btn{display:inline-flex;align-items:center;gap:6px;margin:10px auto 4px}
 .slip-drop{display:block;margin-top:12px;padding:14px;border:1px dashed var(--line);border-radius:12px;cursor:pointer}
 .slip-drop input{display:block;margin-top:8px;max-width:100%}
 .slip-preview{max-height:160px;margin:8px auto;border-radius:8px}
+.slip-drop-label{display:inline-flex;align-items:center;gap:8px;max-width:100%}
+.slip-drop-label > span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.slip-evidence{margin-top:16px;padding-top:16px;border-top:1px dashed var(--line);display:grid;gap:8px;text-align:left}
+.slip-evidence h3{font-size:14px;margin:0}
+.slip-evidence p{margin:0;font-size:12px;line-height:1.5}
+.slip-evidence .slip-drop{margin-top:0}
+.slip-evidence .slip-evidence-send{justify-self:start;display:inline-flex;align-items:center;gap:6px}
 .pay-bar{padding:12px 16px 20px}
 .comment-block{padding:20px 16px 8px}
 .comment-head{
@@ -5777,6 +5790,10 @@ html[data-theme='dark'] .cm-detail-stars .ic-star-off,
   }
   /* Bottom nav already has Profile — drop header avatar on phone */
   .site-header .avatar-btn{display:none}
+  /* Notification panel: span the phone width under the header instead of hanging off the bell (would be cut off at the left edge) */
+  .notify-pop{
+    position:fixed;top:72px;left:12px;right:12px;width:auto;max-height:calc(100dvh - 88px);overflow:auto;
+  }
   .adult-nav-wide{display:none}
   .adult-nav-compact{display:inline-flex;align-items:center;justify-content:center}
   .header-coin-card{min-height:32px;padding:1px}

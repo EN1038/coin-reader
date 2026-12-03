@@ -115,8 +115,6 @@ export function WriterWorkForm({
   const [workStatus, setWorkStatus] = useState<WorkAdminStatus>(
     isNew ? 'pending_review' : 'draft',
   );
-  /** Preserved on save — access UI removed from form (soft-launch). */
-  const [requirePhone, setRequirePhone] = useState(false);
   const [countryMode, setCountryMode] = useState<CountryAccessMode>('none');
   const [countryCodes, setCountryCodes] = useState<string[]>([]);
   const [confirmAction, setConfirmAction] = useState<'delete' | 'archive' | null>(null);
@@ -151,7 +149,6 @@ export function WriterWorkForm({
         setCoverUrl(w.cover_url && w.cover_url !== coverDefault ? w.cover_url : (w.cover_url || ''));
         setCoverDirty(false);
         setCoverBlob(null);
-        setRequirePhone(Boolean(w.require_phone_verify));
         setCountryMode(
           w.country_access_mode === 'block' || w.country_access_mode === 'allow'
             ? w.country_access_mode
@@ -239,7 +236,6 @@ export function WriterWorkForm({
         cover_blob: coverDirty ? coverBlob : null,
         cover_data_url: coverDirty && !coverBlob ? coverUrl : null,
         keep_cover: !isNew && !coverDirty,
-        require_phone_verify: requirePhone,
         country_access_mode: countryMode,
         country_codes: countryMode === 'none' ? [] : countryCodes,
       };
