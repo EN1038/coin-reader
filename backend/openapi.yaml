@@ -1667,7 +1667,7 @@
       "security":
         -
           "ApiKey": []
-      "description": "เปิด email provider/redirect allowlist ใน Supabase local ก่อน; production ต้องตั้ง CAPTCHA/rate limit. Google/LINE ต้อง provider setup แยก ไม่ได้ตั้งค่าในงานนี้."
+      "description": "แอปเรียกผ่าน supabase-js (signInWithOtp / verifyOtp) ที่หน้า /auth/verify — ต้องเปิด Confirm email และใส่ {{ .Token }} ในเทมเพลตอีเมล Dashboard. production ควรตั้ง CAPTCHA/rate limit. Google/LINE ตั้งแยก."
       "requestBody":
         "required": true
         "content":
@@ -3032,6 +3032,30 @@
         "client": "สัญญาสำหรับ adapter/mock store ของส้ม; ยังไม่ได้ตรวจ implementation UI"
         "edge": "ไม่มี Edge wrapper ในชุดนี้; ใช้ client mock เท่านั้น"
       "description": "ทุก success มี mock=true และ source. ภายนอกใช้ client mock ของส้ม ไม่มีการเรียกเงินจริง/ยืนยัน KYC จริง. นี่เป็นสัญญาสำหรับ client adapter ไม่ใช่ HTTP endpoint ที่ deploy แล้ว; UI demo-role ไม่ใช่ระบบ security จริง. Error codes: 404 NOT_FOUND; 409 CONTENT_NOT_READY; publication checks เป็น mock เท่านั้น ไม่ใช่การตรวจลิขสิทธิ์/18+ จริง"
+  "/functions/v1/claim-check-in":
+    "post":
+      "tags": ["Wallet"]
+      "operationId": "claimCheckIn"
+      "x-mock-contract": true
+      "x-runtime":
+        "client": "client mock / RPC claim_check_in — Gold only; ไม่มี Edge ในชุดนี้"
+        "edge": "RPC claim_check_in"
+      "description": "รับของวันละครั้งตาม Asia/Bangkok เหรียญเข้า wallet แบบ sum=0 ผ่าน promo_clearing วันที่ซ้ำไม่ลงซ้ำ client ห้าม insert ตารางเอง"
+      "responses":
+        "200":
+          "description": "claimed or already"
+  "/functions/v1/tip-writer":
+    "post":
+      "tags": ["Wallet"]
+      "operationId": "tipWriter"
+      "x-mock-contract": true
+      "x-runtime":
+        "client": "client mock หัก wallet แล้วแบ่ง writer_payable/platform_revenue ด้วย writer_share_bps placeholder"
+        "edge": "ยังไม่มี RPC"
+      "description": "สนับสนุนนักเขียนด้วยเหรียญ kind tip เหรียญคืนไม่ได้ ส่วนแบ่งยังเป็น placeholder"
+      "responses":
+        "200":
+          "description": "tipped"
 "components":
   "securitySchemes":
     "ApiKey":

@@ -1,0 +1,575 @@
+{
+  "suite": "phase6-events-e2e",
+  "summary": {
+    "PASS": 47
+  },
+  "results": [
+    {
+      "status": "PASS",
+      "name": "flags snapshot taken",
+      "detail": {
+        "collection_enabled": true,
+        "events_enabled": false,
+        "qualified_reads_enabled": true,
+        "creator_rewards_enabled": true,
+        "achievements_enabled": true,
+        "achievements_auto_grant": false,
+        "supporter_cosmetics_bridge_enabled": false
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "events_enabled / qualified_reads_enabled / collection_enabled on; creator_rewards untouched",
+      "detail": {
+        "collection_enabled": true,
+        "events_enabled": true,
+        "qualified_reads_enabled": true,
+        "creator_rewards_enabled": true,
+        "achievements_enabled": true,
+        "achievements_auto_grant": false,
+        "supporter_cosmetics_bridge_enabled": false
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "non-admin cannot call admin_set_event_status (FORBIDDEN)",
+      "detail": "FORBIDDEN"
+    },
+    {
+      "status": "PASS",
+      "name": "E1 auto_tracking event created + active, qualified_reads target 1",
+      "detail": {
+        "id": "f15bb571-8449-4e9d-a2d9-d44338cc5d6d",
+        "rewards": 2
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "E1 status active / effective active",
+      "detail": {
+        "status": "active",
+        "eff": "active",
+        "starts_at": "2026-11-29T15:49:14.218Z",
+        "ends_at": "2026-11-29T23:49:14.218Z"
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "public list (authenticated) includes E1",
+      "detail": {
+        "count": 1
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "metric SQL: qualified_reads reads reader_qualified_reads with qualified_at >= p_from AND <= p_to"
+    },
+    {
+      "status": "PASS",
+      "name": "metric SQL never references reader_qualified_read_periods (monthly aggregate)"
+    },
+    {
+      "status": "PASS",
+      "name": "before-window read: current=0 though monthly period row exists (windowed, not monthly)",
+      "detail": {
+        "current": 0,
+        "reason": "IN_PROGRESS",
+        "window_from": "2026-11-29T15:49:14.218+00:00"
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "before-window read -> evaluate gives NO grant",
+      "detail": {
+        "ok": true,
+        "checked": 1,
+        "results": [],
+        "trigger": "p6-e2e"
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "monthly aggregate bait present (read_count=50) yet ignored",
+      "detail": {
+        "n": 50
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "in-window read: current=1, eligible",
+      "detail": {
+        "reason": "ELIGIBLE",
+        "current": 1
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "collection_evaluate_events_for_user grants all event rewards",
+      "detail": {
+        "rows": 2,
+        "evIn": {
+          "ok": true,
+          "checked": 1,
+          "results": [
+            {
+              "result": {
+                "ok": true,
+                "failed": 0,
+                "granted": [
+                  {
+                    "item_id": "fca3d299-a11d-4aae-a12e-76f9a7dd9ab1",
+                    "grant_id": "1986baef-209d-4702-b488-f1efccf801e9",
+                    "ownership_id": "849e0b98-00c6-44f5-a5c7-880ea8d32760"
+                  },
+                  {
+                    "item_id": "aca6bbae-c8a9-40c0-a5d2-48bc09de9a58",
+                    "grant_id": "92a335f2-2c77-4048-82fa-a5c3983b92a1",
+                    "ownership_id": "a67aeb08-4139-428f-88cb-cbe568405a3d"
+                  }
+                ],
+                "skipped": [],
+                "event_id": "f15bb571-8449-4e9d-a2d9-d44338cc5d6d",
+                "new_grants": 2
+              },
+              "event_id": "f15bb571-8449-4e9d-a2d9-d44338cc5d6d"
+            }
+          ],
+          "trigger": "p6-e2e"
+        }
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "ownership active for every granted reward, linked from collection_event_grants",
+      "detail": [
+        {
+          "item_id": "fca3d299-a11d-4aae-a12e-76f9a7dd9ab1",
+          "ownership_status": "active",
+          "active_grant_count": 1,
+          "id": "849e0b98-00c6-44f5-a5c7-880ea8d32760"
+        },
+        {
+          "item_id": "aca6bbae-c8a9-40c0-a5d2-48bc09de9a58",
+          "ownership_status": "active",
+          "active_grant_count": 1,
+          "id": "a67aeb08-4139-428f-88cb-cbe568405a3d"
+        }
+      ]
+    },
+    {
+      "status": "PASS",
+      "name": "grant_events rows have source_kind=event / source_ref=event:<id>",
+      "detail": [
+        {
+          "source_kind": "event",
+          "source_ref": "event:f15bb571-8449-4e9d-a2d9-d44338cc5d6d"
+        },
+        {
+          "source_kind": "event",
+          "source_ref": "event:f15bb571-8449-4e9d-a2d9-d44338cc5d6d"
+        }
+      ]
+    },
+    {
+      "status": "PASS",
+      "name": "multiple rewards in one event granted (schema allows N rewards)",
+      "detail": {
+        "rewards": 2,
+        "itemsAvailable": 3
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "re-evaluate is idempotent (no new grant rows, ownership counters unchanged)",
+      "detail": {
+        "ev2": {
+          "ok": true,
+          "checked": 0,
+          "results": [],
+          "trigger": "p6-e2e"
+        }
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "direct apply_grants replay yields new_grants=0",
+      "detail": {
+        "ok": true,
+        "failed": 0,
+        "granted": [],
+        "skipped": [],
+        "event_id": "f15bb571-8449-4e9d-a2d9-d44338cc5d6d",
+        "new_grants": 0
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "notification kind=collection created for event grant",
+      "detail": {
+        "n": 1
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "collection-outbox-worker ran once without crashing",
+      "detail": {
+        "status": 0,
+        "json": {
+          "ok": 1,
+          "dead": 0,
+          "worker": "node-worker",
+          "processed": 5
+        },
+        "stderr": ""
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "outbox job enqueued, no grant yet",
+      "detail": {
+        "jobId": "7e7cfe6c-7682-4a9e-bdc7-47aefc76bb82"
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "worker processed evaluate_events job -> grant in collection_event_grants",
+      "detail": {
+        "job": {
+          "status": "done",
+          "last_error": null
+        },
+        "grants": 2,
+        "worker": {
+          "ok": 1,
+          "dead": 0,
+          "worker": "node-worker",
+          "processed": 1
+        }
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "real RPC re-read keeps qualified_at and (monthly) read_count grows",
+      "detail": {
+        "periods_read_count": 2
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "real RPC re-read: event metric still counts the chapter once",
+      "detail": {
+        "current": 1,
+        "monthly_read_count": 2
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "real RPC qualified read inside window -> event grant",
+      "detail": {
+        "evL": {
+          "ok": true,
+          "checked": 1,
+          "results": [
+            {
+              "result": {
+                "ok": true,
+                "failed": 0,
+                "granted": [
+                  {
+                    "item_id": "fca3d299-a11d-4aae-a12e-76f9a7dd9ab1",
+                    "grant_id": "2456bb79-9470-4914-bae3-ea8bbd85ec86",
+                    "ownership_id": "0536b221-704a-4d5b-aa2e-50516f828171"
+                  },
+                  {
+                    "item_id": "aca6bbae-c8a9-40c0-a5d2-48bc09de9a58",
+                    "grant_id": "3f5a7983-c026-40d7-9fe3-13c4a5677110",
+                    "ownership_id": "83ce48a2-3f20-4e72-82c9-18dbf1ad450b"
+                  }
+                ],
+                "skipped": [],
+                "event_id": "f15bb571-8449-4e9d-a2d9-d44338cc5d6d",
+                "new_grants": 2
+              },
+              "event_id": "f15bb571-8449-4e9d-a2d9-d44338cc5d6d"
+            }
+          ],
+          "trigger": "p6-e2e"
+        }
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "E2 opt_in event created + active",
+      "detail": {
+        "id": "5ffc1311-7c6f-4f92-a57a-aa0ba419887a"
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "reader who NEVER opts in gets NO grant (evaluation skips non-participants)",
+      "detail": {
+        "evN": {
+          "ok": true,
+          "checked": 0,
+          "results": [],
+          "trigger": "p6-e2e"
+        },
+        "reason": "OPT_IN_REQUIRED"
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "progress eligible=false for non-opt-in reader",
+      "detail": {
+        "eligible": false
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "collection_opt_in_event succeeds",
+      "detail": {
+        "newly": true
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "opt-in is not retroactive: pre-opt-in read does not count (window_from >= opted_in_at)",
+      "detail": {
+        "current": 0,
+        "reason": "IN_PROGRESS"
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "opted-in reader without post-opt-in read: no grant yet"
+    },
+    {
+      "status": "PASS",
+      "name": "opted-in reader with post-opt-in read gets evaluated + granted",
+      "detail": {
+        "evO": {
+          "ok": true,
+          "checked": 1,
+          "results": [
+            {
+              "result": {
+                "ok": true,
+                "failed": 0,
+                "granted": [
+                  {
+                    "item_id": "fca3d299-a11d-4aae-a12e-76f9a7dd9ab1",
+                    "grant_id": "ce654066-084d-456e-b84b-4831dac215ef",
+                    "ownership_id": "947e1032-4ff0-4826-8dc9-9baa47daf02d"
+                  }
+                ],
+                "skipped": [],
+                "event_id": "5ffc1311-7c6f-4f92-a57a-aa0ba419887a",
+                "new_grants": 1
+              },
+              "event_id": "5ffc1311-7c6f-4f92-a57a-aa0ba419887a"
+            }
+          ],
+          "trigger": "p6-e2e"
+        }
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "opt-in is idempotent (newly_opted_in=false)"
+    },
+    {
+      "status": "PASS",
+      "name": "same chapter read 3x counts once (target 2 not reached, no grant)",
+      "detail": {
+        "current": 1,
+        "monthly_read_count": 3
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "second DISTINCT chapter reaches target 2 -> grant"
+    },
+    {
+      "status": "PASS",
+      "name": "E4 effective status ended while claim window open",
+      "detail": {
+        "eff": "ended"
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "claim window: in-window read claimed AFTER ends_at (before claim_ends_at) is granted",
+      "detail": {
+        "evC": {
+          "ok": true,
+          "checked": 1,
+          "results": [
+            {
+              "result": {
+                "ok": true,
+                "failed": 0,
+                "granted": [
+                  {
+                    "item_id": "fca3d299-a11d-4aae-a12e-76f9a7dd9ab1",
+                    "grant_id": "170c39b0-9300-45f3-a95d-bd42d024d2ec",
+                    "ownership_id": "436eebf4-208e-456e-8fce-526704c4e474"
+                  }
+                ],
+                "skipped": [],
+                "event_id": "e00f1e0c-5eac-4022-8f04-6f78e790ff3c",
+                "new_grants": 1
+              },
+              "event_id": "e00f1e0c-5eac-4022-8f04-6f78e790ff3c"
+            }
+          ],
+          "trigger": "p6-e2e"
+        }
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "read AFTER ends_at does not count (window_to capped at ends_at)",
+      "detail": {
+        "current": 0,
+        "reason": "IN_PROGRESS",
+        "window_to": "2026-11-29T16:49:28.008482+00:00"
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "claim closed: no grant, progress reason CLAIM_CLOSED, apply_grants refuses",
+      "detail": {
+        "evX": {
+          "ok": true,
+          "checked": 0,
+          "results": [],
+          "trigger": "p6-e2e"
+        },
+        "reason": "CLAIM_CLOSED",
+        "apply": {
+          "ok": false,
+          "reason": "CLAIM_CLOSED"
+        }
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "admin cancels E1",
+      "detail": {
+        "status": "cancelled"
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "cancel keeps prior grants + active ownership",
+      "detail": {
+        "grants": 2
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "cancelled event grants nothing new (evaluate skips, apply_grants CLAIM_CLOSED)",
+      "detail": {
+        "evCancel": {
+          "ok": true,
+          "checked": 0,
+          "results": [],
+          "trigger": "p6-e2e"
+        },
+        "apply": {
+          "ok": false,
+          "reason": "CLAIM_CLOSED"
+        }
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "cancelled event hidden from public list"
+    },
+    {
+      "status": "PASS",
+      "name": "cancelled event cannot be re-activated",
+      "detail": "INVALID_TRANSITION"
+    },
+    {
+      "status": "PASS",
+      "name": "hour-level windows supported by existing timestamptz columns (no 0097 migration needed)",
+      "detail": [
+        {
+          "column_name": "starts_at",
+          "data_type": "timestamp with time zone"
+        },
+        {
+          "column_name": "ends_at",
+          "data_type": "timestamp with time zone"
+        },
+        {
+          "column_name": "claim_ends_at",
+          "data_type": "timestamp with time zone"
+        }
+      ]
+    },
+    {
+      "status": "PASS",
+      "name": "fixture cleanup (qualified reads / periods / sessions / reading_progress / pending jobs)",
+      "detail": {
+        "reads": 15,
+        "progress": 4
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "feature flags restored to snapshot",
+      "detail": {
+        "snapshot": {
+          "collection_enabled": true,
+          "events_enabled": false,
+          "qualified_reads_enabled": true,
+          "creator_rewards_enabled": true,
+          "achievements_enabled": true,
+          "achievements_auto_grant": false,
+          "supporter_cosmetics_bridge_enabled": false
+        },
+        "after": {
+          "collection_enabled": true,
+          "events_enabled": false,
+          "qualified_reads_enabled": true,
+          "creator_rewards_enabled": true,
+          "achievements_enabled": true,
+          "achievements_auto_grant": false,
+          "supporter_cosmetics_bridge_enabled": false
+        }
+      }
+    }
+  ],
+  "flagSnap": {
+    "collection_enabled": true,
+    "events_enabled": false,
+    "qualified_reads_enabled": true,
+    "creator_rewards_enabled": true,
+    "achievements_enabled": true,
+    "achievements_auto_grant": false,
+    "supporter_cosmetics_bridge_enabled": false
+  },
+  "events": {
+    "auto": "f15bb571-8449-4e9d-a2d9-d44338cc5d6d",
+    "optin": "5ffc1311-7c6f-4f92-a57a-aa0ba419887a",
+    "reread": "ec05502e-d5e3-40b5-a25f-4096b670b14b",
+    "claim": "e00f1e0c-5eac-4022-8f04-6f78e790ff3c",
+    "closed": "62cfd3da-727f-4324-b642-6f0c540fbf13"
+  },
+  "readers": {
+    "before": "f2e5b7e2-59f2-41d0-9c0b-f397faa6942d",
+    "outbox": "bce83a56-2c0e-40bb-97cc-f5ff38971b7e",
+    "live": "06eb862a-d126-4984-89a5-a22dcc2d0f30",
+    "noOptIn": "389f8254-fb16-4d90-b05d-41d002d788ff",
+    "optIn": "4361dd23-d740-469f-bd73-762c806cb534",
+    "reread": "c5f81373-41ae-4c31-aef2-8b153e283cb9",
+    "claimOk": "49adffd0-1459-43f9-a418-f2d44f1b01ad",
+    "postEnd": "91fd1b6c-815a-479b-a36b-feee50b9ec15",
+    "claimClosed": "c020b838-c8c8-4d81-a3bb-f69d12631840"
+  },
+  "serverNowAtStart": "2026-11-29T17:49:14.218Z",
+  "migration_0097_needed": false,
+  "at": "2026-11-29T17:49:36.486Z"
+}

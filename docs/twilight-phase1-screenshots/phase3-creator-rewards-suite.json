@@ -1,0 +1,113 @@
+{
+  "summary": {
+    "PASS": 10
+  },
+  "results": [
+    {
+      "status": "PASS",
+      "name": "creator create draft reward",
+      "detail": {
+        "id": "3b647bdb-29d4-49c4-a240-cd1db064d183"
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "creator cannot select others work"
+    },
+    {
+      "status": "PASS",
+      "name": "creator submit for review"
+    },
+    {
+      "status": "PASS",
+      "name": "non-admin cannot approve / self path blocked",
+      "detail": "FORBIDDEN"
+    },
+    {
+      "status": "PASS",
+      "name": "admin approve creates collection item",
+      "detail": {
+        "item": "715b834c-5f81-4311-ac20-cbe8f3011169"
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "eligible reader auto-granted creator reward into ownership",
+      "detail": {
+        "ok": true,
+        "checked": 4,
+        "granted": [
+          {
+            "grant": {
+              "ok": true,
+              "item_id": "a0e25577-a963-4a5d-9c89-88208c7e171b",
+              "grant_id": "a030a263-9acc-4909-8549-fe17390389f8",
+              "replayed": false
+            },
+            "reward_id": "34642f5c-6451-48c2-8c05-b39b1bbc6db4"
+          },
+          {
+            "grant": {
+              "ok": true,
+              "item_id": "83971a34-0c06-41c4-a7ba-f29c77e41591",
+              "grant_id": "a290a587-712d-4265-abb0-4e35b356df7a",
+              "replayed": false
+            },
+            "reward_id": "ac3cc7bc-cb8d-4d82-8690-8da60c88caa5"
+          },
+          {
+            "grant": {
+              "ok": true,
+              "item_id": "7a7cdba9-af7b-47b9-ab77-1abb7220577f",
+              "grant_id": "59306f2a-eb87-4cd7-9be5-e5fadbd56d26",
+              "replayed": false
+            },
+            "reward_id": "b0c898d7-7010-4265-b17b-346ed1fdedf1"
+          },
+          {
+            "grant": {
+              "ok": true,
+              "item_id": "715b834c-5f81-4311-ac20-cbe8f3011169",
+              "grant_id": "69f0b892-9e1d-4ac9-96d5-5399015e6ff4",
+              "replayed": false
+            },
+            "reward_id": "3b647bdb-29d4-49c4-a240-cd1db064d183"
+          }
+        ],
+        "trigger": "test"
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "creator reward grant idempotent"
+    },
+    {
+      "status": "PASS",
+      "name": "ineligible reader not granted",
+      "detail": {
+        "ok": true,
+        "checked": 4,
+        "granted": [],
+        "trigger": "nope"
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "creator dashboard aggregates",
+      "detail": {
+        "total": 4,
+        "pending": 0,
+        "rejected": 0,
+        "published": 4,
+        "supporter_rewards": 0,
+        "unique_recipients": 2,
+        "free_reader_rewards": 4
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "creator_rewards_enabled flag on test"
+    }
+  ],
+  "at": "2026-11-29T17:25:15.678Z"
+}

@@ -14,7 +14,7 @@
 ## ตาราง
 | ตาราง | keys/ข้อมูล | สิทธิ์ client |
 |---|---|---|
-| auth.users / profiles | auth uuid, display_name, status, random watermark_id | self read; update display_name เท่านั้น |
+| auth.users / profiles | auth uuid, display_name, avatar_url, status, random watermark_id | self read; update display_name + avatar_url |
 | app_admins | user_id + moderator/finance/superadmin | ไม่มี direct read/write; trusted SQL provision |
 | platform_settings | singleton, writer_share_bps, hold_days, minimum_payout, mock_enabled | ไม่มี direct access; service config พร้อม audit |
 | authors | user_id UNIQUE, display_name, contract_version/accepted_at, status, approved_at | self apply (server time), self read; public ผ่าน view |
@@ -141,6 +141,30 @@
 | J | admin adjustment ไม่มีเหตุผล / non-admin | ปฏิเสธ; มีเหตุผล finance → ledger+audit |
 | K | ซื้อเต็ม 15 จากยอด100, ยังไม่เคยซื้อรายตอน | balance85, ทุก paid chapter unlock, replay ไม่เสียซ้ำ |
 | L | transaction ไม่มี entry / sum ไม่ศูนย์ | COMMIT ล้มเหลว |
+
+## เศรษฐกิจผู้อ่าน — ทิป, คอมเมนต์, ราคาต่อตอน (+ check-in API)
+
+migration `0004_reader_economy.sql` เพิ่มคอลัมน์และตารางตั้งต้น; **0067 เลิกใช้ referral + tickets** (drop ตาราง/RPC ที่เกี่ยวข้อง)
+`can_read_chapter` ดู `pricing` / `unlocks` / `free_episode_count` / `follow_to_read` — ไม่มี path ปลดด้วยตั๋ว
+
+### เอนทิตี
+| ตาราง / คอลัมน์ | ความหมาย | client |
+|---|---|---|
+| works.free_episode_count | ตอนที่ 1..N อ่านฟรี แม้แถวตอนจะยังเก็บราคา | owner ตั้งผ่านงานเขียน; ผู้อ่านอ่านได้อย่างเดียว |
+| chapters.follow_to_read | ถ้าติดตามเรื่องอยู่ อ่านตอนนี้ได้โดยไม่เสียเหรียญ มิฉะนั้นจ่าย `coin_price` | เหมือนกัน |
+| chapters.coin_price | ราคาต่อตอนที่นักเขียนตั้ง ไม่จำเป็นต้องเท่ากันทุกตอน | metadata อ่านได้เมื่อตอนเผยแพร่ |
+| coin_packs.bonus_coins | เหรียญแถมแพ็ก (ไม่นับหลอดโบนัส) | อ่านแพ็กที่ active |
+| check_ins | หนึ่งแถวต่อผู้ใช้ต่อวัน `unique(user_id, claim_date)` — Gold only | SELECT ของตัวเอง; เขียนผ่าน `claim_check_in` |
+| comments / comment_likes | ความเห็นและไลก์รายตอน ผู้เขียนคอมเมนต์ต้องอ่านตอนนั้นได้ | INSERT ความเห็นของตัวเอง, ไลก์ของตัวเอง |
+| work_ratings | ดาว 1–5 ต่อผู้ใช้ต่อเรื่อง แก้ดาวได้ ไม่ใช่บัญชีเงิน | INSERT/UPDATE ของตัวเอง |
+
+### กฎ ledger (append-only, ทุก txn sum = 0, client ไม่เขียน)
+- เติมที่มียอดจ่าย `paid` และโบนัส `bonus`: clearing/promo + wallet; โบนัสแพ็กไม่นับเข้าหลอด
+- ปลดล็อกด้วยเหรียญ: wallet −ราคา, writer_payable ส่วนแบ่ง, platform_revenue ที่เหลือ
+- เช็คอิน (API): `promo_clearing -coins`, `wallet +coins` kind `check_in` + แถว `check_ins` (ยังไม่มีหน้า UI)
+- ทิป: `wallet -T` ของผู้อ่าน, `writer_payable +share`, `platform_revenue +(T-share)` kind `tip`
+- ปิดบัญชี: ไม่ลบ ledger; เหรียญที่เหลือใช้ต่อไม่ได้และไม่คืน
+- ~~referral / tickets~~ — เลิกใช้แล้ว (0067); แถว ledger เก่า `referral_reward` อาจยังมีในประวัติ
 
 ## การทดสอบก่อนเปิดจริง (ยังไม่ได้ทำ)
 หลาย session: topup key ซ้ำพร้อมกัน 20 ครั้ง, 2 unlock เมื่อยอดพอแค่หนึ่ง, chapter/full-work พร้อมกัน, payout request/settlement พร้อมกัน; JWT หมดอายุ/ปลอม; signed URL expiry; storage path สลับผู้ใช้; Deno integration; native Supabase RLS/role/default grants; audit attribution บน admin HTTP

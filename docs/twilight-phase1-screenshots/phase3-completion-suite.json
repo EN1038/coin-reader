@@ -1,0 +1,70 @@
+{
+  "summary": {
+    "PASS": 10
+  },
+  "results": [
+    {
+      "status": "PASS",
+      "name": "client register is pending_server only",
+      "detail": {
+        "status": "pending_server"
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "creator cannot self-accept asset validation"
+    },
+    {
+      "status": "PASS",
+      "name": "admin server accept asset",
+      "detail": {
+        "path": "creator/p3c-mx243a06-fake.webp"
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "revision creates pending without overwriting live",
+      "detail": {
+        "live": 1,
+        "pending": 2
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "approve revision keeps ownership and item id",
+      "detail": {
+        "live": 2,
+        "grants": 2
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "successful spend helper rejects null tx"
+    },
+    {
+      "status": "PASS",
+      "name": "public work rewards exclude drafts",
+      "detail": {
+        "publicCount": 3,
+        "drafts": 0
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "feature flags snapshot after tests",
+      "detail": {
+        "achievements_auto_grant": false,
+        "creator_rewards_enabled": true
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "worker script present: collection-outbox-worker.mjs"
+    },
+    {
+      "status": "PASS",
+      "name": "worker script present: collection-asset-validate-worker.mjs"
+    }
+  ],
+  "at": "2026-11-29T17:27:14.713Z"
+}

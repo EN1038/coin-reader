@@ -1,47 +1,153 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../lib/supabase';
-import type { Chapter, Work } from '../lib/types';
-import { ApiError } from '../lib/types';
-import { useApp, errMessage } from '../context/AppContext';
+import type { Author, Chapter, Work } from '../lib/types';
+import { isCode, notifyError, notifyCode, toAppError } from '../lib/errors';
+import { useApp } from '../context/AppContext';
+import { CommentThread } from '../components/CommentThread';
 import { Cover } from '../components/CoverCard';
-import { Badge } from '../components/Badge';
+import { CoverBadges, MangaPosterCard } from '../components/SeriesCard';
+import { ImageLightbox } from '../components/ImageLightbox';
 import { UnlockSheet } from '../components/UnlockSheet';
+import { toast } from '../components/Toast';
+import { UserAvatar } from '../components/UserAvatar';
+import { episodeState, isFreeEpisode } from '../lib/access';
+import { formatCount, kindLabel, relativeTime, statusLabel } from '../lib/format';
+import { sanitizeRichHtml } from '../lib/richText';
+import {
+  IconBook,
+  IconBookmark,
+  IconCalendar,
+  IconChevronRight,
+  IconEye,
+  IconFlag,
+  IconGlobe,
+  IconInfo,
+  IconShelf,
+  IconStar,
+  IconThumbsUp,
+  IconUserPlus,
+} from '../components/icons';
+import { CoinAmount } from '../components/CoinAmount';
+import { PageLoading } from '../components/PageLoading';
+import { Portal } from '../components/Portal';
+import { CreatorFanRewardsPanel } from '../components/CreatorFanRewardsPanel';
+import { useWorkAccessGate, WorkAccessGatePanel } from '../components/WorkAccessGate';
+import { TWILIGHT_COLLECTION_HIDDEN } from '../lib/hiddenFeatures';
+const TIP_AMOUNTS = [5, 10, 20, 50];
+type DetailTab = 'chapters' | 'reviews';
 
 export function SeriesPage() {
   const { slug } = useParams();
   const nav = useNavigate();
-  const { user, setBalance, refresh } = useApp();
+  const { user, setBalance, refresh, gold, freeGold } = useApp();
   const [work, setWork] = useState<Work | null>(null);
   const [chapters, setChapters] = useState<Chapter[]>([]);
-  const [unlocked, setUnlocked] = useState<Record<string, boolean>>({});
+  const [related, setRelated] = useState<Work[]>([]);
+  const [commentCount, setCommentCount] = useState(0);
+  const [purchased, setPurchased] = useState<Record<string, boolean>>({});
   const [inShelf, setInShelf] = useState(false);
-  const [tab, setTab] = useState<'toc' | 'about'>('toc');
+  const [tab, setTab] = useState<DetailTab>('chapters');
   const [sheet, setSheet] = useState<{ chapter?: Chapter; work?: boolean; insufficient?: boolean } | null>(null);
+  const [tipOpen, setTipOpen] = useState(false);
+  const [coverZoom, setCoverZoom] = useState<string | null>(null);
+  const [tipAmount, setTipAmount] = useState(10);
+  const [mine, setMine] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
+  const [followBusy, setFollowBusy] = useState(false);
+  const [creator, setCreator] = useState<Author | null>(null);
   const [error, setError] = useState('');
 
   useEffect(() => {
+    if (!tipOpen) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [tipOpen]);
+
+  async function load(nextSlug: string) {
+    const w = await api.getWorkBySlug(nextSlug);
+    setWork(w);
+    const chs = await api.listChapters(w.id);
+    setChapters(chs);
+    const shelf = user ? await api.inBookshelf(w.id) : false;
+    setInShelf(shelf);
+    const map: Record<string, boolean> = {};
+    await Promise.all(chs.map(async (c) => {
+      const readable = await api.isChapterUnlocked(c.id);
+      const followOpen = !!c.follow_free && shelf;
+      map[c.id] = readable && !isFreeEpisode(w, c) && !followOpen;
+    }));
+    setPurchased(map);
+    setMine(await api.myRating(w.id));
+    try {
+      setCommentCount((await api.listWorkComments(w.id)).length);
+    } catch {
+      setCommentCount(0);
+    }
+    if (api.getAuthorPublic) {
+      try {
+        setCreator(await api.getAuthorPublic(w.author_id));
+      } catch {
+        setCreator({
+          id: w.author_id,
+          display_name: w.author_name,
+          avatar_url: w.author_avatar_url ?? null,
+          following: false,
+          follower_count: 0,
+        });
+      }
+    } else {
+      setCreator({
+        id: w.author_id,
+        display_name: w.author_name,
+        avatar_url: w.author_avatar_url ?? null,
+        following: false,
+        follower_count: 0,
+      });
+    }
+    const all = await api.listWorks({ kind: 'manga' });
+    const sameCat = all.filter((x) => x.id !== w.id && x.category === w.category);
+    const others = all.filter((x) => x.id !== w.id && x.category !== w.category);
+    setRelated([...sameCat, ...others].slice(0, 8));
+  }
+
+  useEffect(() => {
     if (!slug) return;
-    (async () => {
-      const w = await api.getWorkBySlug(slug);
-      setWork(w);
-      const chs = await api.listChapters(w.id);
-      setChapters(chs);
-      const map: Record<string, boolean> = {};
-      await Promise.all(chs.map(async (c) => { map[c.id] = await api.isChapterUnlocked(c.id); }));
-      setUnlocked(map);
-      if (user) setInShelf(await api.inBookshelf(w.id));
-    })().catch(() => setError('ไม่พบเรื่อง'));
+    setError('');
+    load(slug).catch((e) => {
+      // หน้าเต็มจอ (inline) ใช้ข้อความจาก catalog + รหัส เหมือน toast
+      setError(toAppError(e, { scope: 'series' }).display);
+    });
   }, [slug, user]);
 
-  async function openChapter(c: Chapter) {
+  const latestChapters = useMemo(
+    () => [...chapters].sort((a, b) => b.number - a.number).slice(0, 5),
+    [chapters],
+  );
+  const firstChapter = useMemo(
+    () => [...chapters].sort((a, b) => a.number - b.number)[0],
+    [chapters],
+  );
+
+  function readPath(c: Chapter) {
+    if (!work) return '/';
+    return work.kind === 'manga' ? `/read/manga/${work.id}/${c.id}` : `/read/novel/${work.id}/${c.id}`;
+  }
+
+  const { canAccess, gate: accessGate } = useWorkAccessGate(work);
+
+  function openChapter(c: Chapter) {
     if (!work) return;
-    if (c.pricing === 'free' || unlocked[c.id]) {
-      const path = work.kind === 'manga'
-        ? `/read/manga/${work.id}/${c.id}`
-        : `/read/novel/${work.id}/${c.id}`;
-      nav(path);
+    if (!canAccess) {
+      notifyCode('PERM-009');
+      return;
+    }
+    const state = episodeState(work, c, { unlocked: purchased[c.id], following: inShelf });
+    if (state === 'free' || state === 'unlocked') {
+      nav(readPath(c));
       return;
     }
     if (!user) {
@@ -54,28 +160,24 @@ export function SeriesPage() {
   async function confirmUnlock() {
     if (!work || !sheet) return;
     setBusy(true);
-    setError('');
     try {
       if (sheet.work && work.price_full_work != null) {
         const r = await api.unlockChapter({ work_id: work.id, expected_price: work.price_full_work });
         setBalance(r.balance);
         const map: Record<string, boolean> = {};
         chapters.forEach((c) => { map[c.id] = true; });
-        setUnlocked(map);
+        setPurchased(map);
         setSheet(null);
       } else if (sheet.chapter) {
         const c = sheet.chapter;
         try {
           const r = await api.unlockChapter({ chapter_id: c.id, expected_price: c.coin_price });
           setBalance(r.balance);
-          setUnlocked((m) => ({ ...m, [c.id]: true }));
+          setPurchased((m) => ({ ...m, [c.id]: true }));
           setSheet(null);
-          const path = work.kind === 'manga'
-            ? `/read/manga/${work.id}/${c.id}`
-            : `/read/novel/${work.id}/${c.id}`;
-          nav(path);
+          nav(readPath(c));
         } catch (e) {
-          if (e instanceof ApiError && e.code === 'INSUFFICIENT_COINS') {
+          if (isCode(e, 'PAY-001')) {
             setSheet({ chapter: c, insufficient: true });
             return;
           }
@@ -84,7 +186,7 @@ export function SeriesPage() {
       }
       await refresh();
     } catch (e) {
-      setError(errMessage(e));
+      notifyError(e);
     } finally {
       setBusy(false);
     }
@@ -93,129 +195,470 @@ export function SeriesPage() {
   async function toggleShelf() {
     if (!work) return;
     if (!user) { nav(`/auth/login?next=/works/${work.slug}`); return; }
-    setInShelf(await api.toggleBookshelf(work.id));
+    const on = await api.toggleBookshelf(work.id);
+    setInShelf(on);
+    toast.ok(on ? 'บันทึกแล้ว' : 'เอาออกจากคลังแล้ว');
+  }
+
+  async function toggleFollowCreator() {
+    if (!work || !creator) return;
+    if (!user) {
+      nav(`/auth/login?next=/works/${work.slug}`);
+      return;
+    }
+    if (!api.followAuthor) {
+      notifyCode('SYS-015');
+      return;
+    }
+    setFollowBusy(true);
+    try {
+      const r = await api.followAuthor(creator.id);
+      setCreator({ ...creator, following: r.following, follower_count: r.follower_count });
+      toast.ok(r.following ? 'ติดตามแล้ว' : 'เลิกติดตามแล้ว');
+    } catch (e) {
+      notifyError(e);
+    } finally {
+      setFollowBusy(false);
+    }
+  }
+
+  async function rate(stars: number) {
+    if (!work) return;
+    if (!user) { nav(`/auth/login?next=/works/${work.slug}`); return; }
+    const r = await api.rateWork(work.id, stars);
+    setMine(r.mine);
+    setWork({ ...work, score: r.score, rating_count: r.rating_count });
+  }
+
+  async function sendTip() {
+    if (!work) return;
+    if (!user) { nav(`/auth/login?next=/works/${work.slug}`); return; }
+    setBusy(true);
+    try {
+      const r = await api.tipWriter(work.id, tipAmount);
+      setBalance(r.balance);
+      setTipOpen(false);
+      toast.ok(`สนับสนุน ${work.author_name} ${tipAmount} Gold แล้ว`);
+      await refresh();
+    } catch (e) {
+      if (isCode(e, 'PAY-001')) {
+        notifyCode('PAY-001');
+      } else notifyError(e);
+    } finally {
+      setBusy(false);
+    }
   }
 
   if (error && !work) {
-    return (
-      <div className="pad center">
-        <p>{error}</p>
-        <Link to="/">กลับหน้าแรก</Link>
-      </div>
-    );
+    return <div className="pad center"><p>{error}</p><Link to="/">กลับหน้าแรก</Link></div>;
   }
-  if (!work) return <div className="pad muted">กำลังโหลด…</div>;
+  if (!work) return <PageLoading label="กำลังโหลดเรื่อง…" />;
 
-  const lastReadable = [...chapters].reverse().find((c) => c.pricing === 'free' || unlocked[c.id]) ?? chapters[0];
+  const latest = latestChapters[0] ?? chapters[chapters.length - 1];
+  const continueChapter = [...chapters].reverse().find((c) => {
+    const s = episodeState(work, c, { unlocked: purchased[c.id], following: inShelf });
+    return s !== 'locked' && s !== 'follow';
+  }) ?? chapters[0];
+  const startChapter = continueChapter ?? firstChapter;
+  const scorePct = Math.round((Math.min(5, Math.max(0, work.score)) / 5) * 1000) / 10;
+  const updatedLabel = work.latest_at
+    ? new Date(work.latest_at).toLocaleDateString('th-TH', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+      })
+    : null;
+  const hasRichSynopsis = /<[a-z][\s\S]*>/i.test(work.synopsis || '');
+  const originLabel = work.origin === 'translation' ? 'งานแปล' : 'Original ต้นฉบับ';
   const price = sheet?.work ? (work.price_full_work ?? 0) : (sheet?.chapter?.coin_price ?? 0);
-  const sheetTitle = sheet?.work
-    ? `ทั้งเล่ม · ${work.title}`
-    : sheet?.chapter
-      ? `ตอนที่ ${sheet.chapter.number} — ${sheet.chapter.title}`
-      : '';
-
+  const creatorName = creator?.display_name || work.author_name;
+  const creatorAvatar = creator?.avatar_url ?? work.author_avatar_url;
+  const creatorBanner = creator?.banner_url?.trim() || '';
+  const isOwnCreator = Boolean(user && creator?.user_id && user.id === creator.user_id);
+  const followingCreator = Boolean(creator?.following);
   return (
-    <>
-      <div className="series-banner">
-        <button type="button" className="icon-btn" style={{ position: 'absolute', top: 12, left: 12, background: 'rgba(0,0,0,.35)', color: '#fff', borderRadius: 999, border: 'none' }} onClick={() => nav(-1)}>←</button>
-      </div>
-      <div className="series-head">
-        <div className="series-cover">
-          <Cover work={work} />
-        </div>
-        <h1 style={{ fontSize: 22, margin: '12px 0 4px' }}>{work.title}</h1>
-        <div className="muted" style={{ fontSize: 13, marginBottom: 10 }}>
-          โดย{' '}
-          <Link to={`/authors/${work.author_id}`} style={{ color: 'var(--primary)', fontWeight: 600 }}>
-            {work.author_name}
-          </Link>
-          {' '}· {work.kind === 'manga' ? 'มังงะ' : 'นิยาย'} · {work.category}
-        </div>
-        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-          <Badge kind="ex">ข้อมูลตัวอย่าง</Badge>
-          <Badge kind="note">เรตติ้ง {work.rating}</Badge>
-          <Badge>{work.chapter_count} ตอน</Badge>
-        </div>
-        <p style={{ fontSize: 14, lineHeight: 1.65, color: 'var(--text-muted)', margin: '12px 0' }}>
-          {work.synopsis}
-        </p>
-        <div className="series-actions">
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => lastReadable && openChapter(lastReadable)}
-          >
-            อ่านตอนล่าสุด
-          </button>
-          <button type="button" className="btn btn-ghost" style={{ width: 48, minWidth: 48, padding: 0 }} onClick={toggleShelf} aria-label="ชั้นหนังสือ">
-            {inShelf ? '♥' : '♡'}
-          </button>
-        </div>
-      </div>
+    <div className="cm-detail">
+      <nav className="cm-detail-bc" aria-label="เส้นทาง">
+        <Link to="/">หน้าแรก</Link>
+        <IconChevronRight size={14} />
+        <Link to={`/discover?category=${encodeURIComponent(work.category)}`}>{work.category}</Link>
+        <IconChevronRight size={14} />
+        <span>{work.title}</span>
+      </nav>
 
-      {work.price_full_work != null && (
-        <div className="series-buy">
-          <div>
-            <div style={{ fontFamily: 'var(--font-head)', fontWeight: 600, fontSize: 14 }}>ซื้อทั้งเล่ม</div>
-            <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>ตัวอย่างราคา · ประหยัดกว่าซื้อทีละตอน</div>
+      {accessGate ? (
+        <WorkAccessGatePanel kind={accessGate} />
+      ) : null}
+
+      <section className="cm-detail-hero">
+        <div className="cm-detail-left">
+          <div className="cm-detail-cover">
+            <Cover
+              work={work}
+              tag={<CoverBadges work={work} />}
+              onOpen={(src) => setCoverZoom(src)}
+            />
           </div>
-          <button type="button" className="btn btn-coin btn-sm" onClick={() => {
-            if (!user) { nav(`/auth/login?next=/works/${work.slug}`); return; }
-            setSheet({ work: true });
-          }}>
-            🪙 {work.price_full_work}
-          </button>
-        </div>
-      )}
 
-      <div className="series-tabs">
-        {(['toc', 'about'] as const).map((t) => (
+          <aside className="cm-detail-engage" aria-label="สถิติและคะแนน">
+            <div className="cm-detail-stats">
+              <div className="cm-detail-stat">
+                <IconEye size={16} />
+                <strong>{formatCount(work.views)}</strong>
+                <span>วิว</span>
+              </div>
+              <div className="cm-detail-stat">
+                <IconThumbsUp size={16} />
+                <strong>{formatCount(work.rating_count)}</strong>
+                <span>คะแนน</span>
+              </div>
+              <div className="cm-detail-stat">
+                <IconStar size={16} className="ic-star" />
+                <strong>{work.score.toFixed(1)}</strong>
+                <span>เฉลี่ย</span>
+              </div>
+              <div className="cm-detail-stat">
+                <IconBookmark size={16} />
+                <strong>{formatCount(work.bookmark_count)}</strong>
+                <span>บันทึก</span>
+              </div>
+            </div>
+
+            <div className="star-row star-row--card" role="group" aria-label="ให้คะแนนเรื่อง">
+              {[1, 2, 3, 4, 5].map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  className={mine != null && n <= mine ? 'on' : undefined}
+                  onClick={() => rate(n)}
+                  aria-label={`${n} ดาว`}
+                >
+                  <IconStar size={22} />
+                </button>
+              ))}
+            </div>
+
+            <div
+              className="cm-detail-score-sum"
+              role="meter"
+              aria-label="คะแนนเฉลี่ย"
+              aria-valuemin={0}
+              aria-valuemax={5}
+              aria-valuenow={Number(work.score.toFixed(2))}
+              aria-valuetext={`${work.score.toFixed(2)} จาก 5 (${scorePct.toFixed(0)}%)`}
+            >
+              <div className="cm-detail-score-sum-top">
+                <strong>{work.score.toFixed(2)}</strong>
+                <IconStar size={14} className="ic-star" />
+                <span>{scorePct.toFixed(0)}%</span>
+              </div>
+              <div className="cm-detail-score-bar" aria-hidden>
+                <div className="cm-detail-score-bar-fill" style={{ width: `${scorePct}%` }} />
+              </div>
+            </div>
+            <p className="cm-detail-review-count">
+              {mine != null
+                ? `คุณให้ ${mine} ดาว · จาก ${work.rating_count.toLocaleString('th-TH')} คน`
+                : `การให้คะแนนจาก ${work.rating_count.toLocaleString('th-TH')} คน`}
+            </p>
+
+            <button
+              type="button"
+              className={`btn btn-primary btn-block cm-detail-icon-btn cm-detail-bookmark-btn${inShelf ? ' on' : ''}`}
+              onClick={toggleShelf}
+            >
+              <IconShelf size={18} />
+              {inShelf ? 'บันทึกแล้ว' : 'บุ๊กมาร์ค'}
+            </button>
+
+            <div className="cm-detail-engage-links">
+              <button
+                type="button"
+                className="cm-detail-text-link"
+                onClick={() => {
+                  if (!user) { nav(`/auth/login?next=/works/${work.slug}`); return; }
+                  setTipOpen(true);
+                }}
+              >
+                <IconThumbsUp size={14} />
+                สนับสนุน Creator
+              </button>
+            </div>
+          </aside>
+        </div>
+
+        <div className="cm-detail-main">
+          <h1>{work.title}</h1>
+
+          <div className="cm-detail-head-meta">
+            {updatedLabel && (
+              <span><IconCalendar size={14} /> {updatedLabel}</span>
+            )}
+            <span><IconBook size={14} /> {work.chapter_count} รายการตอน</span>
+            <span>{statusLabel(work.status)}</span>
+            {work.rating === '18+' && <span>18+</span>}
+          </div>
+
+          <div className={`cm-detail-creator-card${creatorBanner ? ' has-banner' : ''}`}>
+            {creatorBanner ? (
+              <img className="cm-detail-creator-bg" src={creatorBanner} alt="" aria-hidden />
+            ) : null}
+            <Link
+              to={`/authors/${work.author_id}`}
+              className="cm-detail-creator-hit"
+              aria-label={`โปรไฟล์ Creator ${creatorName}`}
+            />
+            <div className="cm-detail-creator-main">
+              <UserAvatar name={creatorName} src={creatorAvatar} size={48} />
+              <span className="cm-detail-creator-meta">
+                <small>Creator</small>
+                <strong>{creatorName}</strong>
+              </span>
+            </div>
+            {!isOwnCreator ? (
+              <button
+                type="button"
+                className={`cm-detail-creator-follow${followingCreator ? ' is-following' : ''}`}
+                disabled={followBusy}
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  void toggleFollowCreator();
+                }}
+              >
+                {!followingCreator ? <IconUserPlus size={15} /> : null}
+                <span>{followingCreator ? 'ติดตามแล้ว' : 'ติดตาม'}</span>
+              </button>
+            ) : null}
+          </div>
+
+          <div className="cm-detail-actions">
+            {startChapter && (
+              <button type="button" className="btn btn-primary cm-detail-icon-btn" onClick={() => openChapter(startChapter)}>
+                <IconBook size={18} />
+                {continueChapter && continueChapter.id !== firstChapter?.id ? 'อ่านต่อ' : 'เริ่มอ่าน'}
+              </button>
+            )}
+            {latest && (
+              <button type="button" className="btn btn-ghost cm-detail-icon-btn" onClick={() => openChapter(latest)}>
+                ตอนล่าสุด · {latest.number}
+              </button>
+            )}
+            <Link
+              to={`/help/report?work=${encodeURIComponent(work.slug)}&title=${encodeURIComponent(work.title)}`}
+              className="btn btn-ghost cm-detail-icon-btn"
+            >
+              <IconFlag size={16} />
+              รายงาน
+            </Link>
+            {work.price_full_work != null && (
+              <button
+                type="button"
+                className="btn btn-coin cm-detail-icon-btn"
+                onClick={() => {
+                  if (!user) { nav(`/auth/login?next=/works/${work.slug}`); return; }
+                  setSheet({ work: true });
+                }}
+              >
+                ซื้อทั้งเรื่อง · <CoinAmount value={work.price_full_work} currency="gold" size={14} />
+              </button>
+            )}
+          </div>
+
+          <div className="cm-detail-chips">
+            {work.rating === '18+' && <span className="cm-detail-chip cm-detail-chip--warn">สำหรับผู้ใหญ่</span>}
+            <span className="cm-detail-chip">{kindLabel(work.kind)}</span>
+            <Link to={`/discover?category=${encodeURIComponent(work.category)}`} className="cm-detail-chip">
+              {work.category}
+            </Link>
+            {work.tags.slice(0, 5).map((t) => (
+              <Link key={t} to={`/discover?q=${encodeURIComponent(t)}`} className="cm-detail-chip">
+                {t}
+              </Link>
+            ))}
+          </div>
+
+          <div className="cm-detail-desc">
+            <h2 className="cm-detail-desc-title">
+              <IconInfo size={16} />
+              เรื่องย่อ
+            </h2>
+            <div className="cm-detail-desc-box">
+              <span className="cm-detail-desc-badge">
+                {work.origin === 'translation'
+                  ? `แปลไทยโดย ${work.author_name}`
+                  : `${originLabel} · ${work.author_name}`}
+              </span>
+              <div className="cm-detail-desc-body">
+                {work.synopsis?.trim() ? (
+                  hasRichSynopsis ? (
+                    <div
+                      className="rich-body"
+                      dangerouslySetInnerHTML={{ __html: sanitizeRichHtml(work.synopsis) }}
+                    />
+                  ) : (
+                    <p className="cm-detail-desc-note">{work.synopsis}</p>
+                  )
+                ) : (
+                  <p className="cm-detail-desc-note muted">ยังไม่มีเรื่องย่อ</p>
+                )}
+              </div>
+            </div>
+            <ul className="cm-detail-facts">
+              <li>
+                <span className="cm-detail-fact-ic" aria-hidden><IconFlag size={14} /></span>
+                <span>
+                  เรทติ้ง:{' '}
+                  {work.rating === '18+' ? 'เหมาะสำหรับผู้ที่มีอายุ 18+' : 'ทั่วไป'}
+                </span>
+              </li>
+              <li>
+                <span className="cm-detail-fact-ic" aria-hidden><IconGlobe size={14} /></span>
+                <span>ต้นฉบับ: {originLabel} · {kindLabel(work.kind)}</span>
+              </li>
+              <li>
+                <span className="cm-detail-fact-ic" aria-hidden><IconBook size={14} /></span>
+                <span>สถานะ: {statusLabel(work.status)}</span>
+              </li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <div className="cm-detail-tabs" role="tablist" aria-label="ส่วนรายละเอียด">
+        {(
+          [
+            ['chapters', `ตอนทั้งหมด (${chapters.length})`],
+            ['reviews', `รีวิว / คอมเมนต์ (${commentCount})`],
+          ] as const
+        ).map(([key, label]) => (
           <button
-            key={t}
+            key={key}
             type="button"
-            className={tab === t ? 'on' : undefined}
-            onClick={() => setTab(t)}
+            role="tab"
+            aria-selected={tab === key}
+            className={tab === key ? 'on' : undefined}
+            onClick={() => setTab(key)}
           >
-            {t === 'toc' ? 'สารบัญ' : 'เกี่ยวกับ'}
+            {label}
           </button>
         ))}
       </div>
 
-      {tab === 'toc' && chapters.map((c) => (
-        <button key={c.id} type="button" className="ep" onClick={() => openChapter(c)}>
-          <div className="n">{c.number}</div>
-          <div className="meta">
-            <div className="t">ตอนที่ {c.number} — {c.title}</div>
-            <div className="s">{unlocked[c.id] || c.pricing === 'free' ? 'อ่านได้' : 'ยังไม่ปลดล็อก'} · ตัวอย่าง</div>
+      {tab === 'chapters' && (
+        <section className="cm-detail-chapters">
+          <div className="cm-detail-chapters-head">
+            <h2>ตอนทั้งหมด</h2>
           </div>
-          {c.pricing === 'free' || unlocked[c.id]
-            ? <Badge kind="free">{unlocked[c.id] && c.pricing === 'coin' ? 'ปลดแล้ว' : 'ฟรี'}</Badge>
-            : <Badge kind="lock">🪙 {c.coin_price}</Badge>}
-        </button>
-      ))}
-
-      {tab === 'about' && (
-        <div className="pad">
-          <p className="muted" style={{ lineHeight: 1.7 }}>{work.synopsis}</p>
-          <div className="mt-3" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-            {work.tags.map((t) => <Badge key={t}>{t}</Badge>)}
+          <div className="cm-detail-ep-list">
+            {chapters.map((c) => {
+              const state = episodeState(work, c, { unlocked: purchased[c.id], following: inShelf });
+              return (
+                <button key={c.id} type="button" className={`cm-detail-ep ${state}`} onClick={() => openChapter(c)}>
+                  <span className="ep-main">
+                    <span className="ep-no">ตอนที่ {c.number}</span>
+                    <span className="ep-title">{c.title}</span>
+                    <span className="ep-time">{relativeTime(c.published_at)}</span>
+                  </span>
+                  <span className="ep-state">
+                    {state === 'free' && 'ฟรี'}
+                    {state === 'unlocked' && (c.follow_free && !purchased[c.id] ? 'อ่านฟรีเพราะติดตาม' : 'ปลดแล้ว')}
+                    {state === 'follow' && (
+                      <span>ติดตามเพื่ออ่านฟรี<br />หรือ <CoinAmount value={c.coin_price} currency="gold" size={12} /></span>
+                    )}
+                    {state === 'locked' && <CoinAmount value={c.coin_price} currency="gold" />}
+                  </span>
+                </button>
+              );
+            })}
           </div>
-          <p className="ex mt-3">เนื้อหาและราคาทั้งหมดเป็นตัวอย่าง (is_example_data)</p>
-        </div>
+        </section>
       )}
 
-      {error && <p className="center" style={{ color: 'var(--danger)', padding: 12 }}>{error}</p>}
+      {tab === 'reviews' && (
+        <section className="cm-detail-reviews">
+          <CommentThread
+            workId={work.id}
+            loginNext={`/works/${work.slug}`}
+            onCountChange={setCommentCount}
+          />
+        </section>
+      )}
+
+      {/* TWILIGHT_COLLECTION_HIDDEN */}
+      {!TWILIGHT_COLLECTION_HIDDEN && (
+        <CreatorFanRewardsPanel mode="work" workId={work.id} />
+      )}
+
+      {related.length > 0 && (
+        <section className="cm-detail-related">
+          <div className="sec" style={{ paddingLeft: 0, paddingRight: 0 }}>
+            <h2>แนะนำเรื่องอื่น</h2>
+            <Link to={`/discover?category=${encodeURIComponent(work.category)}`} className="sec-more">
+              ดูเพิ่ม <IconChevronRight size={16} className="sec-more-ic" />
+            </Link>
+          </div>
+          <div className="cm-grid cm-detail-related-grid">
+            {related.map((w) => (
+              <MangaPosterCard key={w.id} work={w} />
+            ))}
+          </div>
+        </section>
+      )}
 
       {sheet && (
         <UnlockSheet
-          title={sheetTitle}
+          title={sheet.work ? `ทั้งเรื่อง · ${work.title}` : `ตอนที่ ${sheet.chapter?.number} — ${sheet.chapter?.title}`}
           price={price}
-          mode={sheet.insufficient ? 'insufficient' : sheet.work ? 'work' : 'chapter'}
           busy={busy}
-          onClose={() => setSheet(null)}
+          mode={sheet.insufficient ? 'insufficient' : sheet.work ? 'work' : 'chapter'}
           onConfirm={confirmUnlock}
+          onClose={() => setSheet(null)}
         />
       )}
-    </>
+
+      <ImageLightbox
+        open={Boolean(coverZoom)}
+        src={coverZoom}
+        alt={work.title}
+        onClose={() => setCoverZoom(null)}
+      />
+
+      {tipOpen && (
+        <Portal>
+          <div className="sheet-bg sheet-bg--center" onClick={() => setTipOpen(false)} role="presentation">
+            <div
+              className="sheet sheet--dialog"
+              onClick={(e) => e.stopPropagation()}
+              role="dialog"
+              aria-modal="true"
+              aria-label={`สนับสนุน ${work.author_name}`}
+            >
+              <div className="handle" />
+              <h2 style={{ fontSize: 18 }}>สนับสนุน {work.author_name}</h2>
+              <p className="muted" style={{ fontSize: 13, margin: '8px 0 14px' }}>
+                ใช้ Gold ในบัญชี · คืนไม่ได้ · Creator ได้เป็น Diamond หลังหักค่าคอม
+              </p>
+              {freeGold > 0 && (
+                <p className="muted" style={{ fontSize: 13, margin: '-6px 0 14px' }}>
+                  เหรียญฟรีใช้สนับสนุนไม่ได้ · สนับสนุนได้เฉพาะ Gold ที่เติมเอง ({Math.max(gold - freeGold, 0)} Gold)
+                </p>
+              )}
+              <div className="tip-grid">
+                {TIP_AMOUNTS.map((n) => (
+                  <button key={n} type="button" className={tipAmount === n ? 'on' : undefined} onClick={() => setTipAmount(n)}>
+                    <CoinAmount value={n} currency="gold" />
+                  </button>
+                ))}
+              </div>
+              <button type="button" className="btn btn-coin btn-block" disabled={busy} onClick={sendTip}>
+                {busy ? 'กำลังส่ง…' : `ส่ง ${tipAmount} Gold`}
+              </button>
+              <button type="button" className="btn btn-ghost btn-block" style={{ marginTop: 8 }} onClick={() => setTipOpen(false)}>ปิด</button>
+            </div>
+          </div>
+        </Portal>
+      )}
+    </div>
   );
 }

@@ -1,0 +1,912 @@
+[
+  {
+    "schemaname": "public",
+    "tablename": "audit_log",
+    "policyname": "audit_admin",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "SELECT",
+    "qual": "is_admin()",
+    "with_check": null
+  },
+  {
+    "schemaname": "public",
+    "tablename": "author_documents",
+    "policyname": "documents_owner_insert",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "INSERT",
+    "qual": null,
+    "with_check": "(EXISTS ( SELECT 1\n   FROM authors a\n  WHERE ((a.id = author_documents.author_id) AND (a.user_id = auth.uid()) AND (a.status = 'approved'::author_status))))"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "author_documents",
+    "policyname": "documents_owner_update",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "UPDATE",
+    "qual": "((EXISTS ( SELECT 1\n   FROM authors a\n  WHERE ((a.id = author_documents.author_id) AND (a.user_id = auth.uid())))) OR is_admin('finance'::text))",
+    "with_check": "((EXISTS ( SELECT 1\n   FROM authors a\n  WHERE ((a.id = author_documents.author_id) AND (a.user_id = auth.uid())))) OR is_admin('finance'::text))"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "author_documents",
+    "policyname": "documents_self",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "SELECT",
+    "qual": "(is_admin('finance'::text) OR (EXISTS ( SELECT 1\n   FROM authors a\n  WHERE ((a.id = author_documents.author_id) AND (a.user_id = auth.uid())))))",
+    "with_check": null
+  },
+  {
+    "schemaname": "public",
+    "tablename": "author_follows",
+    "policyname": "author_follows_read_count",
+    "permissive": "PERMISSIVE",
+    "roles": "{anon,authenticated}",
+    "cmd": "SELECT",
+    "qual": "true",
+    "with_check": null
+  },
+  {
+    "schemaname": "public",
+    "tablename": "author_follows",
+    "policyname": "author_follows_self",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "ALL",
+    "qual": "(user_id = auth.uid())",
+    "with_check": "(user_id = auth.uid())"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "author_payout_profiles",
+    "policyname": "payout_profiles_self",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "SELECT",
+    "qual": "(is_admin('finance'::text) OR (EXISTS ( SELECT 1\n   FROM authors a\n  WHERE ((a.id = author_payout_profiles.author_id) AND (a.user_id = auth.uid())))))",
+    "with_check": null
+  },
+  {
+    "schemaname": "public",
+    "tablename": "author_tier_state",
+    "policyname": "author_tier_state_read",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "SELECT",
+    "qual": "(is_admin() OR (EXISTS ( SELECT 1\n   FROM authors a\n  WHERE ((a.id = author_tier_state.author_id) AND (a.user_id = auth.uid())))))",
+    "with_check": null
+  },
+  {
+    "schemaname": "public",
+    "tablename": "authors",
+    "policyname": "authors_apply",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "INSERT",
+    "qual": null,
+    "with_check": "((user_id = auth.uid()) AND (status = 'pending'::author_status) AND (EXISTS ( SELECT 1\n   FROM profiles\n  WHERE ((profiles.id = auth.uid()) AND (profiles.status = 'active'::text)))))"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "authors",
+    "policyname": "authors_public_approved",
+    "permissive": "PERMISSIVE",
+    "roles": "{anon,authenticated}",
+    "cmd": "SELECT",
+    "qual": "(status = 'approved'::author_status)",
+    "with_check": null
+  },
+  {
+    "schemaname": "public",
+    "tablename": "authors",
+    "policyname": "authors_reapply",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "UPDATE",
+    "qual": "((user_id = auth.uid()) AND (status = 'rejected'::author_status))",
+    "with_check": "((user_id = auth.uid()) AND (status = 'pending'::author_status) AND (approved_at IS NULL))"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "authors",
+    "policyname": "authors_self",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "SELECT",
+    "qual": "((user_id = auth.uid()) OR is_admin())",
+    "with_check": null
+  },
+  {
+    "schemaname": "public",
+    "tablename": "bookshelf",
+    "policyname": "shelf_self",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "ALL",
+    "qual": "(user_id = auth.uid())",
+    "with_check": "((user_id = auth.uid()) AND work_visible(work_id))"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "categories",
+    "policyname": "categories_admin_write",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "ALL",
+    "qual": "is_admin()",
+    "with_check": "is_admin()"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "categories",
+    "policyname": "categories_public_read",
+    "permissive": "PERMISSIVE",
+    "roles": "{anon,authenticated}",
+    "cmd": "SELECT",
+    "qual": "(is_admin() OR ((active = true) AND ((NOT requires_adult) OR ((auth.uid() IS NOT NULL) AND (EXISTS ( SELECT 1\n   FROM profiles p\n  WHERE ((p.id = auth.uid()) AND (p.status = 'active'::text) AND COALESCE(p.is_adult, false))))))))",
+    "with_check": null
+  },
+  {
+    "schemaname": "public",
+    "tablename": "chapter_contents",
+    "policyname": "contents_author",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "ALL",
+    "qual": "(EXISTS ( SELECT 1\n   FROM chapters c\n  WHERE ((c.id = chapter_contents.chapter_id) AND (c.status = ANY (ARRAY['draft'::content_status, 'pending_review'::content_status])) AND owns_work(c.work_id))))",
+    "with_check": "(EXISTS ( SELECT 1\n   FROM chapters c\n  WHERE ((c.id = chapter_contents.chapter_id) AND (c.status = ANY (ARRAY['draft'::content_status, 'pending_review'::content_status])) AND (c.content_type = 'novel'::work_kind) AND owns_work(c.work_id))))"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "chapter_contents",
+    "policyname": "contents_read",
+    "permissive": "PERMISSIVE",
+    "roles": "{anon,authenticated}",
+    "cmd": "SELECT",
+    "qual": "(can_read_chapter(chapter_id) OR (EXISTS ( SELECT 1\n   FROM chapters c\n  WHERE ((c.id = chapter_contents.chapter_id) AND owns_work(c.work_id)))) OR is_admin())",
+    "with_check": null
+  },
+  {
+    "schemaname": "public",
+    "tablename": "chapter_edit_log",
+    "policyname": "chapter_edit_log_owner_insert",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "INSERT",
+    "qual": null,
+    "with_check": "((actor_id = auth.uid()) AND (EXISTS ( SELECT 1\n   FROM chapters c\n  WHERE ((c.id = chapter_edit_log.chapter_id) AND owns_work(c.work_id)))))"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "chapter_edit_log",
+    "policyname": "chapter_edit_log_owner_read",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "SELECT",
+    "qual": "(is_admin() OR (EXISTS ( SELECT 1\n   FROM chapters c\n  WHERE ((c.id = chapter_edit_log.chapter_id) AND owns_work(c.work_id)))))",
+    "with_check": null
+  },
+  {
+    "schemaname": "public",
+    "tablename": "chapter_pages",
+    "policyname": "pages_author",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "ALL",
+    "qual": "(EXISTS ( SELECT 1\n   FROM chapters c\n  WHERE ((c.id = chapter_pages.chapter_id) AND (c.status = ANY (ARRAY['draft'::content_status, 'pending_review'::content_status])) AND owns_work(c.work_id))))",
+    "with_check": "((EXISTS ( SELECT 1\n   FROM chapters c\n  WHERE ((c.id = chapter_pages.chapter_id) AND (c.status = ANY (ARRAY['draft'::content_status, 'pending_review'::content_status])) AND (c.content_type = 'manga'::work_kind) AND owns_work(c.work_id)))) AND (storage_path ~~ ((((auth.uid())::text || '/'::text) || (chapter_id)::text) || '/%'::text)) AND (storage_path !~ '\\.\\.'::text))"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "chapter_pages",
+    "policyname": "pages_read",
+    "permissive": "PERMISSIVE",
+    "roles": "{anon,authenticated}",
+    "cmd": "SELECT",
+    "qual": "(can_read_chapter(chapter_id) OR (EXISTS ( SELECT 1\n   FROM chapters c\n  WHERE ((c.id = chapter_pages.chapter_id) AND owns_work(c.work_id)))) OR is_admin())",
+    "with_check": null
+  },
+  {
+    "schemaname": "public",
+    "tablename": "chapters",
+    "policyname": "chapters_author",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "ALL",
+    "qual": "(owns_work(work_id) AND (status = ANY (ARRAY['draft'::content_status, 'pending_review'::content_status])))",
+    "with_check": "(owns_work(work_id) AND (status = ANY (ARRAY['draft'::content_status, 'pending_review'::content_status])))"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "chapters",
+    "policyname": "chapters_read",
+    "permissive": "PERMISSIVE",
+    "roles": "{anon,authenticated}",
+    "cmd": "SELECT",
+    "qual": "(chapter_visible(id) OR owns_work(work_id) OR is_admin())",
+    "with_check": null
+  },
+  {
+    "schemaname": "public",
+    "tablename": "check_ins",
+    "policyname": "check_ins_self",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "SELECT",
+    "qual": "(user_id = auth.uid())",
+    "with_check": null
+  },
+  {
+    "schemaname": "public",
+    "tablename": "coin_ledger",
+    "policyname": "ledger_self",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "SELECT",
+    "qual": "(((account = 'wallet'::account_kind) AND (user_id = auth.uid())) OR ((account = 'writer_payable'::account_kind) AND (EXISTS ( SELECT 1\n   FROM authors a\n  WHERE ((a.id = coin_ledger.author_id) AND (a.user_id = auth.uid()))))) OR is_admin('finance'::text))",
+    "with_check": null
+  },
+  {
+    "schemaname": "public",
+    "tablename": "coin_packs",
+    "policyname": "packs_read",
+    "permissive": "PERMISSIVE",
+    "roles": "{anon,authenticated}",
+    "cmd": "SELECT",
+    "qual": "active",
+    "with_check": null
+  },
+  {
+    "schemaname": "public",
+    "tablename": "comment_likes",
+    "policyname": "comment_likes_delete",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "DELETE",
+    "qual": "(user_id = auth.uid())",
+    "with_check": null
+  },
+  {
+    "schemaname": "public",
+    "tablename": "comment_likes",
+    "policyname": "comment_likes_read",
+    "permissive": "PERMISSIVE",
+    "roles": "{anon,authenticated}",
+    "cmd": "SELECT",
+    "qual": "(EXISTS ( SELECT 1\n   FROM comments c\n  WHERE ((c.id = comment_likes.comment_id) AND (c.status = 'visible'::text) AND (((c.chapter_id IS NOT NULL) AND can_read_chapter(c.chapter_id)) OR ((c.work_id IS NOT NULL) AND (work_visible(c.work_id) OR owns_work(c.work_id) OR is_admin()))))))",
+    "with_check": null
+  },
+  {
+    "schemaname": "public",
+    "tablename": "comment_likes",
+    "policyname": "comment_likes_write",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "INSERT",
+    "qual": null,
+    "with_check": "(user_id = auth.uid())"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "comments",
+    "policyname": "comments_insert",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "INSERT",
+    "qual": null,
+    "with_check": "((user_id = auth.uid()) AND (status = 'visible'::text) AND (NOT is_blocked_from_commenting(chapter_id, work_id)) AND (((chapter_id IS NOT NULL) AND can_read_chapter(chapter_id)) OR ((work_id IS NOT NULL) AND (work_visible(work_id) OR owns_work(work_id) OR is_admin()))))"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "comments",
+    "policyname": "comments_read",
+    "permissive": "PERMISSIVE",
+    "roles": "{anon,authenticated}",
+    "cmd": "SELECT",
+    "qual": "((status = 'visible'::text) AND (((chapter_id IS NOT NULL) AND can_read_chapter(chapter_id)) OR ((work_id IS NOT NULL) AND (work_visible(work_id) OR owns_work(work_id) OR is_admin()))))",
+    "with_check": null
+  },
+  {
+    "schemaname": "public",
+    "tablename": "gold_promo_codes",
+    "policyname": "gold_promo_codes_admin_read",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "SELECT",
+    "qual": "is_admin()",
+    "with_check": null
+  },
+  {
+    "schemaname": "public",
+    "tablename": "gold_promo_redemptions",
+    "policyname": "gold_promo_redemptions_self",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "SELECT",
+    "qual": "((user_id = auth.uid()) OR is_admin())",
+    "with_check": null
+  },
+  {
+    "schemaname": "public",
+    "tablename": "hero_banners",
+    "policyname": "hero_banners_admin_write",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "ALL",
+    "qual": "is_admin()",
+    "with_check": "is_admin()"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "hero_banners",
+    "policyname": "hero_banners_public_read",
+    "permissive": "PERMISSIVE",
+    "roles": "{anon,authenticated}",
+    "cmd": "SELECT",
+    "qual": "((active = true) OR (auth.uid() IS NOT NULL))",
+    "with_check": null
+  },
+  {
+    "schemaname": "public",
+    "tablename": "legal_pages",
+    "policyname": "legal_pages_admin_write",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "ALL",
+    "qual": "is_admin()",
+    "with_check": "is_admin()"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "legal_pages",
+    "policyname": "legal_pages_public_read",
+    "permissive": "PERMISSIVE",
+    "roles": "{anon,authenticated}",
+    "cmd": "SELECT",
+    "qual": "true",
+    "with_check": null
+  },
+  {
+    "schemaname": "public",
+    "tablename": "mock_payments",
+    "policyname": "payments_self",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "SELECT",
+    "qual": "((user_id = auth.uid()) OR is_admin('finance'::text))",
+    "with_check": null
+  },
+  {
+    "schemaname": "public",
+    "tablename": "payout_requests",
+    "policyname": "payouts_self",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "SELECT",
+    "qual": "(is_admin('finance'::text) OR (EXISTS ( SELECT 1\n   FROM authors a\n  WHERE ((a.id = payout_requests.author_id) AND (a.user_id = auth.uid())))))",
+    "with_check": null
+  },
+  {
+    "schemaname": "public",
+    "tablename": "profiles",
+    "policyname": "profiles_edit",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "UPDATE",
+    "qual": "(id = auth.uid())",
+    "with_check": "(id = auth.uid())"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "profiles",
+    "policyname": "profiles_public_read",
+    "permissive": "PERMISSIVE",
+    "roles": "{anon,authenticated}",
+    "cmd": "SELECT",
+    "qual": "(status = 'active'::text)",
+    "with_check": null
+  },
+  {
+    "schemaname": "public",
+    "tablename": "profiles",
+    "policyname": "profiles_self",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "SELECT",
+    "qual": "(id = auth.uid())",
+    "with_check": null
+  },
+  {
+    "schemaname": "public",
+    "tablename": "reader_coin_pack_claims",
+    "policyname": "reader_coin_pack_claims_own_read",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "SELECT",
+    "qual": "((user_id = auth.uid()) OR is_admin('moderator'::text))",
+    "with_check": null
+  },
+  {
+    "schemaname": "public",
+    "tablename": "reader_rank_defs",
+    "policyname": "reader_rank_defs_admin_read",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "SELECT",
+    "qual": "is_admin('moderator'::text)",
+    "with_check": null
+  },
+  {
+    "schemaname": "public",
+    "tablename": "reader_topup_cycle",
+    "policyname": "reader_topup_cycle_own_read",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "SELECT",
+    "qual": "((user_id = auth.uid()) OR is_admin('moderator'::text))",
+    "with_check": null
+  },
+  {
+    "schemaname": "public",
+    "tablename": "reader_topup_cycle_awards",
+    "policyname": "reader_topup_cycle_awards_own_read",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "SELECT",
+    "qual": "((user_id = auth.uid()) OR is_admin('moderator'::text))",
+    "with_check": null
+  },
+  {
+    "schemaname": "public",
+    "tablename": "reader_topup_cycle_settings",
+    "policyname": "reader_topup_cycle_settings_read",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "SELECT",
+    "qual": "true",
+    "with_check": null
+  },
+  {
+    "schemaname": "public",
+    "tablename": "reading_progress",
+    "policyname": "progress_self",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "ALL",
+    "qual": "(user_id = auth.uid())",
+    "with_check": "((user_id = auth.uid()) AND can_read_chapter(chapter_id))"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "referral_codes",
+    "policyname": "referral_codes_insert",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "INSERT",
+    "qual": null,
+    "with_check": "(user_id = auth.uid())"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "referral_codes",
+    "policyname": "referral_codes_self",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "SELECT",
+    "qual": "(user_id = auth.uid())",
+    "with_check": null
+  },
+  {
+    "schemaname": "public",
+    "tablename": "referral_codes",
+    "policyname": "referral_codes_update",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "UPDATE",
+    "qual": "(user_id = auth.uid())",
+    "with_check": "(user_id = auth.uid())"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "referral_rewards",
+    "policyname": "referral_rewards_self",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "SELECT",
+    "qual": "((referrer_id = auth.uid()) OR (referee_id = auth.uid()))",
+    "with_check": null
+  },
+  {
+    "schemaname": "public",
+    "tablename": "reports",
+    "policyname": "reports_add",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "INSERT",
+    "qual": null,
+    "with_check": "((reporter_id = auth.uid()) AND (status = 'open'::case_status))"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "reports",
+    "policyname": "reports_self",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "SELECT",
+    "qual": "((reporter_id = auth.uid()) OR is_admin())",
+    "with_check": null
+  },
+  {
+    "schemaname": "public",
+    "tablename": "site_assets",
+    "policyname": "site_assets_admin_write",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "ALL",
+    "qual": "is_admin()",
+    "with_check": "is_admin()"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "site_assets",
+    "policyname": "site_assets_public_read",
+    "permissive": "PERMISSIVE",
+    "roles": "{anon,authenticated}",
+    "cmd": "SELECT",
+    "qual": "true",
+    "with_check": null
+  },
+  {
+    "schemaname": "public",
+    "tablename": "takedown_requests",
+    "policyname": "takedown_add",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "INSERT",
+    "qual": null,
+    "with_check": "((requester_id = auth.uid()) AND (status = 'open'::case_status) AND (evidence_path ~~ ((auth.uid())::text || '/%'::text)) AND (evidence_path !~ '\\.\\.'::text))"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "takedown_requests",
+    "policyname": "takedown_self",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "SELECT",
+    "qual": "((requester_id = auth.uid()) OR is_admin())",
+    "with_check": null
+  },
+  {
+    "schemaname": "public",
+    "tablename": "ticket_ledger",
+    "policyname": "ticket_ledger_self",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "SELECT",
+    "qual": "(user_id = auth.uid())",
+    "with_check": null
+  },
+  {
+    "schemaname": "public",
+    "tablename": "unlocks",
+    "policyname": "unlocks_self",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "SELECT",
+    "qual": "(user_id = auth.uid())",
+    "with_check": null
+  },
+  {
+    "schemaname": "public",
+    "tablename": "user_devices",
+    "policyname": "user_devices_select_own",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "SELECT",
+    "qual": "(user_id = auth.uid())",
+    "with_check": null
+  },
+  {
+    "schemaname": "public",
+    "tablename": "user_notifications",
+    "policyname": "user_notifications_self_read",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "SELECT",
+    "qual": "((user_id = auth.uid()) OR is_admin())",
+    "with_check": null
+  },
+  {
+    "schemaname": "public",
+    "tablename": "work_purchases",
+    "policyname": "purchases_self",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "SELECT",
+    "qual": "(user_id = auth.uid())",
+    "with_check": null
+  },
+  {
+    "schemaname": "public",
+    "tablename": "work_ratings",
+    "policyname": "work_ratings_insert",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "INSERT",
+    "qual": null,
+    "with_check": "(user_id = auth.uid())"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "work_ratings",
+    "policyname": "work_ratings_read",
+    "permissive": "PERMISSIVE",
+    "roles": "{anon,authenticated}",
+    "cmd": "SELECT",
+    "qual": "(EXISTS ( SELECT 1\n   FROM works w\n  WHERE ((w.id = work_ratings.work_id) AND (w.status = 'published'::content_status))))",
+    "with_check": null
+  },
+  {
+    "schemaname": "public",
+    "tablename": "work_ratings",
+    "policyname": "work_ratings_update",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "UPDATE",
+    "qual": "(user_id = auth.uid())",
+    "with_check": "(user_id = auth.uid())"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "work_types",
+    "policyname": "work_types_admin_write",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "ALL",
+    "qual": "is_admin()",
+    "with_check": "is_admin()"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "work_types",
+    "policyname": "work_types_public_read",
+    "permissive": "PERMISSIVE",
+    "roles": "{anon,authenticated}",
+    "cmd": "SELECT",
+    "qual": "((active = true) OR is_admin())",
+    "with_check": null
+  },
+  {
+    "schemaname": "public",
+    "tablename": "works",
+    "policyname": "works_author_insert",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "INSERT",
+    "qual": null,
+    "with_check": "((status = 'draft'::content_status) AND can_author_manage_work(author_id))"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "works",
+    "policyname": "works_author_select",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "SELECT",
+    "qual": "can_author_manage_work(author_id)",
+    "with_check": null
+  },
+  {
+    "schemaname": "public",
+    "tablename": "works",
+    "policyname": "works_author_update",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "UPDATE",
+    "qual": "(can_author_manage_work(author_id) AND (status = ANY (ARRAY['draft'::content_status, 'pending_review'::content_status])))",
+    "with_check": "((status = ANY (ARRAY['draft'::content_status, 'pending_review'::content_status])) AND can_author_manage_work(author_id))"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "works",
+    "policyname": "works_read",
+    "permissive": "PERMISSIVE",
+    "roles": "{anon,authenticated}",
+    "cmd": "SELECT",
+    "qual": "(work_visible(id) OR owns_work(id) OR is_admin())",
+    "with_check": null
+  },
+  {
+    "schemaname": "public",
+    "tablename": "writer_blocks",
+    "policyname": "writer_blocks_owner_all",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "ALL",
+    "qual": "(EXISTS ( SELECT 1\n   FROM authors a\n  WHERE ((a.id = writer_blocks.author_id) AND (a.user_id = auth.uid()) AND (a.status = 'approved'::author_status))))",
+    "with_check": "(EXISTS ( SELECT 1\n   FROM authors a\n  WHERE ((a.id = writer_blocks.author_id) AND (a.user_id = auth.uid()) AND (a.status = 'approved'::author_status))))"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "writer_deal_codes",
+    "policyname": "writer_deal_codes_admin",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "ALL",
+    "qual": "is_admin()",
+    "with_check": "is_admin()"
+  },
+  {
+    "schemaname": "public",
+    "tablename": "writer_deal_codes",
+    "policyname": "writer_deal_codes_read",
+    "permissive": "PERMISSIVE",
+    "roles": "{anon,authenticated}",
+    "cmd": "SELECT",
+    "qual": "((active = true) OR is_admin())",
+    "with_check": null
+  },
+  {
+    "schemaname": "public",
+    "tablename": "writer_tier_defs",
+    "policyname": "writer_tier_defs_read",
+    "permissive": "PERMISSIVE",
+    "roles": "{anon,authenticated}",
+    "cmd": "SELECT",
+    "qual": "true",
+    "with_check": null
+  },
+  {
+    "schemaname": "public",
+    "tablename": "writer_tier_history",
+    "policyname": "writer_tier_history_read",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "SELECT",
+    "qual": "(is_admin() OR (EXISTS ( SELECT 1\n   FROM authors a\n  WHERE ((a.id = writer_tier_history.author_id) AND (a.user_id = auth.uid())))))",
+    "with_check": null
+  },
+  {
+    "schemaname": "storage",
+    "tablename": "objects",
+    "policyname": "author_delete_own_pages",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "DELETE",
+    "qual": "((bucket_id = 'manga-pages'::text) AND ((storage.foldername(name))[1] = (auth.uid())::text))",
+    "with_check": null
+  },
+  {
+    "schemaname": "storage",
+    "tablename": "objects",
+    "policyname": "author_read_own_cover",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "SELECT",
+    "qual": "((bucket_id = 'covers'::text) AND ((storage.foldername(name))[1] = (auth.uid())::text))",
+    "with_check": null
+  },
+  {
+    "schemaname": "storage",
+    "tablename": "objects",
+    "policyname": "author_read_own_pages",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "SELECT",
+    "qual": "((bucket_id = 'manga-pages'::text) AND ((storage.foldername(name))[1] = (auth.uid())::text))",
+    "with_check": null
+  },
+  {
+    "schemaname": "storage",
+    "tablename": "objects",
+    "policyname": "author_update_own_cover",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "UPDATE",
+    "qual": "((bucket_id = 'covers'::text) AND ((storage.foldername(name))[1] = (auth.uid())::text))",
+    "with_check": "((bucket_id = 'covers'::text) AND ((storage.foldername(name))[1] = (auth.uid())::text))"
+  },
+  {
+    "schemaname": "storage",
+    "tablename": "objects",
+    "policyname": "author_update_own_pages",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "UPDATE",
+    "qual": "((bucket_id = 'manga-pages'::text) AND ((storage.foldername(name))[1] = (auth.uid())::text))",
+    "with_check": "((bucket_id = 'manga-pages'::text) AND ((storage.foldername(name))[1] = (auth.uid())::text))"
+  },
+  {
+    "schemaname": "storage",
+    "tablename": "objects",
+    "policyname": "author_upload_cover",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "INSERT",
+    "qual": null,
+    "with_check": "((bucket_id = 'covers'::text) AND ((storage.foldername(name))[1] = (auth.uid())::text) AND (EXISTS ( SELECT 1\n   FROM authors\n  WHERE ((authors.user_id = auth.uid()) AND (authors.status = 'approved'::author_status)))) AND (name !~ '\\.\\.'::text))"
+  },
+  {
+    "schemaname": "storage",
+    "tablename": "objects",
+    "policyname": "author_upload_page",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "INSERT",
+    "qual": null,
+    "with_check": "((bucket_id = 'manga-pages'::text) AND ((storage.foldername(name))[1] = (auth.uid())::text) AND (EXISTS ( SELECT 1\n   FROM chapters c\n  WHERE (((c.id)::text = (storage.foldername(objects.name))[2]) AND (c.content_type = 'manga'::work_kind) AND owns_work(c.work_id)))) AND (name !~ '\\.\\.'::text))"
+  },
+  {
+    "schemaname": "storage",
+    "tablename": "objects",
+    "policyname": "avatar_delete",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "DELETE",
+    "qual": "((bucket_id = 'avatars'::text) AND (split_part(name, '/'::text, 1) = (auth.uid())::text))",
+    "with_check": null
+  },
+  {
+    "schemaname": "storage",
+    "tablename": "objects",
+    "policyname": "avatar_select",
+    "permissive": "PERMISSIVE",
+    "roles": "{anon,authenticated}",
+    "cmd": "SELECT",
+    "qual": "(bucket_id = 'avatars'::text)",
+    "with_check": null
+  },
+  {
+    "schemaname": "storage",
+    "tablename": "objects",
+    "policyname": "avatar_update",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "UPDATE",
+    "qual": "((bucket_id = 'avatars'::text) AND (split_part(name, '/'::text, 1) = (auth.uid())::text))",
+    "with_check": "((bucket_id = 'avatars'::text) AND (split_part(name, '/'::text, 1) = (auth.uid())::text))"
+  },
+  {
+    "schemaname": "storage",
+    "tablename": "objects",
+    "policyname": "avatar_upload",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "INSERT",
+    "qual": null,
+    "with_check": "((bucket_id = 'avatars'::text) AND (split_part(name, '/'::text, 1) = (auth.uid())::text) AND (name !~ '\\.\\.'::text))"
+  },
+  {
+    "schemaname": "storage",
+    "tablename": "objects",
+    "policyname": "reader_read_published_covers",
+    "permissive": "PERMISSIVE",
+    "roles": "{anon,authenticated}",
+    "cmd": "SELECT",
+    "qual": "((bucket_id = 'covers'::text) AND (EXISTS ( SELECT 1\n   FROM works w\n  WHERE ((w.status = 'published'::content_status) AND (w.cover_path IS NOT NULL) AND (w.cover_path = objects.name)))))",
+    "with_check": null
+  },
+  {
+    "schemaname": "storage",
+    "tablename": "objects",
+    "policyname": "reader_select_readable_manga_pages",
+    "permissive": "PERMISSIVE",
+    "roles": "{anon,authenticated}",
+    "cmd": "SELECT",
+    "qual": "((bucket_id = 'manga-pages'::text) AND (EXISTS ( SELECT 1\n   FROM chapter_pages cp\n  WHERE ((cp.storage_path = objects.name) AND can_read_chapter(cp.chapter_id)))))",
+    "with_check": null
+  },
+  {
+    "schemaname": "storage",
+    "tablename": "objects",
+    "policyname": "reader_upload_evidence",
+    "permissive": "PERMISSIVE",
+    "roles": "{authenticated}",
+    "cmd": "INSERT",
+    "qual": null,
+    "with_check": "((bucket_id = 'takedown-evidence'::text) AND ((storage.foldername(name))[1] = (auth.uid())::text) AND (name !~ '\\.\\.'::text))"
+  }
+]

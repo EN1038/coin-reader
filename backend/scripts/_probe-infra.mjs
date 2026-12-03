@@ -1,0 +1,10 @@
+import pg from 'pg';
+const c = new pg.Client({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } });
+await c.connect();
+console.log('extensions', (await c.query(`select extname from pg_extension where extname in ('pg_cron','pg_net')`)).rows);
+console.log('storage policies', (await c.query(`select policyname, cmd from pg_policies where schemaname='storage' and tablename='objects' and policyname like 'collection%'`)).rows);
+console.log('unlocks cols', (await c.query(`select column_name from information_schema.columns where table_schema='public' and table_name='unlocks'`)).rows.map((r) => r.column_name).join(','));
+console.log('coin_ledger cols sample', (await c.query(`select column_name from information_schema.columns where table_schema='public' and table_name='coin_ledger' order by 1`)).rows.map((r) => r.column_name).join(','));
+const sample = await c.query(`select source, (transaction_id is null) as free_like, count(*) from public.unlocks group by 1,2 order by 1,2`);
+console.log('unlock sources', sample.rows);
+await c.end();

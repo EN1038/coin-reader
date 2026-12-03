@@ -1,0 +1,291 @@
+{
+  "created_at": "2026-11-29T14:57:30.700Z",
+  "summary": {
+    "PASS": 38,
+    "FAIL": 8
+  },
+  "admin_id_prefix": "469e30ca",
+  "reader_id_prefix": "8aea71e9",
+  "item_frame_id": "a9725e74-3170-474b-9533-867227844101",
+  "item_bg_id": "549c2d57-51b0-48b1-b49d-d22457c8f9ed",
+  "frame_slug": "phase1-test-frame-1795964222357",
+  "bg_slug": "phase1-test-bg-1795964222357",
+  "results": [
+    {
+      "area": "schema",
+      "name": "profiles.profile_frame",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "area": "schema",
+      "name": "collection_items",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "area": "schema",
+      "name": "reader_qualified_reads",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "area": "schema",
+      "name": "storage bucket collection-assets",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "area": "schema",
+      "name": "legacy templates seeded",
+      "status": "PASS",
+      "detail": "count=4"
+    },
+    {
+      "area": "setup",
+      "name": "find superadmin",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "area": "setup",
+      "name": "test reader profiles",
+      "status": "PASS",
+      "detail": "reader=8aea71e9…"
+    },
+    {
+      "area": "setup",
+      "name": "published manga chapter",
+      "status": "PASS",
+      "detail": "1ad251d1"
+    },
+    {
+      "area": "setup",
+      "name": "published novel chapter",
+      "status": "PASS",
+      "detail": "3f52b940"
+    },
+    {
+      "area": "flags",
+      "name": "enable collection flags",
+      "status": "PASS",
+      "detail": "{\"collection_enabled\":true,\"qualified_reads_enabled\":true,\"profile_collection_picker_enabled\":true}"
+    },
+    {
+      "area": "catalog",
+      "name": "admin upsert frame",
+      "status": "PASS",
+      "detail": "phase1-test-frame-1795964222357"
+    },
+    {
+      "area": "catalog",
+      "name": "admin upsert background",
+      "status": "PASS",
+      "detail": "phase1-test-bg-1795964222357"
+    },
+    {
+      "area": "catalog",
+      "name": "discoverable lists public approved",
+      "status": "PASS",
+      "detail": "n=1"
+    },
+    {
+      "area": "grant",
+      "name": "manual grant creates ownership",
+      "status": "PASS",
+      "detail": "{\"item_id\":\"a9725e74-3170-474b-9533-867227844101\",\"user_id\":\"8aea71e9-e688-46ae-95d3-92506fda1fb6\",\"grant_id\":\"5ea4476d-23fe-4e2d-91c1-52c266f39d69\",\"replayed\":false,\"ownership_id\":\"d1dc3fd2-f6bf-4f3c-993d-eab00dccb688\",\"active_grant_count\":1}"
+    },
+    {
+      "area": "grant",
+      "name": "idempotent replay",
+      "status": "PASS",
+      "detail": "{\"item_id\":\"a9725e74-3170-474b-9533-867227844101\",\"user_id\":\"8aea71e9-e688-46ae-95d3-92506fda1fb6\",\"grant_id\":\"5ea4476d-23fe-4e2d-91c1-52c266f39d69\",\"replayed\":true,\"ownership_id\":\"d1dc3fd2-f6bf-4f3c-993d-eab00dccb688\",\"active_grant_count\":1}"
+    },
+    {
+      "area": "grant",
+      "name": "distinct grant keys stack",
+      "status": "PASS",
+      "detail": "counts=1,2,3"
+    },
+    {
+      "area": "history",
+      "name": "admin list grants for user",
+      "status": "PASS",
+      "detail": "n=8"
+    },
+    {
+      "area": "equipment",
+      "name": "equip owned frame",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "area": "equipment",
+      "name": "public equipment exposes frame",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "area": "equipment",
+      "name": "unequip frame",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "area": "ownership",
+      "name": "list owned as self",
+      "status": "PASS",
+      "detail": "n=4"
+    },
+    {
+      "area": "security",
+      "name": "non-owner equip rejected",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "area": "rls",
+      "name": "other user cannot read ownership rows",
+      "status": "PASS",
+      "detail": "n=0"
+    },
+    {
+      "area": "rls",
+      "name": "owner can read own ownership",
+      "status": "PASS",
+      "detail": "n=4"
+    },
+    {
+      "area": "grant",
+      "name": "admin revoke grant",
+      "status": "PASS",
+      "detail": "{\"item_id\":\"a9725e74-3170-474b-9533-867227844101\",\"user_id\":\"8aea71e9-e688-46ae-95d3-92506fda1fb6\",\"grant_id\":\"5ea4476d-23fe-4e2d-91c1-52c266f39d69\",\"ownership_status\":\"revoked\"}"
+    },
+    {
+      "area": "grant",
+      "name": "admin revoke ownership",
+      "status": "PASS",
+      "detail": "{\"id\":\"d64c0caf-1cef-4756-b4c0-03c0abf19a8c\",\"item_id\":\"a9725e74-3170-474b-9533-867227844101\",\"user_id\":\"8aea71e9-e688-46ae-95d3-92506fda1fb6\",\"metadata\":{},\"revoked_at\":\"2026-11-2"
+    },
+    {
+      "area": "storage",
+      "name": "admin can insert collection-assets object metadata",
+      "status": "PASS",
+      "detail": "rows=1"
+    },
+    {
+      "area": "storage",
+      "name": "non-admin insert denied or cleaned",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "area": "qualified",
+      "name": "manga qualifies",
+      "status": "FAIL",
+      "detail": "{\"reason\":\"NO_ACCESS\",\"accepted\":false,\"qualified\":false}"
+    },
+    {
+      "area": "qualified",
+      "name": "manga snapshots",
+      "status": "FAIL",
+      "detail": "row missing"
+    },
+    {
+      "area": "qualified",
+      "name": "manga period row",
+      "status": "FAIL",
+      "detail": ""
+    },
+    {
+      "area": "qualified",
+      "name": "manga unique chapter",
+      "status": "FAIL",
+      "detail": "n=0"
+    },
+    {
+      "area": "qualified",
+      "name": "novel qualifies",
+      "status": "FAIL",
+      "detail": "{\"reason\":\"PROGRESS_MISMATCH\",\"accepted\":true,\"qualified\":false,\"progress_row\":0.2,\"session_progress\":0.9}"
+    },
+    {
+      "area": "qualified",
+      "name": "novel snapshots",
+      "status": "FAIL",
+      "detail": "row missing"
+    },
+    {
+      "area": "qualified",
+      "name": "novel period row",
+      "status": "FAIL",
+      "detail": ""
+    },
+    {
+      "area": "qualified",
+      "name": "novel unique chapter",
+      "status": "FAIL",
+      "detail": "n=0"
+    },
+    {
+      "area": "legacy",
+      "name": "bridge runs",
+      "status": "PASS",
+      "detail": "{\"granted\":0,\"skipped\":7,\"profile_frame_column\":true}"
+    },
+    {
+      "area": "legacy",
+      "name": "bridge second run mostly skip",
+      "status": "PASS",
+      "detail": "{\"granted\":0,\"skipped\":7,\"profile_frame_column\":true}"
+    },
+    {
+      "area": "finance",
+      "name": "coin_ledger row count unchanged by collection tests",
+      "status": "PASS",
+      "detail": "19->19"
+    },
+    {
+      "area": "finance",
+      "name": "wallet sum unchanged",
+      "status": "PASS",
+      "detail": "13749.00->13749.00"
+    },
+    {
+      "area": "finance",
+      "name": "reading_progress still present",
+      "status": "PASS",
+      "detail": "7->9"
+    },
+    {
+      "area": "finance",
+      "name": "chapter views not wiped",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "area": "finance",
+      "name": "unlock_chapter still present",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "area": "finance",
+      "name": "mock_topup still present",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "area": "rollback",
+      "name": "revoke ownership clears equipment slot",
+      "status": "PASS",
+      "detail": "{\"user_id\":\"8aea71e9-e688-46ae-95d3-92506fda1fb6\",\"updated_at\":\"2026-11-29T14:57:29.28525+00:00\",\"badge_item_id\":null,\"frame_item_id\":null,\"title_item_id\":null,\"background_item_id\":null}"
+    },
+    {
+      "area": "suite",
+      "name": "durable fixtures committed",
+      "status": "PASS",
+      "detail": ""
+    }
+  ]
+}

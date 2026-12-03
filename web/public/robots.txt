@@ -1,0 +1,27 @@
+# Stock Comic — public crawl rules
+User-agent: *
+Allow: /
+Allow: /works/
+Allow: /discover
+Allow: /ranking
+Allow: /authors/
+# TWILIGHT_COLLECTION_HIDDEN
+# Allow: /events
+Allow: /legal/
+Allow: /help
+Disallow: /admin
+Disallow: /admin/
+Disallow: /writer
+Disallow: /writer/
+Disallow: /auth
+Disallow: /auth/
+Disallow: /me
+Disallow: /me/
+Disallow: /wallet
+Disallow: /wallet/
+Disallow: /library
+Disallow: /history
+Disallow: /notifications
+Disallow: /api/
+
+Sitemap: https://stockcomic.vercel.app/sitemap.xml

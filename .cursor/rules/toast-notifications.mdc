@@ -1,0 +1,27 @@
+---
+description: Validation errors and user notifications must use toast, not inline paragraphs
+alwaysApply: true
+---
+
+# Toast for validation and notifications
+
+All transient user feedback (validation failures, API errors, success confirmations, short notes) must use the toast API from `web/src/components/Toast.tsx`.
+
+```ts
+import { toast } from '../components/Toast';
+
+toast.error('ข้อความผิด');   // validation / API failure
+toast.ok('สำเร็จ');           // success
+toast.info('หมายเหตุสั้น ๆ'); // neutral
+```
+
+Do **not**:
+
+- Show transient `error` / `msg` / `note` as inline `<p style={{ color: 'var(--danger)' }}>` (or similar) under forms.
+- Use `alert()` / `window.confirm` for routine validation feedback (confirm dialogs for destructive deletes are OK).
+
+Keep:
+
+- HTML `required` / field constraints on inputs.
+- Full-page empty/not-found states that are the main content (not a toast).
+- Form field values that happen to be named `note` (e.g. admin review note input).

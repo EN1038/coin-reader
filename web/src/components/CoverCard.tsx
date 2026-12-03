@@ -1,29 +1,67 @@
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import type { Work } from '../lib/types';
+import { useSiteAsset } from '../context/SiteAssetsContext';
 import { Badge } from './Badge';
 
 export function Cover({
-  work, tag, className = '',
+  work, tag, className = '', onOpen,
 }: {
-  work: Pick<Work, 'title' | 'cover_tone'>;
-  tag?: React.ReactNode;
+  work: Pick<Work, 'title' | 'cover_url'> & Partial<Pick<Work, 'cover_tone'>>;
+  tag?: ReactNode;
   className?: string;
+  /** When set, cover is clickable and opens the resolved image URL. */
+  onOpen?: (src: string) => void;
 }) {
-  const tone = work.cover_tone === 'default' ? '' : work.cover_tone;
+  const fallback = useSiteAsset('cover_default');
+  const [src, setSrc] = useState(() => work.cover_url?.trim() || fallback);
+
+  useEffect(() => {
+    setSrc(work.cover_url?.trim() || fallback);
+  }, [work.cover_url, fallback]);
+
+  const img = (
+    <img
+      src={src}
+      alt={work.title}
+      width={240}
+      height={320}
+      sizes="(max-width: 720px) 42vw, 160px"
+      loading="lazy"
+      decoding="async"
+      onError={() => {
+        if (src !== fallback) setSrc(fallback);
+      }}
+    />
+  );
+
   return (
-    <div className={`cover ${tone} ${className}`.trim()}>
-      {tag && <span className="tag">{tag}</span>}
-      <span className="cover-title">{work.title}</span>
+    <div className={`bk bk-frame${onOpen ? ' is-zoomable' : ''} ${className}`.trim()}>
+      <div className="im">
+        {onOpen ? (
+          <button
+            type="button"
+            className="cover-zoom-hit"
+            aria-label={`ดูปกใหญ่ · ${work.title}`}
+            onClick={() => onOpen(src)}
+          >
+            {img}
+          </button>
+        ) : (
+          img
+        )}
+        {tag}
+      </div>
     </div>
   );
 }
 
-export function CoverRailItem({ work, badge }: { work: Work; badge?: React.ReactNode }) {
+export function CoverRailItem({ work, badge }: { work: Work; badge?: ReactNode }) {
   return (
     <Link to={`/works/${work.slug}`} className="item">
       <Cover work={work} tag={badge} />
       <div className="name">{work.title}</div>
-      <div className="by">ตัวอย่าง · {work.kind === 'manga' ? 'มังงะ' : 'นิยาย'}</div>
+      <div className="by">ตัวอย่าง · {work.kind === 'manga' ? 'คอมิก' : 'นิยาย'}</div>
     </Link>
   );
 }
@@ -37,7 +75,7 @@ export function WorkListCard({ work }: { work: Work }) {
       <div className="meta">
         <div className="t">{work.title}</div>
         <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>
-          {work.author_name} · {work.kind === 'manga' ? 'มังงะ' : 'นิยาย'} · {work.category}
+          {work.author_name} · {work.kind === 'manga' ? 'คอมิก' : 'นิยาย'} · {work.category}
         </div>
         <div style={{ marginTop: 6, display: 'flex', gap: 6, flexWrap: 'wrap' }}>
           <Badge kind="ex">ตัวอย่าง</Badge>

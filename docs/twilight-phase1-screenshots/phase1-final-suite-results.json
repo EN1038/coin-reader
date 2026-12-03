@@ -1,0 +1,397 @@
+{
+  "generated_at": "2026-11-29T16:38:19.510Z",
+  "stamp": 1795970263987,
+  "frameItemId": "90d7beae-af53-4bed-83df-e9a43992238f",
+  "bgItemId": "430fa3b9-d330-44c0-b5cf-2686b4056d7f",
+  "framePaths": {
+    "preview": "published/final-frame-1795970263987/preview.png",
+    "thumb": "thumbs/final-frame-1795970263987/thumb.png",
+    "asset": "published/final-frame-1795970263987/asset.png"
+  },
+  "bgPaths": {
+    "preview": "published/final-bg-1795970263987/preview.png",
+    "thumb": "thumbs/final-bg-1795970263987/thumb.png",
+    "asset": "published/final-bg-1795970263987/asset.png"
+  },
+  "readerA": "ab972fdc-6968-4851-b56b-8c730847f027",
+  "readerB": "fbe951b9-9576-4b59-ba06-3da3f7274838",
+  "summary": {
+    "PASS": 60,
+    "NOT RUN": 1,
+    "FAIL": 1
+  },
+  "results": [
+    {
+      "area": "assets",
+      "name": "frame PNG magic bytes",
+      "status": "PASS",
+      "detail": "bytes=2735"
+    },
+    {
+      "area": "assets",
+      "name": "background PNG magic bytes",
+      "status": "PASS",
+      "detail": "bytes=342976"
+    },
+    {
+      "area": "assets",
+      "name": "frame size under 5MB",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "area": "assets",
+      "name": "background size under 5MB",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "area": "setup",
+      "name": "superadmin password ready",
+      "status": "PASS",
+      "detail": "admin@admin.com"
+    },
+    {
+      "area": "setup",
+      "name": "role fixtures",
+      "status": "PASS",
+      "detail": "A=ab972fdc B=fbe951b9 creator=bce83a56"
+    },
+    {
+      "area": "storage",
+      "name": "admin auth for Storage API",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "area": "storage",
+      "name": "reject non-image MIME",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "area": "storage",
+      "name": "reject oversize >5MB",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "area": "storage",
+      "name": "upload frame+background assets",
+      "status": "PASS",
+      "detail": "6 files"
+    },
+    {
+      "area": "storage",
+      "name": "objects present in collection-assets",
+      "status": "PASS",
+      "detail": "count=6"
+    },
+    {
+      "area": "storage",
+      "name": "reader storage.objects insert denied",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "area": "storage",
+      "name": "reader upload denied via API",
+      "status": "NOT RUN",
+      "detail": "sign-in: Database error querying schema"
+    },
+    {
+      "area": "e2e",
+      "name": "admin create frame item",
+      "status": "PASS",
+      "detail": "final-frame-1795970263987"
+    },
+    {
+      "area": "e2e",
+      "name": "admin create background item",
+      "status": "PASS",
+      "detail": "final-bg-1795970263987"
+    },
+    {
+      "area": "storage",
+      "name": "create signed URLs",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "area": "storage",
+      "name": "signed URL fetch frame preview",
+      "status": "PASS",
+      "detail": "status=200"
+    },
+    {
+      "area": "storage",
+      "name": "signed URL content-type image",
+      "status": "PASS",
+      "detail": "image/png"
+    },
+    {
+      "area": "storage",
+      "name": "expired signed URL rejected/failed",
+      "status": "PASS",
+      "detail": "status=400"
+    },
+    {
+      "area": "storage",
+      "name": "missing asset not renderable",
+      "status": "PASS",
+      "detail": "signed url not issued"
+    },
+    {
+      "area": "e2e",
+      "name": "admin grant frame to reader A",
+      "status": "PASS",
+      "detail": "count=1"
+    },
+    {
+      "area": "e2e",
+      "name": "admin grant background to reader A",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "area": "e2e",
+      "name": "reader My Collection list owned",
+      "status": "PASS",
+      "detail": "n=2"
+    },
+    {
+      "area": "e2e",
+      "name": "reader equip frame+background",
+      "status": "PASS",
+      "detail": "{\"eq\":{\"user_id\":\"ab972fdc-6968-4851-b56b-8c730847f027\",\"updated_at\":\"2026-11-29T16:37:58.258886+00:00\",\"badge_item_id\":null,\"frame_item_id\":\"90d7beae-af53-4bed-83df-e9a43992238f\",\"title_item_id\":null,\"background_item_id\":\"430fa3b9-d330-44c0-b5cf-2686b4056d7f\"},\"equipFrame\":{\"user_id\":\"ab972fdc-6968-4851-b56b-8c730847f027\",\"updated_at\":\"2026-11-29T16:37:58.188361+00:00\",\"badge_item_id\":null,\"frame_item_id\":\"90d7beae-af53-4bed-83df-e9a43992238f\",\"title_item_id\":null,\"background_item_id\":null},\"eq"
+    },
+    {
+      "area": "e2e",
+      "name": "other user sees public cosmetics",
+      "status": "PASS",
+      "detail": "{\"user_id\":\"ab972fdc-6968-4851-b56b-8c730847f027\",\"frame_item_id\":\"90d7beae-af53-4bed-83df-e9a43992238f\",\"background_item_id\":\"430fa3b9-d330-44c0-b5cf-2686b4056d7f\",\"frame_preview_path\":\"published/final-frame-1795970263987/preview.png\",\"background_preview_path\":\"published/final-bg-1795970263987/preview.png\"}"
+    },
+    {
+      "area": "storage",
+      "name": "suspended(unequippable) asset surfaced to owner",
+      "status": "PASS",
+      "detail": "unequippable"
+    },
+    {
+      "area": "storage",
+      "name": "unequippable asset cannot be equipped",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "area": "storage",
+      "name": "revoked_display clears equipped frame",
+      "status": "PASS",
+      "detail": "null"
+    },
+    {
+      "area": "e2e",
+      "name": "revoke returns default cosmetics",
+      "status": "PASS",
+      "detail": "{}"
+    },
+    {
+      "area": "concurrent",
+      "name": "same user+item+idempotency key",
+      "status": "PASS",
+      "detail": "grantIds=1 count=1"
+    },
+    {
+      "area": "concurrent",
+      "name": "same user+item different grant sources",
+      "status": "PASS",
+      "detail": "status=active count=4 events=4 fulfilled=3"
+    },
+    {
+      "area": "concurrent",
+      "name": "concurrent equip + revoke consistency",
+      "status": "PASS",
+      "detail": "ownership=revoked equipped=null settled=rejected,fulfilled"
+    },
+    {
+      "area": "concurrent",
+      "name": "concurrent qualified reading report",
+      "status": "PASS",
+      "detail": "fulfilled=2 rows=0"
+    },
+    {
+      "area": "security",
+      "name": "anon cannot grant",
+      "status": "PASS",
+      "detail": "denied"
+    },
+    {
+      "area": "security",
+      "name": "reader A cannot grant",
+      "status": "PASS",
+      "detail": "denied"
+    },
+    {
+      "area": "security",
+      "name": "creator cannot grant",
+      "status": "PASS",
+      "detail": "denied"
+    },
+    {
+      "area": "security",
+      "name": "moderator cannot grant",
+      "status": "PASS",
+      "detail": "denied"
+    },
+    {
+      "area": "security",
+      "name": "finance cannot grant",
+      "status": "PASS",
+      "detail": "denied"
+    },
+    {
+      "area": "security",
+      "name": "superadmin can upsert item",
+      "status": "PASS",
+      "detail": "allowed"
+    },
+    {
+      "area": "security",
+      "name": "reader A cannot read B ownership table",
+      "status": "PASS",
+      "detail": "allowed"
+    },
+    {
+      "area": "security",
+      "name": "private legacy ownership hidden from other reader",
+      "status": "PASS",
+      "detail": "rows=0"
+    },
+    {
+      "area": "security",
+      "name": "hidden catalog item not selectable by reader",
+      "status": "PASS",
+      "detail": "rows=0"
+    },
+    {
+      "area": "security",
+      "name": "qualified reads private cross-user",
+      "status": "PASS",
+      "detail": "rows=0"
+    },
+    {
+      "area": "flags",
+      "name": "collection_client_flags reflect off",
+      "status": "PASS",
+      "detail": "{\"collection_enabled\":false,\"achievements_enabled\":true,\"reader_stats_enabled\":true,\"creator_stats_enabled\":true,\"achievements_auto_grant\":false,\"qualified_reads_enabled\":false,\"profile_collection_picker_enabled\":false}"
+    },
+    {
+      "area": "flags",
+      "name": "qualified read gated when flag off",
+      "status": "PASS",
+      "detail": "{\"reason\":\"DISABLED\",\"accepted\":false,\"qualified\":false}"
+    },
+    {
+      "area": "flags",
+      "name": "ownership preserved during flag off",
+      "status": "PASS",
+      "detail": "n=91"
+    },
+    {
+      "area": "flags",
+      "name": "grant history preserved during flag off",
+      "status": "PASS",
+      "detail": "n=122"
+    },
+    {
+      "area": "flags",
+      "name": "non-destructive rollback restore flags",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "area": "legacy",
+      "name": "legacy frame templates present",
+      "status": "PASS",
+      "detail": "n=4"
+    },
+    {
+      "area": "finance",
+      "name": "mock top-up credits gold",
+      "status": "FAIL",
+      "detail": "column reference \"progress\" is ambiguous"
+    },
+    {
+      "area": "finance",
+      "name": "admin_adjust_wallet fallback credit",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "area": "finance",
+      "name": "top-up bonus pack field intact",
+      "status": "PASS",
+      "detail": "bonus_coins=0.00"
+    },
+    {
+      "area": "finance",
+      "name": "chapter unlock deducts gold",
+      "status": "PASS",
+      "detail": "50.00→40.00"
+    },
+    {
+      "area": "finance",
+      "name": "diamond_to_gold_rate present",
+      "status": "PASS",
+      "detail": "1.000000"
+    },
+    {
+      "area": "finance",
+      "name": "revenue share bps present",
+      "status": "PASS",
+      "detail": "9000"
+    },
+    {
+      "area": "finance",
+      "name": "mock payment provider still disabled/flagged",
+      "status": "PASS",
+      "detail": "mock_enabled=false"
+    },
+    {
+      "area": "finance",
+      "name": "writer tier artifacts present",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "area": "finance",
+      "name": "ledger remains balanced",
+      "status": "PASS",
+      "detail": "unbalanced=0"
+    },
+    {
+      "area": "finance",
+      "name": "function wallet_balance available",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "area": "finance",
+      "name": "function unlock_chapter available",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "area": "finance",
+      "name": "function soft_mock_topup_pack available",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "area": "finance",
+      "name": "function request_payout available",
+      "status": "PASS",
+      "detail": ""
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 # Twilight Blue — Frontend (MVP ผู้อ่าน)
 
-เว็บอ่านนิยาย/มังงะ ปลดล็อกด้วยเหรียญ · React + Vite + TypeScript + Supabase client  
+เว็บอ่านนิยาย/คอมิก ปลดล็อกด้วยเหรียญ · React + Vite + TypeScript + Supabase client  
 ชื่อผลิตภัณฑ์: Twilight Blue · ดีไซน์โดยเซน · API โดยสมาย · ฟรอนต์โดยส้ม
 โฟลเดอร์โปรเจกต์ยังใช้ path `coin-reader` ตามเดิม
 
@@ -29,12 +29,63 @@ npm run preview  # ดูผล build
 | `VITE_SUPABASE_URL` | URL โปรเจกต์ Supabase เมื่อต่อของจริง |
 | `VITE_SUPABASE_ANON_KEY` | anon key เท่านั้น — **ห้ามใส่ service role** |
 
-เมื่อ `VITE_USE_MOCK=false` และมี URL+anon ครบ ระบบจะเรียก REST/RPC + Edge (`mock-topup`, `unlock-chapter`, `get-manga-page-url`) ตาม api-spec
+เมื่อ `VITE_USE_MOCK=false` และมี URL+anon ครบ ระบบเรียก Supabase REST/RPC จริง  
+Soft-launch: **ปิดเติมสาธารณะ** — Gold เข้าเฉพาะ `admin_grant_gold` ที่ `/admin/users` (ต้องเป็น `superadmin`)  
+ดู seed: `../backend/scripts/seed_superadmin.sql` และ checklist ใน root `README.md`
+
+## ยืนยันอีเมล OTP (Supabase Auth + TaxiMail SMTP)
+
+แอปเรียก `signInWithOtp` / `verifyOtp` ที่ `/auth/verify` — **Supabase Auth จัดการรหัสและเซสชัน**  
+**TaxiMail ส่งเมลจริง** ผ่าน Custom SMTP (ไม่ใส่ SMTP secret ใน `VITE_*` / frontend)
+
+### A. TaxiMail
+
+1. เข้า [taximail.com](https://www.taximail.com) → **Integration / SMTP Relay**
+2. คัดลอกค่าที่จะใส่ใน Supabase:
+   - Host — มักเป็น `smtp.taximail.com` (ยืนยันในแดชบอร์ด)
+   - Port — มัก `587` + TLS / STARTTLS (หรือตามที่ TaxiMail แสดง)
+   - Username / Password ของ SMTP
+   - ที่อยู่ **From** ที่โดเมนยืนยันแล้ว (อย่าใช้เมลสุ่ม)
+3. ถ้าเมนู SMTP Relay **ไม่มี** ในแพ็ก Free — ต้องเปิด/อัปเกรดแพ็กที่มี SMTP หรือติดต่อซัพพอร์ต TaxiMail ก่อน (แผนนี้ไม่ใช้ TaxiMail REST API)
+
+**ห้าม** commit username/password SMTP ลง git หรือใส่ใน `.env` ของ Vite
+
+### B. Supabase Dashboard
+
+1. **Authentication → Providers → Email** — เปิด Email + **Confirm email**
+2. **Authentication → Email Templates** — เทมเพลต Confirm signup / Magic Link ต้องมีรหัส เช่น:
+
+   ```html
+   <h2>รหัสยืนยันอีเมล</h2>
+   <p>กรอกรหัสนี้ในแอป: {{ .Token }}</p>
+   ```
+
+3. **Authentication → URL Configuration** — Site URL + Redirect URLs ของโปรดักชัน (เช่น `https://stockcomic.vercel.app`)
+4. **Authentication → SMTP Settings** — เปิด **Custom SMTP** แล้วใส่ค่าจาก TaxiMail:
+   - Host / Port / User / Pass
+   - Sender email = ที่อยู่ From ที่ยืนยันใน TaxiMail
+   - Sender name เช่น `Stock Comic`
+5. **Authentication → Rate Limits** — หลังมี custom SMTP ให้เพิ่มเพดานส่งอีเมล (ค่าเริ่มต้นหลังเปิด SMTP มัก ~30/ชม. — ปรับให้พอ soft launch)  
+   เมลในbuilt-in ของ Supabase จำกัด ~2 ฉบับ/ชม. และส่งได้เฉพาะอีเมลทีม — **อย่าใช้กับผู้ใช้จริง**
+
+### C. ทดสอบ
+
+1. `VITE_USE_MOCK=false` + URL/anon ของโปรเจกต์จริง
+2. สมัครด้วยอีเมลจริง → ถูกพาไป `/auth/verify?email=...`
+3. เปิดกล่องจดหมาย — ควรได้เมลจากโดเมน TaxiMail / Sender ที่ตั้งไว้ (มีรหัส 6 หลัก)
+4. กรอกรหัส → เข้าแอปได้
+5. กด «ส่งรหัสอีกครั้ง» หลัง cooldown ~60 วินาที (แอปจำกัดตรงนี้แล้ว)
+
+โฟลว์: สมัคร → OTP ผ่าน TaxiMail → `verifyOtp` → เซสชัน  
+ถ้าปิด Confirm email สมัครจะได้เซสชันทันทีโดยไม่ต้อง OTP (ไม่แนะนำบนโปรดักชัน)
+
+Mock (`VITE_USE_MOCK=true`) ไม่เรียก SMTP — ใช้รหัส `123456` ที่ `/auth/verify`
 
 ## บัญชี mock
 
 - อีเมล: `demo@example.com`
 - รหัส: `demo1234`
+- OTP ยืนยันอีเมล (mock): `123456` ที่ `/auth/verify`
 - ผู้อ่าน: `demo@example.com` / `demo1234` · ยอดเริ่ม 248 เหรียญ · ชั้นเริ่มต้นคาเฟ่ + เกาะไร้ชื่อ
 - นักเขียน: `writer@example.com` / `demo1234` · ผูก author `a-001` (approved) · มีผลงาน seed ใน writer studio
 - แอดมิน: ล็อกอินบัญชีใดก็เปิด `/admin` ได้ใน mock (แบนเนอร์บอกว่าไม่ใช่ RBAC จริง)
@@ -57,7 +108,7 @@ Breakpoint ตาม tokens เซน: `sm 390` / `md 768` / `lg 861` / `xl 1280
 ## กฎสำคัญ
 
 - Client **ไม่เขียน** `coin_ledger` — เติมผ่าน `mock-topup` + `Idempotency-Key`, ปลดล็อกผ่าน `unlock-chapter`
-- หน้ามังงะโหลดรูปผ่าน `get-manga-page-url` (mock คืน data-URL รูป SVG โครงสร้างเดียวกับ signed URL)
+- หน้าคอมิกโหลดรูปผ่าน `get-manga-page-url` (mock คืน data-URL รูป SVG โครงสร้างเดียวกับ signed URL)
 - ไม่มี VIP ใน MVP · เหรียญคืนไม่ได้ · payment เป็น mock เท่านั้น
 
 ## หน้าที่ทำแล้ว (ผู้อ่าน)
@@ -68,8 +119,9 @@ Breakpoint ตาม tokens เซน: `sm 390` / `md 768` / `lg 861` / `xl 1280
 | `/search` | ค้นหา/หมวด |
 | `/works/:slug` | หน้าเรื่อง + สารบัญ + ปลดล็อก |
 | `/read/novel/:workId/:chapterId` | อ่านนิยาย (dark, lh 1.85) |
-| `/read/manga/:workId/:chapterId` | อ่านมังงะแนวตั้ง |
+| `/read/manga/:workId/:chapterId` | อ่านคอมิกแนวตั้ง |
 | `/auth/login` `/auth/signup` | เข้าสู่ระบบ / สมัคร (Google/LINE = stub) |
+| `/auth/verify` | ยืนยันอีเมลด้วย OTP (6 หลัก) |
 | `/wallet/topup` | เติมเหรียญ mock |
 | `/wallet/pay/:status` | ผลชำระ pending/success/fail |
 | `/wallet` | กระเป๋า + ประวัติ (อ่านอย่างเดียว) |

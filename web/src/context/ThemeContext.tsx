@@ -1,8 +1,10 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
 export type ThemeMode = 'light' | 'dark';
 
-const STORAGE_KEY = 'twilight-blue-theme';
+const STORAGE_KEY = 'stock-manga-theme';
+/** Ignore repeat toggles from ghost clicks / double-tap after icon swap. */
+const TOGGLE_LOCK_MS = 400;
 
 type ThemeCtx = {
   theme: ThemeMode;
@@ -17,29 +19,44 @@ export function readStoredTheme(): ThemeMode {
     const v = localStorage.getItem(STORAGE_KEY);
     if (v === 'light' || v === 'dark') return v;
   } catch { /* ignore */ }
-  if (typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches) {
-    return 'dark';
-  }
   return 'light';
 }
 
 export function applyTheme(theme: ThemeMode) {
   document.documentElement.setAttribute('data-theme', theme);
+  try { localStorage.setItem(STORAGE_KEY, theme); } catch { /* ignore */ }
 }
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [theme, setThemeState] = useState<ThemeMode>(() =>
     typeof document !== 'undefined' ? readStoredTheme() : 'light',
   );
+  const themeRef = useRef(theme);
+  const toggleLockUntil = useRef(0);
+  themeRef.current = theme;
 
+  // Keep DOM in sync on mount / external remounts (e.g. HMR).
   useEffect(() => {
     applyTheme(theme);
-    try { localStorage.setItem(STORAGE_KEY, theme); } catch { /* ignore */ }
   }, [theme]);
 
-  const setTheme = useCallback((t: ThemeMode) => setThemeState(t), []);
+  const setTheme = useCallback((t: ThemeMode) => {
+    if (t !== 'light' && t !== 'dark') return;
+    if (t === themeRef.current) return;
+    themeRef.current = t;
+    applyTheme(t);
+    setThemeState(t);
+  }, []);
+
   const toggleTheme = useCallback(() => {
-    setThemeState((prev) => (prev === 'light' ? 'dark' : 'light'));
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (now < toggleLockUntil.current) return;
+    toggleLockUntil.current = now + TOGGLE_LOCK_MS;
+
+    const next: ThemeMode = themeRef.current === 'light' ? 'dark' : 'light';
+    themeRef.current = next;
+    applyTheme(next);
+    setThemeState(next);
   }, []);
 
   const value = useMemo(() => ({ theme, setTheme, toggleTheme }), [theme, setTheme, toggleTheme]);

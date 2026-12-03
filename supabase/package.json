@@ -1,0 +1,13 @@
+{
+  "name": "coin-reader-db-migrate",
+  "private": true,
+  "description": "Runner for supabase/migrations (see db-migrate.mjs)",
+  "scripts": {
+    "check": "node db-migrate.mjs --check",
+    "dry-run": "node db-migrate.mjs --dry-run",
+    "migrate": "node db-migrate.mjs"
+  },
+  "dependencies": {
+    "pg": "^8.13.1"
+  }
+}

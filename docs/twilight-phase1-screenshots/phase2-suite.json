@@ -1,0 +1,393 @@
+{
+  "summary": {
+    "PASS": 18
+  },
+  "results": [
+    {
+      "status": "PASS",
+      "name": "qualified read uses Asia/Bangkok period",
+      "detail": {
+        "year": 2026,
+        "month": 11
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "category affinity 1/N sums ~100%",
+      "detail": {
+        "rows": [
+          {
+            "category_slug": "romance",
+            "percent": "33.3333",
+            "weight_sum": "0.33333333"
+          },
+          {
+            "category_slug": "action",
+            "percent": "33.3333",
+            "weight_sum": "0.33333333"
+          },
+          {
+            "category_slug": "fantasy",
+            "percent": "33.3333",
+            "weight_sum": "0.33333333"
+          }
+        ],
+        "sum": 99.9999,
+        "aff": {
+          "year": 2026,
+          "month": 11,
+          "user_id": "b7312532-01a5-435b-8423-27b5a6e52d94",
+          "total_weight": 0.99999999,
+          "unresolved_weight": 0
+        }
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "genre achievement counts +1 per category (not affinity)",
+      "detail": [
+        {
+          "category_slug": "action",
+          "unique_chapter_count": 1
+        },
+        {
+          "category_slug": "fantasy",
+          "unique_chapter_count": 1
+        },
+        {
+          "category_slug": "romance",
+          "unique_chapter_count": 1
+        }
+      ]
+    },
+    {
+      "status": "PASS",
+      "name": "re-read does not increase lifetime unique chapters",
+      "detail": {
+        "beforeLife": 1,
+        "afterLife": 1
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "reader stats lifetime + period filters",
+      "detail": {
+        "life": 1,
+        "month": 1
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "reader stats private by default"
+    },
+    {
+      "status": "PASS",
+      "name": "creator stats own aggregates",
+      "detail": {
+        "unique_readers": 6,
+        "fan_cats": [
+          {
+            "slug": "fantasy",
+            "percent": 35.48,
+            "unique_chapters": 11
+          },
+          {
+            "slug": "romance",
+            "percent": 29.03,
+            "unique_chapters": 9
+          },
+          {
+            "slug": "action",
+            "percent": 22.58,
+            "unique_chapters": 7
+          },
+          {
+            "slug": "comedy",
+            "percent": 6.45,
+            "unique_chapters": 2
+          },
+          {
+            "slug": "drama",
+            "percent": 6.45,
+            "unique_chapters": 2
+          }
+        ]
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "creator cannot access other creator stats"
+    },
+    {
+      "status": "PASS",
+      "name": "achievements_auto_grant default false"
+    },
+    {
+      "status": "PASS",
+      "name": "evaluate without auto-grant does not grant",
+      "detail": {
+        "ok": true,
+        "granted": [],
+        "user_id": "b7312532-01a5-435b-8423-27b5a6e52d94",
+        "auto_grant": false,
+        "progress_updated": 14
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "force grant unlocks achievement + multiple rewards",
+      "detail": {
+        "forced": {
+          "ok": true,
+          "granted": [
+            {
+              "code": "first-read-p2",
+              "grant": {
+                "ok": true,
+                "rewards": [],
+                "grant_id": "0f3ba044-1004-465b-95d3-4924ac5ad091",
+                "replayed": false,
+                "rule_version": 1,
+                "notification_id": "554f8cf2-9be9-45b4-bccf-ba36e00e68d6"
+              },
+              "achievement_id": "c93d96c5-a8ca-436f-92ac-0387f0431c19"
+            },
+            {
+              "code": "ag_bare_mx22331m",
+              "grant": {
+                "ok": true,
+                "rewards": [],
+                "grant_id": "aad0499c-26ed-4daa-b9a7-64e45fde4e5f",
+                "replayed": false,
+                "rule_version": 1,
+                "notification_id": "01338efe-a1c7-43d3-8ee0-9cd0a6c4e12a"
+              },
+              "achievement_id": "fb348c9a-fa8a-4e97-9a55-b19c1f308d54"
+            },
+            {
+              "code": "ag_bare_mx224zcv",
+              "grant": {
+                "ok": true,
+                "rewards": [],
+                "grant_id": "648390c6-5add-4d01-8975-52dfd5ba3d21",
+                "replayed": false,
+                "rule_version": 1,
+                "notification_id": "4ab7243d-5885-4027-8baa-513d2942039e"
+              },
+              "achievement_id": "5d2795f6-ae6c-4c34-8ced-041bd440ae2e"
+            },
+            {
+              "code": "ag_cat_mx22331m",
+              "grant": {
+                "ok": true,
+                "rewards": [],
+                "grant_id": "667f1bd0-b5b8-455b-b161-98596ecd848c",
+                "replayed": false,
+                "rule_version": 1,
+                "notification_id": "77ac7d61-fb8a-448a-9db4-645ad4933722"
+              },
+              "achievement_id": "5da51367-f6c7-426f-a7f9-052eb9baf0c8"
+            },
+            {
+              "code": "ag_cat_mx224zcv",
+              "grant": {
+                "ok": true,
+                "rewards": [],
+                "grant_id": "f20449e2-968c-40b7-8389-0628dacc5842",
+                "replayed": false,
+                "rule_version": 1,
+                "notification_id": "3f76b493-6e6e-4275-84d0-ced07e22fd1e"
+              },
+              "achievement_id": "5aadc006-8d84-4e4d-8a5b-2781d3e7656c"
+            },
+            {
+              "code": "p2_chapters_mx21j8o9",
+              "grant": {
+                "ok": true,
+                "rewards": [
+                  {
+                    "item_id": "9b03a7db-2158-4e28-affc-29d9982cb99b",
+                    "grant_id": "97b85173-4b80-4af3-9a35-7225d34f3391",
+                    "ownership_id": "876e706c-5cfc-48c4-a6b9-f1c7777b4978"
+                  },
+                  {
+                    "item_id": "af55d10c-2fe0-4262-a092-4347fdc63c1d",
+                    "grant_id": "f90f2702-6afa-4d90-9a11-eb7a639f1f3a",
+                    "ownership_id": "54130ca6-6992-4490-a47b-f0582553943a"
+                  }
+                ],
+                "grant_id": "6c52bbbb-a05c-4abe-87c9-f035945df18d",
+                "replayed": false,
+                "rule_version": 2,
+                "notification_id": "b237138c-6b69-4652-b1fc-7bb33f5bdb1b"
+              },
+              "achievement_id": "81370607-c443-45b7-8a1e-e2e103ae0fa2"
+            },
+            {
+              "code": "p2_bare_mx21j8o9",
+              "grant": {
+                "ok": true,
+                "rewards": [],
+                "grant_id": "3d642c3d-99a2-490f-a8f7-68da4005e8ec",
+                "replayed": false,
+                "rule_version": 1,
+                "notification_id": "af534c98-c251-4919-b31b-c674a2f96d05"
+              },
+              "achievement_id": "c8de89e6-9904-496a-b228-877a7e65538a"
+            },
+            {
+              "code": "ag_multi_mx22331m",
+              "grant": {
+                "ok": true,
+                "rewards": [
+                  {
+                    "item_id": "6ec05586-7fbd-472c-981e-b6f12958bb3f",
+                    "grant_id": "fa5dca80-7638-4015-992a-ca2e7f5f3074",
+                    "ownership_id": "da3d5634-bb18-406a-9152-a62ff656061d"
+                  },
+                  {
+                    "item_id": "a4d89144-0def-490b-9cce-ac70dee82e02",
+                    "grant_id": "e361b364-fc56-4e44-9168-112320c5435d",
+                    "ownership_id": "fd9756f2-0d49-4af1-a5bf-3f7b3c24b407"
+                  }
+                ],
+                "grant_id": "a0f7353c-00d9-4f50-be8b-9bbda7f6399e",
+                "replayed": false,
+                "rule_version": 1,
+                "notification_id": "f806b680-da5f-4983-a2cc-dc3afe6b67c7"
+              },
+              "achievement_id": "0f9d5278-086d-456e-8b56-dca24eacd336"
+            },
+            {
+              "code": "ag_multi_mx224zcv",
+              "grant": {
+                "ok": true,
+                "rewards": [
+                  {
+                    "item_id": "c89fb00c-2431-4ae8-ad32-3c309a99d720",
+                    "grant_id": "155fd8f4-1dcb-4579-889f-c3a447a1bbb3",
+                    "ownership_id": "d43f85c5-99c1-4c8a-af88-6b5fa8013d3e"
+                  },
+                  {
+                    "item_id": "de396fe2-d266-431c-b6a8-18cac155998f",
+                    "grant_id": "ddf7a257-8315-4d35-b3e2-38e8a54812da",
+                    "ownership_id": "339cd623-2a00-496d-aa2b-5f330824564b"
+                  }
+                ],
+                "grant_id": "6ebf83bf-0d46-4c65-a3d8-e8301b729f12",
+                "replayed": false,
+                "rule_version": 1,
+                "notification_id": "db20135e-3219-45c8-9c2e-e4d2c4badd41"
+              },
+              "achievement_id": "6199a457-f47d-4e4d-934f-8a972a52d581"
+            },
+            {
+              "code": "ag_hist_mx224zcv",
+              "grant": {
+                "ok": true,
+                "rewards": [],
+                "grant_id": "cb87bbb3-4cf9-42ac-a5b3-64851b28b002",
+                "replayed": false,
+                "rule_version": 1,
+                "notification_id": "e51d7663-498e-40d7-b23e-862c3c1862db"
+              },
+              "achievement_id": "3283aefe-5f16-439f-96a0-5cb3dac4f2d5"
+            },
+            {
+              "code": "p2_chapters_mx228srn",
+              "grant": {
+                "ok": true,
+                "rewards": [
+                  {
+                    "item_id": "c7419c75-48a0-4065-a85d-eb68d606daf6",
+                    "grant_id": "f7f65c56-96b9-4e37-9719-5d894ecf23c7",
+                    "ownership_id": "9ebaf74f-110c-4030-9ffe-c3b51b5af815"
+                  },
+                  {
+                    "item_id": "d80fd0fa-d151-43a5-a5d0-94eab7443e13",
+                    "grant_id": "84987cf8-54d4-41a4-92f0-9a517978e1a2",
+                    "ownership_id": "cee47ec5-80b7-435c-b701-4521475e5a3b"
+                  }
+                ],
+                "grant_id": "8fe2b1ec-f154-46b6-ba9a-b276eec829ed",
+                "replayed": false,
+                "rule_version": 1,
+                "notification_id": "f2bd67c3-3536-4d31-bece-517afb2656cf"
+              },
+              "achievement_id": "e592cc2a-4a07-4203-bfd7-805af2327179"
+            }
+          ],
+          "user_id": "b7312532-01a5-435b-8423-27b5a6e52d94",
+          "auto_grant": true,
+          "progress_updated": 14
+        },
+        "owns": 2
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "idempotent achievement grant / no duplicate ownership",
+      "detail": {
+        "replay": {
+          "ok": true,
+          "rewards": [],
+          "grant_id": "8fe2b1ec-f154-46b6-ba9a-b276eec829ed",
+          "replayed": true
+        },
+        "owns2": {
+          "active_grant_count": 1
+        }
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "achievement with zero decorative rewards grants"
+    },
+    {
+      "status": "PASS",
+      "name": "hidden locked achievement not exposed via list API"
+    },
+    {
+      "status": "PASS",
+      "name": "rule version change keeps prior grants",
+      "detail": {
+        "stillGranted": {
+          "rule_version": 1
+        },
+        "versions": [
+          {
+            "rule_version": 1
+          },
+          {
+            "rule_version": 2
+          }
+        ]
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "concurrent evaluation single grant",
+      "detail": {
+        "grantN": 1
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "feature flags disable non-destructively",
+      "detail": {
+        "collection_enabled": true,
+        "achievements_enabled": false,
+        "reader_stats_enabled": false,
+        "creator_stats_enabled": true,
+        "achievements_auto_grant": false,
+        "qualified_reads_enabled": true,
+        "profile_collection_picker_enabled": true
+      }
+    },
+    {
+      "status": "PASS",
+      "name": "phase1 QR page matrix artifact present (prior PASS)"
+    }
+  ],
+  "at": "2026-11-29T16:35:58.236Z"
+}

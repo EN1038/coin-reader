@@ -1,0 +1,743 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Twilight Blue — แผนผังระบบทั้งหมด</title>
+  <style>
+    :root {
+      --bg: #f4f0e8;
+      --ink: #1a2330;
+      --muted: #5c6675;
+      --card: #fffdf9;
+      --line: #d7d0c3;
+      --teal: #0f5c6c;
+      --teal-soft: #e6f3f4;
+      --amber: #b7791f;
+      --amber-soft: #fff6e0;
+      --rose: #9b2c4a;
+      --rose-soft: #fdecef;
+      --green: #276749;
+      --green-soft: #e8f5ec;
+      --blue: #2b4c7e;
+      --shadow: 0 8px 24px rgba(26, 35, 48, 0.06);
+      --font: "Sarabun", "Segoe UI", "Noto Sans Thai", system-ui, sans-serif;
+      --display: "IBM Plex Sans Thai", "Sarabun", Georgia, serif;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: var(--font);
+      color: var(--ink);
+      background:
+        radial-gradient(1200px 500px at 10% -10%, #dceeee 0%, transparent 55%),
+        radial-gradient(900px 400px at 100% 0%, #f3e6d0 0%, transparent 50%),
+        var(--bg);
+      line-height: 1.65;
+    }
+    .shell { max-width: 1100px; margin: 0 auto; padding: 28px 20px 80px; }
+
+    header.hero {
+      background: linear-gradient(135deg, #0f5c6c 0%, #1a7a6d 55%, #2f6b4f 100%);
+      color: #f7fffe;
+      border-radius: 22px;
+      padding: 28px;
+      box-shadow: var(--shadow);
+      margin-bottom: 16px;
+    }
+    header.hero h1 {
+      font-family: var(--display);
+      font-size: clamp(1.4rem, 3vw, 1.95rem);
+      margin: 0 0 8px;
+      font-weight: 700;
+    }
+    header.hero p { margin: 0; opacity: 0.92; max-width: 68ch; }
+    .meta { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+    .chip {
+      padding: 6px 12px; border-radius: 999px; font-size: 0.85rem;
+      background: rgba(255,255,255,0.14);
+      border: 1px solid rgba(255,255,255,0.22);
+    }
+
+    .viewbar {
+      display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+      background: rgba(255,253,249,0.95);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 10px 12px;
+      margin-bottom: 14px;
+      box-shadow: var(--shadow);
+      position: sticky; top: 8px; z-index: 6;
+      backdrop-filter: blur(10px);
+    }
+    .viewbar .hint { color: var(--muted); font-size: 0.88rem; margin-right: auto; }
+    .viewbar button {
+      border: 1px solid #c7e0e3;
+      background: var(--teal-soft);
+      color: var(--teal);
+      font: inherit; font-weight: 700; font-size: 0.9rem;
+      padding: 8px 14px; border-radius: 999px; cursor: pointer;
+    }
+    .viewbar button.on {
+      background: var(--teal); color: #fff; border-color: var(--teal);
+    }
+
+    nav.toc {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 12px;
+      margin-bottom: 18px;
+    }
+    nav.toc .label {
+      font-size: 0.75rem; letter-spacing: 0.05em; text-transform: uppercase;
+      color: var(--muted); margin: 0 6px 8px;
+    }
+    nav.toc .links { display: flex; flex-wrap: wrap; gap: 8px; }
+    nav.toc a {
+      text-decoration: none; color: var(--teal);
+      background: var(--teal-soft); border: 1px solid #c7e0e3;
+      padding: 6px 11px; border-radius: 999px; font-size: 0.86rem; font-weight: 600;
+    }
+
+    section.block {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 20px;
+      padding: 22px;
+      margin-bottom: 20px;
+      box-shadow: var(--shadow);
+    }
+    section.block h2 {
+      font-family: var(--display);
+      font-size: 1.25rem;
+      margin: 0 0 6px;
+      color: var(--teal);
+    }
+    .lead { color: var(--muted); margin: 0 0 16px; font-size: 0.95rem; }
+
+    .tag {
+      display: inline-block; font-size: 0.72rem; font-weight: 700;
+      padding: 2px 8px; border-radius: 999px; margin-left: 4px;
+    }
+    .tag-p0 { background: var(--rose-soft); color: var(--rose); }
+    .tag-p1 { background: var(--amber-soft); color: var(--amber); }
+    .tag-mock { background: #eef1f6; color: var(--blue); }
+
+    .diagram {
+      background: #fff;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 16px 8px;
+      margin: 0 0 16px;
+      overflow-x: auto;
+    }
+    .diagram .caption {
+      text-align: center; color: var(--muted); font-size: 0.82rem;
+      margin: 0 0 8px;
+    }
+    .mermaid { display: flex; justify-content: center; }
+
+    /* Detail cards (โหมดการ์ด) */
+    .flow { display: flex; flex-direction: column; }
+    .step {
+      display: grid; grid-template-columns: 48px 1fr; gap: 12px; align-items: start;
+    }
+    .step + .step { margin-top: 6px; }
+    .step .num {
+      width: 48px; height: 48px; border-radius: 14px;
+      display: grid; place-items: center; font-weight: 800;
+      background: var(--teal-soft); color: var(--teal); border: 1px solid #c5dde0;
+    }
+    .step.decision .num { background: var(--amber-soft); color: var(--amber); border-radius: 50%; border-color: #f0d59a; }
+    .step.money .num { background: #fff3d8; color: #8a5a00; }
+    .step.ok .num { background: var(--green-soft); color: var(--green); }
+    .step .body {
+      background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px;
+    }
+    .step .body h3 { margin: 0 0 4px; font-size: 1rem; }
+    .step .body p { margin: 0; color: var(--muted); font-size: 0.92rem; }
+    .branches {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 8px; margin-top: 10px;
+    }
+    .branch {
+      border-radius: 10px; padding: 8px 10px; font-size: 0.88rem;
+      border: 1px dashed var(--line); background: #faf8f4;
+    }
+    .branch b { display: block; color: var(--ink); margin-bottom: 2px; }
+    .connector { width: 2px; height: 14px; background: #c9d5d8; margin: 0 0 0 23px; }
+
+    .split-2 {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px;
+    }
+    @media (max-width: 720px) { .split-2 { grid-template-columns: 1fr; } }
+    .mini-card {
+      border: 1px solid var(--line); border-radius: 12px; padding: 12px; background: #fff;
+    }
+    .mini-card h4 { margin: 0 0 6px; font-size: 0.95rem; color: var(--teal); }
+    .mini-card ol, .mini-card ul { margin: 0; padding-left: 18px; color: var(--muted); font-size: 0.9rem; }
+
+    .legend-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px;
+    }
+    .legend-item {
+      border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; background: #fff;
+    }
+    .legend-item strong { display: block; margin-bottom: 4px; }
+
+    table.tiers {
+      width: 100%; border-collapse: collapse; font-size: 0.92rem; background: #fff;
+    }
+    table.tiers th, table.tiers td {
+      border: 1px solid var(--line); padding: 10px 12px; text-align: left;
+    }
+    table.tiers th { background: var(--teal-soft); color: var(--teal); }
+    table.tiers td.num { text-align: right; font-variant-numeric: tabular-nums; }
+
+    .admin-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px;
+    }
+    .admin-card {
+      border: 1px solid var(--line); border-radius: 12px; padding: 12px; background: #fff;
+    }
+    .admin-card h4 { margin: 0 0 6px; font-size: 0.95rem; }
+    .admin-card p { margin: 0; color: var(--muted); font-size: 0.88rem; }
+    .audit-bar {
+      margin-top: 12px; text-align: center; padding: 12px; border-radius: 12px;
+      background: #1a2330; color: #eef4f6; font-weight: 700;
+    }
+
+    .gates { display: flex; flex-direction: column; gap: 8px; }
+    .gate { display: grid; grid-template-columns: 88px 1fr; gap: 10px; }
+    .gate .id {
+      border-radius: 10px; display: grid; place-items: center; font-weight: 800; font-size: 0.85rem;
+      background: var(--rose-soft); color: var(--rose); border: 1px solid #f3c5d1;
+    }
+    .gate.p1 .id { background: var(--amber-soft); color: var(--amber); border-color: #f0d59a; }
+    .gate.p2 .id { background: #eef1f6; color: var(--blue); border-color: #cfd6e4; }
+    .gate .txt {
+      border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: #fff;
+    }
+
+    .note {
+      margin-top: 14px; padding: 12px 14px; border-radius: 12px;
+      background: var(--amber-soft); border-left: 4px solid var(--amber);
+      color: #5c4816; font-size: 0.92rem;
+    }
+    .reuse {
+      background: #fff; border: 1px solid var(--line); border-radius: 12px;
+      padding: 14px; font-size: 0.92rem; color: var(--muted);
+    }
+    .reuse code, .mini-card code, .step code {
+      font-family: Consolas, monospace; font-size: 0.86em;
+      background: #f1eee7; padding: 1px 5px; border-radius: 4px; color: var(--ink);
+    }
+    footer { margin-top: 8px; color: var(--muted); font-size: 0.85rem; text-align: center; }
+
+    /* View modes */
+    body.mode-flow .detail-only { display: none !important; }
+    body.mode-cards .diagram-only { display: none !important; }
+    /* mode-both shows everything */
+
+    @media print {
+      body { background: white; }
+      .viewbar { position: static; }
+      section.block { break-inside: avoid; box-shadow: none; }
+      .diagram { break-inside: avoid; }
+    }
+  </style>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@500;600;700&family=Sarabun:wght@400;600;700;800&display=swap" rel="stylesheet" />
+</head>
+<body class="mode-flow">
+  <div class="shell">
+    <header class="hero">
+      <h1>Twilight Blue — แผนผังระบบทั้งหมด</h1>
+      <p>
+        สลับได้ระหว่าง <strong>Flowchart</strong> (ภาพรวม) กับ <strong>แบบการ์ด</strong> (อ่านรายละเอียด)
+        — แนะนำใช้ Flowchart ตอนพรีเซนต์ และแบบการ์ดตอนไล่ทำทีละขั้น
+      </p>
+      <div class="meta">
+        <span class="chip">ภาษาไทย</span>
+        <span class="chip">เปิดบนเว็บได้เลย</span>
+        <span class="chip">พิมพ์ PDF: Ctrl+P</span>
+      </div>
+    </header>
+
+    <div class="viewbar">
+      <span class="hint">โหมดแสดงผล</span>
+      <button type="button" data-mode="flow" class="on">Flowchart</button>
+      <button type="button" data-mode="cards">แบบการ์ด</button>
+      <button type="button" data-mode="both">ทั้งคู่</button>
+    </div>
+
+    <nav class="toc">
+      <p class="label">ข้ามไปยังหัวข้อ</p>
+      <div class="links">
+        <a href="#legend">คำอธิบาย</a>
+        <a href="#overview">ภาพรวม</a>
+        <a href="#reader">ผู้อ่าน</a>
+        <a href="#creator">นักสร้างสรรค์</a>
+        <a href="#money">เงิน</a>
+        <a href="#tier">ระดับสมาชิก</a>
+        <a href="#admin">แอดมิน</a>
+        <a href="#data">ข้อมูล</a>
+        <a href="#gates">ลำดับส่งมอบ</a>
+      </div>
+    </nav>
+
+    <section class="block" id="legend">
+      <h2>คำอธิบาย</h2>
+      <div class="legend-grid">
+        <div class="legend-item">
+          <strong>มีโครง / mock <span class="tag tag-mock">MOCK</span></strong>
+          มี UI หรือโครงสร้างแล้ว — ยังไม่แปลว่าพร้อม production
+        </div>
+        <div class="legend-item">
+          <strong>ต้องทำก่อนเปิดเงินจริง <span class="tag tag-p0">P0</span></strong>
+          backend จริง · ความปลอดภัย · gateway · สูตรค่าธรรมเนียม
+        </div>
+        <div class="legend-item">
+          <strong>งานเสริมหลังแกนพร้อม <span class="tag tag-p1">P1+</span></strong>
+          CRM ลึก · รายงาน · แจ้งเตือน · ทีมแปล
+        </div>
+      </div>
+    </section>
+
+    <!-- 1 Overview -->
+    <section class="block" id="overview">
+      <h2>1) ภาพรวมระบบ</h2>
+      <p class="lead">สามโซน → API ชุดเดียว → แยกโหมด mock / ของจริง</p>
+
+      <div class="diagram diagram-only">
+        <p class="caption">Flowchart — สถาปัตยกรรม</p>
+        <pre class="mermaid">
+flowchart TB
+  R[เว็บผู้อ่าน] --> API[CoinReaderApi]
+  C[ศูนย์นักสร้างสรรค์] --> API
+  A[แอดมิน CRM / การเงิน] --> API
+  API --> ENV{โหมดรัน}
+  ENV -->|Local mock| M[mockApi / localStorage]
+  ENV -->|Real| S[realApi / Supabase]
+  S --> AUTH[Auth + RLS]
+  S --> DB[Postgres + RPC + Ledger]
+  S --> ST[Storage หน้าคอมิก]
+  S --> EF[Edge Functions]
+  EF --> PAY[Payment + Webhook - P0]
+  DB --> TIER[ระดับสมาชิก + ค่าธรรมเนียม - P0]
+  DB --> OUT[ระบบถอนเงิน - P0]
+        </pre>
+      </div>
+
+      <div class="detail-only">
+        <div class="split-2">
+          <div class="mini-card">
+            <h4>โหมด Local mock <span class="tag tag-mock">ค่าเริ่มต้น</span></h4>
+            <ul>
+              <li><code>mockApi</code> / <code>mockDb</code></li>
+              <li>เก็บใน localStorage</li>
+              <li>เดโมได้โดยไม่ต่อ Supabase</li>
+            </ul>
+          </div>
+          <div class="mini-card">
+            <h4>โหมด Real <span class="tag tag-p0">P0</span></h4>
+            <ul>
+              <li>Auth + RLS · Postgres + RPC</li>
+              <li>Storage · Edge Functions</li>
+              <li>Payment / Tier / Payout</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2 Reader -->
+    <section class="block" id="reader">
+      <h2>2) Flow ผู้อ่าน</h2>
+      <p class="lead">เลือกเรื่อง → ตรวจสิทธิ์ → เติม Gold ถ้าจำเป็น → ปลดล็อก → อ่าน</p>
+
+      <div class="diagram diagram-only">
+        <p class="caption">Flowchart — ผู้อ่าน</p>
+        <pre class="mermaid">
+flowchart TD
+  A[เข้าเว็บ] --> B[ค้นหา / เลือกเรื่อง]
+  B --> C[เลือกตอน]
+  C --> D{ตรวจสิทธิ์อ่าน}
+  D -->|ฟรี / ซื้อแล้ว / ติดตาม| E[อ่านนิยายหรือคอมิก]
+  D -->|ต้องปลดล็อก| F{Gold พอไหม}
+  F -->|ไม่พอ| G[เลือกแพ็ก Gold]
+  G --> H[จ่ายบาทผ่าน Provider - P0]
+  H --> I[Webhook ยืนยัน]
+  I --> J[เครดิต Gold Ledger]
+  J --> F
+  F -->|พอ| K[unlock_chapter]
+  K --> L[หัก Gold + ปลดล็อกครั้งเดียว]
+  L --> M[บันทึกค่าธรรมเนียม + Diamond]
+  M --> E
+  E --> N[ประวัติอ่าน / ติดตาม / คอมเมนต์]
+        </pre>
+      </div>
+
+      <div class="detail-only">
+        <div class="flow">
+          <div class="step"><div class="num">1</div><div class="body"><h3>เข้าหน้าเว็บ</h3><p>หน้าแรก / ค้นหา / จัดอันดับ</p></div></div>
+          <div class="connector"></div>
+          <div class="step"><div class="num">2</div><div class="body"><h3>เลือกเรื่องและตอน</h3><p>เปิดสารบัญ</p></div></div>
+          <div class="connector"></div>
+          <div class="step decision">
+            <div class="num">?</div>
+            <div class="body">
+              <h3>ระบบตรวจสิทธิ์อ่าน</h3>
+              <div class="branches">
+                <div class="branch"><b>อ่านได้ทันที</b>ฟรี · ซื้อแล้ว · ติดตามแล้วอ่านฟรี</div>
+                <div class="branch"><b>ต้องปลดล็อก</b>เช็คยอด Gold</div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="split-2">
+          <div class="mini-card">
+            <h4>Gold ไม่พอ <span class="tag tag-p0">P0</span></h4>
+            <ol>
+              <li>เลือกแพ็ก Gold</li>
+              <li>Payment Provider รับบาท</li>
+              <li>Webhook ยืนยัน (idempotent)</li>
+              <li>เครดิต Gold แล้วกลับไปเช็คยอด</li>
+            </ol>
+          </div>
+          <div class="mini-card">
+            <h4>Gold พอ</h4>
+            <ol>
+              <li>เรียก <code>unlock_chapter</code></li>
+              <li>หัก Gold + ปลดล็อกครั้งเดียว</li>
+              <li>บันทึกค่าธรรมเนียม + Diamond</li>
+              <li>อ่าน + บันทึกประวัติ</li>
+            </ol>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3 Creator -->
+    <section class="block" id="creator">
+      <h2>3) Flow นักสร้างสรรค์</h2>
+      <p class="lead">สมัคร → อนุมัติ → สร้างเรื่อง/ตอน → ตั้งราคา → เผยแพร่ → ขาย</p>
+
+      <div class="diagram diagram-only">
+        <p class="caption">Flowchart — นักสร้างสรรค์</p>
+        <pre class="mermaid">
+flowchart TD
+  A[สมัครบัญชีผู้อ่าน] --> B[สมัครนักสร้างสรรค์]
+  B --> C[ยืนยันตัวตน + หลักฐานสิทธิ์ - P0]
+  C --> D{แอดมินอนุมัติ}
+  D -->|ไม่ผ่าน| E[แก้แล้วส่งใหม่]
+  E --> C
+  D -->|อนุมัติ| F[Creator Center]
+  F --> G[สร้างเรื่อง]
+  G --> H[สร้างตอน]
+  H --> I{ชนิดเนื้อหา}
+  I -->|นิยาย| J[ข้อความ]
+  I -->|คอมิก| K[อัปโหลดภาพ / ZIP]
+  J --> L[ตั้งราคา Gold + สิทธิ์อ่าน]
+  K --> L
+  L --> M[พรีวิว]
+  M --> N[Publish ตามนโยบาย]
+  N --> O[เผยแพร่และเริ่มขาย]
+  O --> P[ดูยอดอ่าน / Diamond / Level]
+        </pre>
+      </div>
+
+      <div class="detail-only">
+        <div class="flow">
+          <div class="step"><div class="num">1</div><div class="body"><h3>สมัครผู้อ่าน → สมัครนักสร้างสรรค์</h3><p>นามปากกา + ข้อมูลเบื้องต้น</p></div></div>
+          <div class="connector"></div>
+          <div class="step money"><div class="num">2</div><div class="body"><h3>KYC + หลักฐานสิทธิ์เผยแพร่ <span class="tag tag-p0">P0</span></h3><p>รอแอดมินอนุมัติ</p></div></div>
+          <div class="connector"></div>
+          <div class="step"><div class="num">3</div><div class="body"><h3>สร้างเรื่องและตอน</h3><p>นิยาย = ข้อความ · คอมิก = หลายภาพ/ZIP</p></div></div>
+          <div class="connector"></div>
+          <div class="step ok"><div class="num">✓</div><div class="body"><h3>ตั้งราคา → พรีวิว → Publish → ขาย</h3><p>ดูยอดอ่าน · Diamond · ระดับสมาชิก</p></div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4 Money -->
+    <section class="block" id="money">
+      <h2>4) เงิน — Gold · ค่าธรรมเนียม · Diamond · ถอน</h2>
+      <p class="lead">จ่ายบาท → ได้ Gold → ซื้อตอน → หักค่าธรรมเนียมตามระดับ → ได้ Diamond → ถอน</p>
+
+      <div class="diagram diagram-only">
+        <p class="caption">Flowchart — การเงิน</p>
+        <pre class="mermaid">
+flowchart TD
+  A[ลูกค้าจ่ายบาท] --> B[Webhook ยืนยัน - P0]
+  B --> C[บันทึก Gold]
+  C --> D[ซื้อตอน]
+  D --> E[หัก Gold + ปลดล็อก + Ledger]
+  E --> F[ตัดภาพค่าธรรมเนียม - P0]
+  F --> G[ค่าธรรมเนียมแพลตฟอร์มตาม Level]
+  F --> H[Diamond รอ hold]
+  H --> I[Hold 14 วัน]
+  I --> J[Diamond พร้อมถอน]
+  J --> K{ยอด >= 100?}
+  K -->|ไม่| L[รอสะสม]
+  K -->|ใช่| M[ขอถอนและจองยอด]
+  M --> N[การเงินอนุมัติ]
+  N --> O[โอนเงิน - P0]
+  O --> P[กระทบยอด + สถานะ]
+  E --> Q[Refund / Dispute]
+  Q --> R[Reversal ledger ไม่ลบประวัติ]
+        </pre>
+      </div>
+
+      <div class="detail-only">
+        <div class="flow">
+          <div class="step money"><div class="num">1</div><div class="body"><h3>จ่ายบาท → Webhook → เครดิต Gold</h3><p>idempotent <span class="tag tag-p0">P0</span></p></div></div>
+          <div class="connector"></div>
+          <div class="step"><div class="num">2</div><div class="body"><h3>ซื้อตอนแบบ atomic</h3><p>หัก Gold + ปลดล็อก + ledger</p></div></div>
+          <div class="connector"></div>
+          <div class="step"><div class="num">3</div><div class="body"><h3>ค่าธรรมเนียมตาม Level → Diamond pending → hold 14 วัน</h3><p>แล้วค่อยพร้อมถอน</p></div></div>
+          <div class="connector"></div>
+          <div class="step ok"><div class="num">4</div><div class="body"><h3>ขอถอน (≥100) → อนุมัติ → โอน → กระทบยอด</h3><p>Refund ใช้ reversal ไม่ลบประวัติ</p></div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5 Tier -->
+    <section class="block" id="tier">
+      <h2>5) ระดับสมาชิกนักสร้างสรรค์ (เสนอ 5 ระดับ)</h2>
+      <p class="lead">เลื่อนระดับระหว่างเดือนได้ · ลดระดับประเมินต้นเดือน (ยกเว้น grace)</p>
+
+      <div class="diagram diagram-only">
+        <p class="caption">Flowchart — เลื่อน / ลดระดับ</p>
+        <pre class="mermaid">
+flowchart TD
+  subgraph PROMOTE[เลื่อนระดับระหว่างเดือน]
+    A[ยอดขาย settle แล้ว] --> B[สะสมเข้าเกณฑ์เดือนนี้]
+    B --> C{ถึง threshold ใหม่?}
+    C -->|ใช่| D[เลื่อนไประดับสูงสุดที่ถึง]
+    C -->|ไม่| E[รักษาระดับปัจจุบัน]
+    D --> F[บันทึกประวัติ + นโยบาย]
+    F --> G[ธุรกรรมถัดไปใช้อัตราใหม่]
+  end
+  subgraph DROP[ประเมินต้นเดือน]
+    H[Scheduler วันที่ 1 Bangkok] --> I{อยู่ใน grace?}
+    I -->|ใช่| J[ไม่ลดระดับ]
+    I -->|ไม่| K{ยอดเดือนก่อนถึงเกณฑ์รักษา?}
+    K -->|ใช่| L[รักษาระดับ]
+    K -->|ไม่| M[ลดได้สูงสุด 1 ระดับ]
+    M --> N[บันทึก + แจ้งเตือน]
+  end
+        </pre>
+      </div>
+
+      <div class="detail-only">
+        <table class="tiers">
+          <thead>
+            <tr>
+              <th>ระดับ</th>
+              <th>ค่าธรรมเนียม</th>
+              <th>เป้าเลื่อน / เดือน</th>
+              <th>ยอดรักษา / เดือน</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td>1</td><td class="num">15%</td><td class="num">เริ่มต้น</td><td class="num">—</td></tr>
+            <tr><td>2</td><td class="num">13%</td><td class="num">10,000</td><td class="num">2,500</td></tr>
+            <tr><td>3</td><td class="num">10%</td><td class="num">30,000</td><td class="num">7,500</td></tr>
+            <tr><td>4</td><td class="num">8%</td><td class="num">50,000</td><td class="num">12,500</td></tr>
+            <tr><td>5</td><td class="num">5%</td><td class="num">100,000</td><td class="num">20,000</td></tr>
+          </tbody>
+        </table>
+        <div class="note">
+          ตารางนี้เป็นข้อเสนอ — ยังไม่ใช่โค้ดที่ล็อกแล้ว ต้องลงนามนโยบายก่อนนำไปใช้จริง
+        </div>
+      </div>
+    </section>
+
+    <!-- 6 Admin -->
+    <section class="block" id="admin">
+      <h2>6) แอดมิน CRM / ดำเนินงาน</h2>
+      <p class="lead">ทุกโมดูลลงท้ายที่ Audit Log + RBAC</p>
+
+      <div class="diagram diagram-only">
+        <p class="caption">Flowchart — แอดมิน</p>
+        <pre class="mermaid">
+flowchart TB
+  AD[แดชบอร์ดแอดมิน] --> A[CRM นักสร้างสรรค์]
+  AD --> B[ดูแลเนื้อหา]
+  AD --> C[ขายและการเงิน]
+  AD --> D[ระดับ + ค่าธรรมเนียม]
+  AD --> E[ซัพพอร์ต / รายงาน]
+  AD --> F[CMS / นโยบาย]
+  A --> L[Audit Log + RBAC]
+  B --> L
+  C --> L
+  D --> L
+  E --> L
+  F --> L
+        </pre>
+      </div>
+
+      <div class="detail-only">
+        <div class="admin-grid">
+          <div class="admin-card"><h4>CRM นักสร้างสรรค์</h4><p>โปรไฟล์ · ยืนยันตัวตน · กิจกรรม</p></div>
+          <div class="admin-card"><h4>ดูแลเนื้อหา</h4><p>ลิขสิทธิ์ · เรื่อง · ตอน · Takedown</p></div>
+          <div class="admin-card"><h4>ขายและการเงิน</h4><p>ออเดอร์ · Ledger · Refund · ถอน</p></div>
+          <div class="admin-card"><h4>ระดับ / ค่าธรรมเนียม</h4><p>นโยบาย · ประเมิน · ปรับมือ</p></div>
+          <div class="admin-card"><h4>ซัพพอร์ต</h4><p>ทิกเก็ต · คอมเมนต์ · อุทธรณ์</p></div>
+          <div class="admin-card"><h4>CMS</h4><p>แบนเนอร์ · ภาพ · หมวด · ประกาศ</p></div>
+        </div>
+        <div class="audit-bar">รวมศูนย์ที่ Audit Log + RBAC</div>
+      </div>
+    </section>
+
+    <!-- 7 Data -->
+    <section class="block" id="data">
+      <h2>7) ความสัมพันธ์ข้อมูล</h2>
+      <p class="lead">บัญชี → ผลงาน → ปลดล็อก → Ledger → ถอน</p>
+
+      <div class="diagram diagram-only">
+        <p class="caption">Flowchart — ข้อมูลหลัก</p>
+        <pre class="mermaid">
+flowchart TB
+  P[profiles / auth] --> AU[authors]
+  AU --> W[works]
+  W --> CH[chapters]
+  CH --> PG[pages / contents]
+  P --> U[unlocks]
+  U --> CH
+  P --> G[coin_ledger Gold]
+  G --> TX[ledger_transactions]
+  TX --> FEE[commission snapshot - เสนอ]
+  FEE --> D[Diamond / writer payable]
+  D --> PO[payout_requests]
+  AU --> T[writer_tiers + history - เสนอ]
+  T --> FEE
+  ADM[app_admins] --> LOG[audit_log]
+        </pre>
+      </div>
+
+      <div class="detail-only note">
+        ตอนนี้ mock กับ DB ยังใช้สูตรค่าธรรมเนียมคนละชุด — ต้องรวมเป็นแหล่งความจริงเดียวก่อนเปิดจริง
+      </div>
+    </section>
+
+    <!-- 8 Gates -->
+    <section class="block" id="gates">
+      <h2>8) ลำดับงานส่งมอบ</h2>
+      <p class="lead">ทำตามลำดับ — งานหลังพึ่งงานหน้า</p>
+
+      <div class="diagram diagram-only">
+        <p class="caption">Flowchart — Delivery gates</p>
+        <pre class="mermaid">
+flowchart TD
+  A[P0-00 Git + Staging] --> B[P0-01 RLS + RBAC]
+  B --> C[P0-02 Supabase smoke]
+  C --> D[P0-03 สิทธิ์อ่านตอน]
+  D --> E[P0-04 เอนจิน 5 ระดับ]
+  E --> F[P0-05 ค่าธรรมเนียม + Ledger]
+  F --> G[P0-06 หน้าการเงิน real]
+  G --> H[P0-07 Gateway + Webhook]
+  H --> I[P0-08 ถอนเงิน + E2E]
+  I --> J[P1 CRM / รายงาน / แจ้งเตือน]
+  J --> K[P2 วิเคราะห์ / อัตโนมัติ / ทีมแปล]
+        </pre>
+      </div>
+
+      <div class="detail-only gates">
+        <div class="gate"><div class="id">P0-00</div><div class="txt">รีวิว Git + Staging</div></div>
+        <div class="gate"><div class="id">P0-01</div><div class="txt">ล็อก RLS และ RBAC</div></div>
+        <div class="gate"><div class="id">P0-02</div><div class="txt">Smoke Supabase + migrations</div></div>
+        <div class="gate"><div class="id">P0-03</div><div class="txt">สิทธิ์อ่านตอนให้ตรง UI กับ DB</div></div>
+        <div class="gate"><div class="id">P0-04</div><div class="txt">เอนจินระดับสมาชิก 5 ระดับ</div></div>
+        <div class="gate"><div class="id">P0-05</div><div class="txt">ค่าธรรมเนียม + Ledger สูตรเดียว</div></div>
+        <div class="gate"><div class="id">P0-06</div><div class="txt">หน้าการเงินนักสร้างสรรค์/แอดมินแบบ real</div></div>
+        <div class="gate"><div class="id">P0-07</div><div class="txt">Payment Gateway + Webhook</div></div>
+        <div class="gate"><div class="id">P0-08</div><div class="txt">ถอนเงิน + กระทบยอด + E2E</div></div>
+        <div class="gate p1"><div class="id">P1</div><div class="txt">CRM · รายงาน · แจ้งเตือน</div></div>
+        <div class="gate p2"><div class="id">P2</div><div class="txt">วิเคราะห์ · อัตโนมัติ · ทีมแปล</div></div>
+      </div>
+    </section>
+
+    <section class="block">
+      <h2>โค้ดที่ควรเก็บ — อย่าเขียนทับทั้งก้อน</h2>
+      <div class="reuse">
+        คงไว้: <code>CoinReaderApi</code>, <code>mockApi</code>, <code>realApi</code>,
+        RPC <code>unlock_chapter</code>, <code>ledger_transactions</code>, <code>coin_ledger</code>,
+        <code>chapterUpload.ts</code>, หน้า React ผู้อ่าน/นักสร้างสรรค์<br /><br />
+        เพิ่ม migration ใหม่หลังตรวจ · แก้ RLS ของ CMS · เชื่อม real API · แล้วค่อยลงนโยบายการเงินให้เป็นระบบจริง
+      </div>
+    </section>
+
+    <footer>
+      เปิดที่ <code>/docs/twilight-blue-flows.html</code> · พิมพ์ PDF จากเบราว์เซอร์ได้เมื่อเลือกโหมด Flowchart หรือทั้งคู่
+    </footer>
+  </div>
+
+  <script type="module">
+    import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11.6.0/dist/mermaid.esm.min.mjs';
+
+    mermaid.initialize({
+      startOnLoad: false,
+      theme: 'base',
+      securityLevel: 'loose',
+      themeVariables: {
+        fontFamily: 'Sarabun, IBM Plex Sans Thai, sans-serif',
+        fontSize: '15px',
+        primaryColor: '#e6f3f4',
+        primaryTextColor: '#1a2330',
+        primaryBorderColor: '#0f5c6c',
+        lineColor: '#5c6675',
+        secondaryColor: '#fff6e0',
+        tertiaryColor: '#fffdf9',
+      },
+      flowchart: {
+        htmlLabels: true,
+        curve: 'basis',
+        padding: 16,
+        nodeSpacing: 36,
+        rankSpacing: 48,
+        useMaxWidth: true,
+      },
+    });
+
+    async function renderDiagrams() {
+      const nodes = document.querySelectorAll('.mermaid');
+      // reset processed flag so re-render works after mode switch
+      nodes.forEach((el) => {
+        if (el.getAttribute('data-processed')) {
+          el.removeAttribute('data-processed');
+          // restore source if mermaid replaced innerHTML
+          if (el.dataset.source) el.textContent = el.dataset.source;
+        } else {
+          el.dataset.source = el.textContent.trim();
+        }
+      });
+      await mermaid.run({ querySelector: '.mermaid' });
+    }
+
+    function setMode(mode) {
+      document.body.classList.remove('mode-flow', 'mode-cards', 'mode-both');
+      document.body.classList.add('mode-' + mode);
+      document.querySelectorAll('.viewbar button').forEach((btn) => {
+        btn.classList.toggle('on', btn.dataset.mode === mode);
+      });
+      localStorage.setItem('tb-flow-mode', mode);
+      if (mode !== 'cards') {
+        // wait layout then render visible diagrams
+        requestAnimationFrame(() => { void renderDiagrams(); });
+      }
+    }
+
+    document.querySelectorAll('.viewbar button').forEach((btn) => {
+      btn.addEventListener('click', () => setMode(btn.dataset.mode));
+    });
+
+    const saved = localStorage.getItem('tb-flow-mode') || 'flow';
+    setMode(saved);
+  </script>
+</body>
+</html>

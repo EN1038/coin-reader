@@ -1,0 +1,530 @@
+[
+  {
+    "schema": "auth",
+    "name": "audit_log_entries",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "auth",
+    "name": "custom_oauth_providers",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "auth",
+    "name": "flow_state",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "auth",
+    "name": "identities",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "auth",
+    "name": "instances",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "auth",
+    "name": "mfa_amr_claims",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "auth",
+    "name": "mfa_challenges",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "auth",
+    "name": "mfa_factors",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "auth",
+    "name": "mfa_recovery_code_sets",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "auth",
+    "name": "mfa_recovery_codes",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "auth",
+    "name": "oauth_authorizations",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "auth",
+    "name": "oauth_client_states",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "auth",
+    "name": "oauth_clients",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "auth",
+    "name": "oauth_consents",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "auth",
+    "name": "one_time_tokens",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "auth",
+    "name": "refresh_tokens",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "auth",
+    "name": "saml_providers",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "auth",
+    "name": "saml_relay_states",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "auth",
+    "name": "schema_migrations",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "auth",
+    "name": "scim_tokens",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "auth",
+    "name": "scim_users",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "auth",
+    "name": "sessions",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "auth",
+    "name": "sso_domains",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "auth",
+    "name": "sso_providers",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "auth",
+    "name": "users",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "auth",
+    "name": "webauthn_challenges",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "auth",
+    "name": "webauthn_credentials",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "public",
+    "name": "app_admins",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "public",
+    "name": "audit_log",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "public",
+    "name": "author_documents",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "public",
+    "name": "author_follows",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "public",
+    "name": "author_payout_profiles",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "public",
+    "name": "author_public",
+    "relkind": "v",
+    "viewdef": " SELECT a.id,\n    a.display_name,\n    a.bio\n   FROM authors a\n     JOIN profiles p ON p.id = a.user_id\n  WHERE a.status = 'approved'::author_status AND p.status = 'active'::text;"
+  },
+  {
+    "schema": "public",
+    "name": "author_tier_state",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "public",
+    "name": "authors",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "public",
+    "name": "bookshelf",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "public",
+    "name": "categories",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "public",
+    "name": "chapter_contents",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "public",
+    "name": "chapter_edit_log",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "public",
+    "name": "chapter_pages",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "public",
+    "name": "chapters",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "public",
+    "name": "check_ins",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "public",
+    "name": "coin_ledger",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "public",
+    "name": "coin_packs",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "public",
+    "name": "comment_likes",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "public",
+    "name": "comments",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "public",
+    "name": "gold_promo_codes",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "public",
+    "name": "gold_promo_redemptions",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "public",
+    "name": "hero_banners",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "public",
+    "name": "ledger_transactions",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "public",
+    "name": "legal_pages",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "public",
+    "name": "mock_payments",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "public",
+    "name": "payout_requests",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "public",
+    "name": "platform_settings",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "public",
+    "name": "profiles",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "public",
+    "name": "reader_coin_pack_claims",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "public",
+    "name": "reader_rank_defs",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "public",
+    "name": "reader_topup_cycle",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "public",
+    "name": "reader_topup_cycle_awards",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "public",
+    "name": "reader_topup_cycle_settings",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "public",
+    "name": "reading_progress",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "public",
+    "name": "referral_codes",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "public",
+    "name": "referral_rewards",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "public",
+    "name": "reports",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "public",
+    "name": "site_assets",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "public",
+    "name": "takedown_requests",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "public",
+    "name": "ticket_ledger",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "public",
+    "name": "unlocks",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "public",
+    "name": "user_devices",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "public",
+    "name": "user_notifications",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "public",
+    "name": "work_purchases",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "public",
+    "name": "work_ratings",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "public",
+    "name": "work_types",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "public",
+    "name": "works",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "public",
+    "name": "writer_blocks",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "public",
+    "name": "writer_deal_codes",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "public",
+    "name": "writer_tier_defs",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "public",
+    "name": "writer_tier_history",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "storage",
+    "name": "bucket_lifecycle_states",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "storage",
+    "name": "buckets",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "storage",
+    "name": "buckets_analytics",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "storage",
+    "name": "buckets_vectors",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "storage",
+    "name": "lifecycle_abandoned_artifacts",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "storage",
+    "name": "migrations",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "storage",
+    "name": "objects",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "storage",
+    "name": "s3_multipart_uploads",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "storage",
+    "name": "s3_multipart_uploads_parts",
+    "relkind": "r",
+    "viewdef": null
+  },
+  {
+    "schema": "storage",
+    "name": "vector_indexes",
+    "relkind": "r",
+    "viewdef": null
+  }
+]

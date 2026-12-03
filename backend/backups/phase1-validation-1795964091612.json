@@ -1,0 +1,63 @@
+{
+  "created_at": "2026-11-29T14:54:51.610Z",
+  "summary": {
+    "PASS": 7,
+    "FAIL": 1
+  },
+  "admin_id_prefix": "469e30ca",
+  "reader_id_prefix": "8aea71e9",
+  "item_frame_id": null,
+  "item_bg_id": null,
+  "frame_slug": null,
+  "bg_slug": null,
+  "results": [
+    {
+      "area": "schema",
+      "name": "profiles.profile_frame",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "area": "schema",
+      "name": "collection_items",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "area": "schema",
+      "name": "reader_qualified_reads",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "area": "schema",
+      "name": "storage bucket collection-assets",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "area": "schema",
+      "name": "legacy templates seeded",
+      "status": "PASS",
+      "detail": "count=4"
+    },
+    {
+      "area": "setup",
+      "name": "find superadmin",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "area": "setup",
+      "name": "test reader profiles",
+      "status": "PASS",
+      "detail": "reader=8aea71e9…"
+    },
+    {
+      "area": "suite",
+      "name": "fatal error",
+      "status": "FAIL",
+      "detail": "new row for relation \"works\" violates check constraint \"works_price_full_work_check\""
+    }
+  ]
+}
