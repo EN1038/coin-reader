@@ -495,13 +495,13 @@ async function lineApi<T = Record<string, unknown>>(path: string, body: unknown,
     // LINE ปฏิเสธคำสั่ง: แสดงเหตุผลที่ LINE ตอบกลับมา (เช่น property ไหนไม่ผ่าน) แทนข้อความกว้าง ๆ
     let body: Record<string, unknown> = {};
     try { body = (await res.clone().json()) as Record<string, unknown>; } catch { /* ไม่ใช่ JSON */ }
-    if (body.error === 'LINE_API_FAILED' && typeof body.detail === 'string' && body.detail) {
+    if (body.error === 'LINE_API_FAILED') {
       throw new AppError('ADM-034', {
         raw: { source: 'http', rawCode: 'LINE_API_FAILED', rawStatus: res.status },
         params: {
           step: String(body.step ?? ''),
           status: Number(body.status ?? 0),
-          detail: body.detail,
+          detail: typeof body.detail === 'string' && body.detail ? body.detail : 'LINE ไม่ได้ส่งรายละเอียดกลับมา',
         },
         scope,
       });
