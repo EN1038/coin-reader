@@ -4,9 +4,9 @@ import type { AdminAuthorIdentity } from '../../lib/api';
 import { notifyError } from '../../lib/errors';
 import { api } from '../../lib/supabase';
 
-const DOC_ROWS: Array<{ key: 'id_card_path' | 'bank_book_path'; label: string }> = [
-  { key: 'id_card_path', label: 'สำเนาบัตรประชาชน' },
-  { key: 'bank_book_path', label: 'สำเนาสมุดบัญชีธนาคาร' },
+const DOC_ROWS: Array<{ key: 'id_card_paths' | 'bank_book_paths'; label: string }> = [
+  { key: 'id_card_paths', label: 'สำเนาบัตรประชาชน' },
+  { key: 'bank_book_paths', label: 'สำเนาสมุดบัญชีธนาคาร' },
 ];
 
 /** การ์ดยืนยันตัวตนสำหรับการเงิน — ดูเอกสารผ่านลิงก์อายุสั้นเท่านั้น */
@@ -74,19 +74,29 @@ export function AdminAuthorIdentityCard({ authorId }: { authorId: string }) {
           </dl>
 
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 }}>
-            {DOC_ROWS.map((row) => {
-              const path = data[row.key];
-              return (
-                <button
-                  key={row.key}
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  disabled={!path || openingKey === row.key}
-                  onClick={() => { if (path) void openDoc(path, row.key); }}
-                >
-                  {path ? `ดู${row.label}` : `${row.label} (ยังไม่แนบ)`}
-                </button>
-              );
+            {DOC_ROWS.flatMap((row) => {
+              const paths = data[row.key] ?? [];
+              if (paths.length === 0) {
+                return [(
+                  <button key={row.key} type="button" className="btn btn-ghost btn-sm" disabled>
+                    {`${row.label} (ยังไม่แนบ)`}
+                  </button>
+                )];
+              }
+              return paths.map((path, i) => {
+                const key = `${row.key}:${path}`;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    disabled={openingKey === key}
+                    onClick={() => { void openDoc(path, key); }}
+                  >
+                    {paths.length > 1 ? `ดู${row.label} (${i + 1}/${paths.length})` : `ดู${row.label}`}
+                  </button>
+                );
+              });
             })}
           </div>
         </>

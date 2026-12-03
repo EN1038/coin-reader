@@ -368,6 +368,7 @@ export const ERRORS = {
   'VAL-179': { th: 'กรุณาใส่ราคา Gold ที่มากกว่า 0', audience: 'reader' },
   'VAL-205': { th: 'เบอร์โทรศัพท์ไม่ถูกต้อง กรุณากรอก 9–10 หลัก ขึ้นต้นด้วย 0', audience: 'reader' },
   'VAL-206': { th: 'วันเกิดไม่ถูกต้อง กรุณาเลือกวันเกิดใหม่', audience: 'reader' },
+  'VAL-207': { th: 'แนบได้สูงสุด {max} ไฟล์ต่อรายการ', audience: 'reader' },
   'VAL-180': { th: 'กรุณากรอกชื่อต้นฉบับ', audience: 'reader' },
   'VAL-181': { th: 'เลือกอย่างน้อย 1 หมวดหมู่', audience: 'reader' },
   'VAL-182': { th: 'ลิงก์ URL ไม่ถูกต้อง (ตัวพิมพ์เล็กและขีดกลางเท่านั้น)', audience: 'reader' },

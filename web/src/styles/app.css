@@ -5613,6 +5613,22 @@ html[data-theme='dark'] .cm-detail-stars .ic-star-off,
 .slip-evidence p{margin:0;font-size:12px;line-height:1.5}
 .slip-evidence .slip-drop{margin-top:0}
 .slip-evidence .slip-evidence-send{justify-self:start;display:inline-flex;align-items:center;gap:6px}
+/* FileDropZone — ลากวางหลายไฟล์ + ตัวอย่างรูป (ใช้ token จึงรองรับ light/dark) */
+.file-drop{display:grid;gap:10px;min-width:0}
+.file-drop-zone{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:18px 14px;text-align:center;border:1.5px dashed var(--line);border-radius:12px;background:var(--surface);color:var(--text);cursor:pointer;transition:border-color .15s,background-color .15s}
+.file-drop-zone:hover,.file-drop-zone:focus-within{border-color:var(--accent)}
+.file-drop-zone.is-dragging{border-color:var(--accent);background:var(--accent-bg)}
+.file-drop-zone.is-disabled{opacity:.6;cursor:not-allowed}
+.file-drop-title{font-size:14px;font-weight:600}
+.file-drop-hint{font-size:12px;color:var(--text-muted)}
+.file-drop-input{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;clip:rect(0 0 0 0);pointer-events:none}
+.file-drop-list{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:10px}
+.file-drop-thumb{position:relative;display:grid;gap:4px;min-width:0}
+.file-drop-thumb img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;border:1px solid var(--line);background:var(--surface-2)}
+.file-drop-thumb-name{font-size:11px;color:var(--text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.file-drop-thumb-remove{position:absolute;top:4px;right:4px;display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:999px;border:0;background:rgba(0,0,0,.6);color:#fff;cursor:pointer}
+.file-drop-thumb-remove:hover{background:rgba(0,0,0,.8)}
+.file-drop-thumb-remove:disabled{opacity:.5;cursor:not-allowed}
 .pay-bar{padding:12px 16px 20px}
 .comment-block{padding:20px 16px 8px}
 .comment-head{

@@ -31,16 +31,23 @@ export interface WriterPayoutIdentity {
   address: string;
   has_id_card: boolean;
   has_bank_book: boolean;
+  /** จำนวนไฟล์ที่อัปโหลดไว้แล้วต่อรายการ (สูงสุด PAYOUT_DOC_MAX_FILES) */
+  id_card_count: number;
+  bank_book_count: number;
   submitted_at: string | null;
 }
+
+/** แนบได้สูงสุดกี่ไฟล์ต่อรายการเอกสาร (ต้องตรงกับ migration payout_identity_multi_files) */
+export const PAYOUT_DOC_MAX_FILES = 5;
 
 export interface WriterPayoutIdentityInput {
   legal_name: string;
   birth_date: string;
   phone: string;
   address: string;
-  id_card_path?: string | null;
-  bank_book_path?: string | null;
+  /** ส่งมา = แทนที่ทั้งชุดของรายการนั้น · ไม่ส่ง = ใช้ไฟล์เดิม */
+  id_card_paths?: string[] | null;
+  bank_book_paths?: string[] | null;
 }
 
 export interface AdminAuthorIdentity {
@@ -49,9 +56,8 @@ export interface AdminAuthorIdentity {
   birth_date?: string | null;
   phone?: string | null;
   address?: string | null;
-  id_card_path?: string | null;
-  bank_book_path?: string | null;
-  signed_copy_path?: string | null;
+  id_card_paths?: string[];
+  bank_book_paths?: string[];
   submitted_at?: string | null;
   complete?: boolean;
 }
