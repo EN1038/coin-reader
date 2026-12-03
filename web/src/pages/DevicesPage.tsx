@@ -135,11 +135,11 @@ export function DevicesPage() {
       toast.info('ไม่มีอุปกรณ์อื่นที่ต้องออก');
       return;
     }
-    if (!window.confirm(`ออกจากระบบทุกเครื่องอื่น (${others} เครื่อง)?\n\nรีเซ็ตได้ 1 ครั้งทุก 90 วัน`)) return;
+    if (!window.confirm(`รีเซ็ตทุกอุปกรณ์ (ออกจากระบบ ${others} เครื่องอื่น)?\n\nรีเซ็ตได้ 1 ครั้งทุก 90 วัน`)) return;
     setBusy(true);
     try {
       const r = await api.revokeOtherDevices();
-      toast.ok(`ออกจากเครื่องอื่นแล้ว ${r.revoked_count} เครื่อง`);
+      toast.ok(`รีเซ็ตทุกอุปกรณ์แล้ว ออกจากระบบ ${r.revoked_count} เครื่อง`);
       await load();
     } catch (e) {
       notifyError(e);
@@ -229,7 +229,7 @@ export function DevicesPage() {
           <p>
             บัญชีนี้เข้าสู่ระบบได้สูงสุด {MAX_USER_DEVICES} เครื่อง — เครื่องที่ 6 จะเข้าสู่ระบบไม่ได้เลย
             <br />
-            หากต้องการออกจากเครื่องอื่น ให้กด “ออกจากทุกเครื่องอื่น” จากหนึ่งในเครื่องทั้ง 5 นี้ได้เพียงครั้งเดียวทุก 90 วัน
+            หากต้องการออกจากเครื่องอื่น ให้กด “รีเซ็ตทุกอุปกรณ์” จากหนึ่งในเครื่องทั้ง 5 นี้ได้เพียงครั้งเดียวทุก 90 วัน
             (ไม่สามารถลบทีละเครื่องได้)
             <br />
             หากทั้ง 5 เครื่องไม่สามารถใช้งานได้แล้ว กรุณาติดต่อแอดมินเพื่อยืนยันตัวตน
@@ -247,7 +247,7 @@ export function DevicesPage() {
             onClick={() => { void resetOtherDevices(); }}
           >
             <IconLogOut size={18} />
-            <span>ออกจากทุกเครื่องอื่น</span>
+            <span>รีเซ็ตทุกอุปกรณ์</span>
           </button>
         </div>
         {!loading && resetStatus && !canReset && resetDate && (
