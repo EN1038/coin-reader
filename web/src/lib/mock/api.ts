@@ -5,6 +5,7 @@ import { getShowAdultCatalog, workIsAdult } from '../adultCatalog';
 import { isAdultFromBirthDate, validateSignupBirthDate } from '../age';
 import { deviceRegisterPayload, getDeviceKey, MAX_USER_DEVICES } from '../device';
 import { mockDb } from './store';
+import { mockPayoutIdentity, mockSavePayoutIdentity, mockUploadPayoutDocument } from './payoutIdentity';
 import { mockCollection } from './collection';
 import type { CoinReaderApi } from '../api';
 import { filterVisibleNotifications } from '../notifications';
@@ -1349,6 +1350,31 @@ export const mockApi: CoinReaderApi = {
       }
       throw e;
     }
+  },
+
+  async myPayoutIdentity() {
+    requireUser();
+    return mockPayoutIdentity();
+  },
+
+  async uploadPayoutDocument(kind, _file) {
+    requireUser();
+    return mockUploadPayoutDocument(kind);
+  },
+
+  async saveWriterPayoutIdentity(input) {
+    requireUser();
+    return mockSavePayoutIdentity(input);
+  },
+
+  async adminAuthorIdentity(_authorId) {
+    requireUser();
+    return { found: false };
+  },
+
+  async adminPayoutDocUrl(_path) {
+    requireUser();
+    return '';
   },
 
   async upsertPayoutProfile(input) {

@@ -20,6 +20,44 @@ export interface ListWorksParams {
   sort?: 'updated' | 'views' | 'rating' | 'new' | 'daily' | 'weekly' | 'monthly';
 }
 
+/** ประเภทเอกสารยืนยันตัวตนสำหรับถอนเงิน (ไม่มีเลขบัตรประชาชน) */
+export type PayoutDocKind = 'id_card' | 'bank_book' | 'signed_copy';
+
+export interface WriterPayoutIdentity {
+  complete: boolean;
+  legal_name: string;
+  birth_date: string | null;
+  phone: string;
+  address: string;
+  has_id_card: boolean;
+  has_bank_book: boolean;
+  has_signed_copy: boolean;
+  submitted_at: string | null;
+}
+
+export interface WriterPayoutIdentityInput {
+  legal_name: string;
+  birth_date: string;
+  phone: string;
+  address: string;
+  id_card_path?: string | null;
+  bank_book_path?: string | null;
+  signed_copy_path?: string | null;
+}
+
+export interface AdminAuthorIdentity {
+  found: boolean;
+  legal_name?: string | null;
+  birth_date?: string | null;
+  phone?: string | null;
+  address?: string | null;
+  id_card_path?: string | null;
+  bank_book_path?: string | null;
+  signed_copy_path?: string | null;
+  submitted_at?: string | null;
+  complete?: boolean;
+}
+
 export interface CoinReaderApi {
   isMock: boolean;
   getSession(): Promise<SessionUser | null>;
@@ -217,6 +255,15 @@ export interface CoinReaderApi {
   applyAuthor(input: import('./writerApply').ApplyAuthorInput): Promise<AuthorRecord>;
   listAuthors(status?: AuthorStatus | 'all'): Promise<AuthorRecord[]>;
   upsertPayoutProfile?(input: import('./writerApply').WriterPayoutProfileInput): Promise<import('./writerApply').WriterPayoutProfile>;
+  /** ยืนยันตัวตนสำหรับถอนเงิน: สถานะของตัวเอง (ไม่คืนเอกสาร) */
+  myPayoutIdentity?(): Promise<WriterPayoutIdentity>;
+  /** อัปโหลดเอกสาร (รูปภาพ) เข้า bucket ส่วนตัว คืน path ที่ใช้ส่งให้ saveWriterPayoutIdentity */
+  uploadPayoutDocument?(kind: PayoutDocKind, file: Blob): Promise<string>;
+  saveWriterPayoutIdentity?(input: WriterPayoutIdentityInput): Promise<WriterPayoutIdentity>;
+  /** แอดมินการเงิน: ดูข้อมูลยืนยันตัวตนของ Creator */
+  adminAuthorIdentity?(authorId: string): Promise<AdminAuthorIdentity>;
+  /** แอดมินการเงิน: ลิงก์ดูเอกสาร (อายุสั้น) */
+  adminPayoutDocUrl?(path: string): Promise<string>;
   reviewAuthor(
     authorId: string,
     decision: 'approved' | 'rejected',

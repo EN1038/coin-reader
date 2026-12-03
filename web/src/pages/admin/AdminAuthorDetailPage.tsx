@@ -8,6 +8,7 @@ import { PillMenu } from '../../components/PillMenu';
 import { TextArea, TextInput } from '../../components/TextInput';
 import { toast } from '../../components/Toast';
 import { PageLoading } from '../../components/PageLoading';
+import { AdminAuthorIdentityCard } from './AdminAuthorIdentityCard';
 import { useApp } from '../../context/AppContext';
 import {
   ageRatingLabel,
@@ -310,6 +311,8 @@ export function AdminAuthorDetailPage() {
           {author.reject_reason && <div style={{ marginTop: 4 }}>เหตุผล: {author.reject_reason}</div>}
         </div>
       )}
+
+      {author.id && <AdminAuthorIdentityCard authorId={author.id} />}
 
       <div className="card admin-table-card" style={{ marginTop: 14 }}>
         <div className="row-between" style={{ marginBottom: 12 }}>
