@@ -5,7 +5,14 @@ import { getShowAdultCatalog, workIsAdult } from '../adultCatalog';
 import { isAdultFromBirthDate, validateSignupBirthDate } from '../age';
 import { deviceRegisterPayload, getDeviceKey, MAX_USER_DEVICES } from '../device';
 import { mockDb } from './store';
-import { mockPayoutIdentity, mockSavePayoutIdentity, mockUploadPayoutDocument } from './payoutIdentity';
+import {
+  mockAdminAuthorIdentity,
+  mockAdminListPayoutIdentities,
+  mockPayoutIdentity,
+  mockReviewPayoutIdentity,
+  mockSavePayoutIdentity,
+  mockUploadPayoutDocument,
+} from './payoutIdentity';
 import { mockCollection } from './collection';
 import type { CoinReaderApi } from '../api';
 import { filterVisibleNotifications } from '../notifications';
@@ -1338,14 +1345,35 @@ export const mockApi: CoinReaderApi = {
     return mockUploadPayoutDocument(kind);
   },
 
-  async saveWriterPayoutIdentity(input) {
-    requireUser();
+  async saveWriterPayoutSettings(input) {
+    const u = requireUser();
+    const author = mockDb.authorForUser(u.id);
+    if (!author) throw appErr('CNT-006', 404);
+    try {
+      mockDb.upsertPayoutProfile(author.id, input.profile);
+    } catch (e) {
+      if (e instanceof Error && e.message === 'AUTHOR_UNAVAILABLE') throw appErr('PERM-003', 403);
+      if (e instanceof Error && e.message === 'TERMS_REQUIRED') throw appErr('VAL-186', 400);
+      throw e;
+    }
     return mockSavePayoutIdentity(input);
   },
 
   async adminAuthorIdentity(_authorId) {
     requireUser();
-    return { found: false };
+    return mockAdminAuthorIdentity();
+  },
+
+  async adminReviewPayoutIdentity(_authorId, decision, note) {
+    requireUser();
+    if (decision === 'rejected' && (note ?? '').trim().length < 5) throw appErr('PAY-206', 400);
+    mockReviewPayoutIdentity(decision, note);
+  },
+
+  async adminListPayoutIdentities(status = 'pending') {
+    const u = requireUser();
+    const author = mockDb.authorForUser(u.id);
+    return mockAdminListPayoutIdentities(author?.id ?? 'mock-author', status);
   },
 
   async adminPayoutDocUrl(_path) {

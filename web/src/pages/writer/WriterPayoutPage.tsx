@@ -11,7 +11,7 @@ import { Select } from '../../components/Select';
 import { TextInput } from '../../components/TextInput';
 import { toast } from '../../components/Toast';
 import { useApp, errMessage } from '../../context/AppContext';
-import type { AdminPayoutRow, WriterFinanceInfo } from '../../lib/api';
+import type { AdminPayoutRow, WriterFinanceInfo, WriterPayoutIdentity } from '../../lib/api';
 import { bankLogoSrc } from '../../lib/bankLogos';
 import { relativeTime } from '../../lib/format';
 import { api, isMockMode, newIdempotencyKey } from '../../lib/supabase';
@@ -44,7 +44,14 @@ import {
   IconX,
 } from '../../components/icons';
 import { requireApprovedAuthor } from './WriterLayout';
-import { PayoutIdentitySection } from './PayoutIdentitySection';
+import {
+  PayoutIdentityFields,
+  emptyIdentityForm,
+  identityFormFromSaved,
+  uploadIdentityDocs,
+  validateIdentityForm,
+  type PayoutIdentityForm,
+} from './PayoutIdentityFields';
 import { notifyCode, notifyError } from '../../lib/errors';
 
 /** รหัสยืนยันถอนเงินส่งทางอีเมล (Supabase Auth) — 6 หลัก */
@@ -147,6 +154,9 @@ export function WriterPayoutPage() {
   const [finance, setFinance] = useState<WriterFinanceInfo | null>(null);
   const [list, setList] = useState<AdminPayoutRow[]>([]);
   const [profile, setProfile] = useState<WriterPayoutProfileInput>(emptyPayoutProfile());
+  /** ผลตรวจยืนยันตัวตนโดยแอดมิน (none / pending / approved / rejected) */
+  const [identity, setIdentity] = useState<WriterPayoutIdentity | null>(null);
+  const [idForm, setIdForm] = useState<PayoutIdentityForm>(emptyIdentityForm());
   const [amount, setAmount] = useState(PAYOUT_BANK_MIN);
   const [busy, setBusy] = useState(false);
   const [statusFilter, setStatusFilter] = useState('all');
@@ -188,6 +198,13 @@ export function WriterPayoutPage() {
     } catch (e) {
       notifyError(e);
     }
+    if (api.myPayoutIdentity) {
+      try {
+        setIdentity(await api.myPayoutIdentity());
+      } catch (e) {
+        notifyError(e);
+      }
+    }
   }
 
   useEffect(() => {
@@ -221,6 +238,11 @@ export function WriterPayoutPage() {
   const balanceAfter = Math.round((available - totalDebit) * 100) / 100;
   /** Withdrawal is allowed only after the payout settings have been saved (server-side check too). */
   const profileReady = Boolean(finance?.payout_profile_complete);
+  /** ต้องให้แอดมินอนุมัติการยืนยันตัวตนก่อนจึงแจ้งถอนได้ (ฐานข้อมูลบังคับซ้ำ) */
+  const identityStatus = identity?.status ?? 'none';
+  const identityApproved = identityStatus === 'approved';
+  /** ขั้นต่ำที่แสดงในฟอร์มตั้งค่า ตามช่องทางที่เลือกอยู่ (คริปโต 3,000 D) */
+  const settingsMin = Math.max(ach?.payout_min ?? platformMin, platformMin, payoutMinForMethod(profile.method));
   const saved = finance?.payout_profile ?? null;
   const savedCrypto = saved?.method === 'crypto';
 
@@ -333,6 +355,17 @@ export function WriterPayoutPage() {
       notifyCode('AUTH-027');
       return;
     }
+    if (!profileReady) {
+      notifyCode('VAL-165');
+      openSettings();
+      return;
+    }
+    // ยังไม่ผ่านการอนุมัติ: รอตรวจ → แจ้งให้รอ · ไม่ผ่าน/ยังไม่ส่ง → เปิดฟอร์มให้แก้และส่งใหม่
+    if (!identityApproved) {
+      notifyCode(identityStatus === 'pending' ? 'PAY-214' : identityStatus === 'rejected' ? 'PAY-215' : 'PAY-213');
+      if (identityStatus !== 'pending') openSettings();
+      return;
+    }
     setWithdrawKind('bank');
     setWithdrawStep(1);
     setAmount(Math.min(Math.max(minPayout, amount), Math.max(minPayout, withdrawable)));
@@ -342,33 +375,58 @@ export function WriterPayoutPage() {
   }
 
   function openSettings() {
+    // เริ่มจากข้อมูลที่เคยบันทึกไว้ (ไฟล์เอกสารเลือกใหม่เฉพาะที่ต้องการแทนที่)
+    setIdForm(identityFormFromSaved(identity));
     setSettingsOpen(true);
   }
 
-  async function onSaveProfile() {
+  /** บันทึกครั้งเดียว: ข้อมูลรับเงิน + ยืนยันตัวตน → ส่งเข้าคิวให้แอดมินตรวจสอบ */
+  async function onSettingsSave() {
     const invalid = validatePayoutProfile(profile);
     if (invalid) {
       notifyCode(invalid);
-      return false;
+      return;
     }
-    if (!api.upsertPayoutProfile) {
+    const invalidIdentity = validateIdentityForm(idForm, identity);
+    if (invalidIdentity) {
+      notifyCode(invalidIdentity);
+      return;
+    }
+    if (!api.saveWriterPayoutSettings || !api.uploadPayoutDocument) {
       notifyCode('SYS-015');
-      return false;
+      return;
     }
     setBusy(true);
     try {
-      await api.upsertPayoutProfile({
-        ...profile,
-        bank_account_number: digitsOnly(profile.bank_account_number),
-        crypto_address: profile.crypto_address.trim(),
-        account_name: profile.account_name.trim(),
+      const paths = await uploadIdentityDocs(idForm.files);
+      const next = await api.saveWriterPayoutSettings({
+        profile: {
+          ...profile,
+          bank_account_number: digitsOnly(profile.bank_account_number),
+          crypto_address: profile.crypto_address.trim(),
+          account_name: profile.account_name.trim(),
+        },
+        legal_name: idForm.name.trim(),
+        birth_date: idForm.birth.iso,
+        phone: idForm.phone.replace(/\D/g, ''),
+        address_line: idForm.address.line.trim(),
+        province: idForm.address.province,
+        district: idForm.address.district,
+        subdistrict: idForm.address.subdistrict,
+        postcode: idForm.address.postcode,
+        id_card_paths: paths.id_card,
+        bank_book_paths: paths.bank_book,
       });
-      toast.ok('บันทึกข้อมูลการถอนแล้ว');
+      setIdentity(next);
+      toast.ok(
+        next.status === 'approved'
+          ? 'บันทึกข้อมูลการถอนแล้ว'
+          : 'บันทึกแล้ว · ส่งให้แอดมินตรวจสอบ จะแจ้งถอนได้หลังอนุมัติ',
+      );
       await load();
-      return true;
+      setSettingsOpen(false);
     } catch (err) {
-      notifyError(err);
-      return false;
+      notifyError(err, { scope: 'payoutIdentity' });
     } finally {
       setBusy(false);
     }
@@ -379,6 +437,11 @@ export function WriterPayoutPage() {
       notifyCode('VAL-165');
       setWithdrawOpen(false);
       openSettings();
+      return;
+    }
+    if (!identityApproved) {
+      notifyCode(identityStatus === 'pending' ? 'PAY-214' : identityStatus === 'rejected' ? 'PAY-215' : 'PAY-213');
+      setWithdrawOpen(false);
       return;
     }
     if (amount < minPayout || amount > maxPayout) {
@@ -417,6 +480,13 @@ export function WriterPayoutPage() {
       const code = errMessage(err);
       if (code.includes('PAYOUT_IDENTITY_REQUIRED')) {
         notifyCode('PAY-213');
+        setWithdrawOpen(false);
+        openSettings();
+      } else if (code.includes('PAYOUT_IDENTITY_PENDING')) {
+        notifyCode('PAY-214');
+        setWithdrawOpen(false);
+      } else if (code.includes('PAYOUT_IDENTITY_REJECTED')) {
+        notifyCode('PAY-215');
         setWithdrawOpen(false);
         openSettings();
       } else if (code.includes('PAYOUT_PROFILE_REQUIRED')) {
@@ -464,11 +534,6 @@ export function WriterPayoutPage() {
     } finally {
       setBusy(false);
     }
-  }
-
-  async function onSettingsSave() {
-    const ok = await onSaveProfile();
-    if (ok) setSettingsOpen(false);
   }
 
   if (gate) return gate;
@@ -528,6 +593,30 @@ export function WriterPayoutPage() {
       {(isMock || isMockMode) && (
         <MockBanner>mock · บน prod ใช้ my_writer_finance + request_payout</MockBanner>
       )}
+
+      {identity && !identityApproved ? (
+        <div className="wp-limit-warn" role="status">
+          <span className="wp-limit-warn-ic" aria-hidden>
+            <IconWarning size={20} />
+          </span>
+          <div className="wp-limit-warn-copy">
+            <strong>
+              {identityStatus === 'pending'
+                ? 'รอแอดมินตรวจสอบการยืนยันตัวตน'
+                : identityStatus === 'rejected'
+                  ? 'การยืนยันตัวตนไม่ผ่าน'
+                  : 'ยังไม่ได้ยืนยันตัวตน'}
+            </strong>
+            <p>
+              {identityStatus === 'pending'
+                ? 'ส่งข้อมูลแล้ว · จะแจ้งถอนได้หลังแอดมินอนุมัติ'
+                : identityStatus === 'rejected'
+                  ? `${identity.review_note ? `${identity.review_note} · ` : ''}แก้ไขที่ “ตั้งค่าข้อมูลการถอน” แล้วบันทึกใหม่`
+                  : 'กรอกที่ “ตั้งค่าข้อมูลการถอน” (ข้อมูลรับเงิน + ยืนยันตัวตน บันทึกครั้งเดียว) แอดมินต้องอนุมัติก่อนจึงจะแจ้งถอนได้'}
+            </p>
+          </div>
+        </div>
+      ) : null}
 
       {overFreeQuota ? (
         <div className="wp-limit-warn" role="status">
@@ -976,8 +1065,8 @@ export function WriterPayoutPage() {
         <div className="wp-bank-hero">
           <span className="wp-bank-hero-ic" aria-hidden><IconSettings size={20} /></span>
           <div className="wp-bank-hero-copy">
-            <strong>ต้องบันทึกข้อมูลการถอนก่อน จึงจะแจ้งถอนได้</strong>
-            <p>ขอข้อมูลเท่าที่จำเป็นเพื่อปกป้องความเป็นส่วนตัว · ไม่เก็บเลขบัตรประชาชน · ต้องยืนยันตัวตนก่อนถอนเงิน</p>
+            <strong>บันทึกครั้งเดียว: ข้อมูลรับเงิน + ยืนยันตัวตน</strong>
+            <p>ส่งให้แอดมินตรวจสอบและอนุมัติก่อน จึงจะแจ้งถอนได้ · ไม่เก็บเลขบัตรประชาชน</p>
           </div>
         </div>
 
@@ -1072,9 +1161,13 @@ export function WriterPayoutPage() {
         </div>
 
         <p className="hint">
-          ถอนได้ {minPayout.toLocaleString('th-TH')}–{maxPayout.toLocaleString('th-TH')} D ต่อครั้ง
+          ถอนได้ {settingsMin.toLocaleString('th-TH')}–{maxPayout.toLocaleString('th-TH')} D ต่อครั้ง
           {profile.method === 'crypto' ? ' · โอนเป็น USDT ตาม Network ที่เลือก ตรวจสอบ Address ให้ถูกต้องก่อนบันทึก' : ''}
         </p>
+
+        <PayoutIdentityFields value={idForm} onChange={setIdForm} saved={identity} busy={busy} />
+
+        <div style={{ height: 16 }} />
 
         <Checkbox
           checked={profile.accept_terms}
@@ -1109,10 +1202,9 @@ export function WriterPayoutPage() {
             disabled={busy || !profile.accept_terms}
             onClick={() => { void onSettingsSave(); }}
           >
-            {busy ? 'กำลังบันทึก…' : 'บันทึกข้อมูลการถอน'}
+            {busy ? 'กำลังบันทึก…' : 'บันทึกข้อมูล'}
           </button>
         </div>
-        <PayoutIdentitySection />
       </PayoutModal>
       <PayoutModal
         open={termsOpen}

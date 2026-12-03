@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Badge } from '../../components/Badge';
 import { AdminPageHeader } from '../../components/AdminModal';
 import { PillMenu } from '../../components/PillMenu';
 import { MockBanner } from '../../components/MockBanner';
 import { useApp } from '../../context/AppContext';
-import type { AdminPayoutRow, PayoutPlatformSettings } from '../../lib/api';
+import type { AdminPayoutIdentityRow, AdminPayoutRow, PayoutPlatformSettings } from '../../lib/api';
 import { api, isMockMode } from '../../lib/supabase';
 import { TextInput } from '../../components/TextInput';
 import { toast } from '../../components/Toast';
@@ -32,6 +33,16 @@ export function AdminPayoutsPage() {
   const [holdText, setHoldText] = useState('0');
   const [rateText, setRateText] = useState('1');
   const [settingsBusy, setSettingsBusy] = useState(false);
+  const [identityQueue, setIdentityQueue] = useState<AdminPayoutIdentityRow[]>([]);
+
+  async function loadIdentityQueue() {
+    if (!api.adminListPayoutIdentities) return;
+    try {
+      setIdentityQueue(await api.adminListPayoutIdentities('pending'));
+    } catch (e) {
+      notifyError(e);
+    }
+  }
 
   async function loadSettings() {
     if (!api.adminGetPayoutPlatformSettings) return;
@@ -65,6 +76,7 @@ export function AdminPayoutsPage() {
 
   useEffect(() => {
     void loadSettings();
+    void loadIdentityQueue();
   }, []);
 
   const filtered = useMemo(() => list, [list]);
@@ -149,7 +161,7 @@ export function AdminPayoutsPage() {
         title="ถอน Diamond"
         desc="คิวถอน · ขั้นต่ำ / hold / อัตรา D→G · อนุมัติ / จ่าย (ยังไม่โอนธนาคารจริง)"
         action={(
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => { void load(); void loadSettings(); }}>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => { void load(); void loadSettings(); void loadIdentityQueue(); }}>
             รีเฟรช
           </button>
         )}
@@ -233,6 +245,34 @@ export function AdminPayoutsPage() {
           )}
         </div>
       </div>
+
+      {api.adminListPayoutIdentities && (
+        <div className="card" style={{ marginBottom: 12, padding: 16 }}>
+          <div className="row-between" style={{ marginBottom: 8 }}>
+            <h3 style={{ margin: 0, fontSize: 15 }}>ยืนยันตัวตนรอตรวจ ({identityQueue.length})</h3>
+          </div>
+          <p className="muted" style={{ margin: '0 0 10px', fontSize: 12, lineHeight: 1.45 }}>
+            Creator ถอนเงินได้หลังแอดมินอนุมัติการยืนยันตัวตน · เปิดหน้า Creator เพื่อดูเอกสารและอนุมัติ
+          </p>
+          {identityQueue.length === 0 && <div className="muted" style={{ fontSize: 13 }}>ไม่มีรายการรอตรวจ</div>}
+          <div className="admin-list">
+            {identityQueue.map((r) => (
+              <div key={r.author_id} className="admin-list-item">
+                <div className="row-between">
+                  <div>
+                    <div style={{ fontWeight: 700 }}>{r.display_name || r.author_id}</div>
+                    <div className="muted" style={{ fontSize: 12 }}>
+                      {r.legal_name || '—'}
+                      {r.submitted_at ? ` · ส่งเมื่อ ${new Date(r.submitted_at).toLocaleString('th-TH')}` : ''}
+                    </div>
+                  </div>
+                  <Link to={`/admin/authors/${r.author_id}`} className="btn btn-primary btn-sm">ตรวจสอบ</Link>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="card" style={{ marginBottom: 12 }}>
         <div style={{ maxWidth: 560 }}>

@@ -36,10 +36,18 @@ export interface BirthDateValue {
 }
 
 /** วัน เดือน ปีเกิด (ใช้ร่วมกันตอนสมัครและตอนเติมข้อมูลหลังสมัครด้วย LINE) */
-export function BirthDateField({ onChange }: { onChange: (v: BirthDateValue) => void }) {
-  const [birthDay, setBirthDay] = useState('');
-  const [birthMonth, setBirthMonth] = useState('');
-  const [birthYear, setBirthYear] = useState('');
+export function BirthDateField({
+  onChange,
+  initialIso,
+}: {
+  onChange: (v: BirthDateValue) => void;
+  /** YYYY-MM-DD เริ่มต้น (อ่านครั้งเดียวตอนแสดงผลครั้งแรก) */
+  initialIso?: string | null;
+}) {
+  const initial = /^(\d{4})-(\d{2})-(\d{2})/.exec(initialIso ?? '');
+  const [birthDay, setBirthDay] = useState(initial ? String(Number(initial[3])) : '');
+  const [birthMonth, setBirthMonth] = useState(initial ? String(Number(initial[2])) : '');
+  const [birthYear, setBirthYear] = useState(initial ? initial[1]! : '');
 
   const yearOpts = useMemo(() => {
     const { y } = bangkokYmd();
