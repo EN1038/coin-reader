@@ -12,8 +12,7 @@
  * Env: LINE_CHANNEL_ACCESS_TOKEN, LINE_CHANNEL_SECRET, LINE_LOGIN_CHANNEL_ID/SECRET, APP_URL,
  *      RESEND_API_KEY + EMAIL_FROM (ผูกอีเมล), EMAIL_BIND_SECRET (ไม่บังคับ — ตกไป LINE_STATE_SECRET / LINE_LOGIN_CHANNEL_SECRET)
  */
-// ทดลอง: Node runtime (ของ Edge ถูก LINE ตอบ "Invalid proxied address" กับ Bearer token)
-export const config = { runtime: 'nodejs' };
+export const config = { runtime: 'edge' };
 
 import { env } from './_lib/env';
 import { supabaseAuthUserStrict, supabaseRpc } from './_lib/supabaseAdmin';
