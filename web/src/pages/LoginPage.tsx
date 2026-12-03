@@ -135,13 +135,7 @@ export function LoginPage() {
               placeholder="รหัสผ่านของคุณ"
               autoComplete="current-password"
             />
-            <p className="login-field-links">
-              <Link
-                to={`/auth/verify?email=${encodeURIComponent(email.trim())}&next=${encodeURIComponent(next)}`}
-                style={{ fontWeight: 600 }}
-              >
-                ยืนยันอีเมลด้วย OTP
-              </Link>
+            <p className="login-field-links" style={{ justifyContent: 'flex-end' }}>
               <Link to="/auth/forgot" style={{ fontWeight: 600 }}>ลืมรหัสผ่าน?</Link>
             </p>
           </div>
