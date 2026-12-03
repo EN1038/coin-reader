@@ -8,11 +8,10 @@ import { notifyCode, notifyError } from '../../lib/errors';
 import { prepareSlipImage } from '../../lib/slipImage';
 import { api } from '../../lib/supabase';
 
-/** เอกสาร 3 รายการที่ต้องแนบ (ไม่มีเลขบัตรประชาชน) */
-const DOCS: Array<{ kind: PayoutDocKind; label: string; done: 'has_id_card' | 'has_bank_book' | 'has_signed_copy' }> = [
+/** เอกสาร 2 รายการที่ต้องแนบ (ไม่มีเลขบัตรประชาชน · ข้อความรับรองเซ็นกำกับบนสำเนาแต่ละใบ) */
+const DOCS: Array<{ kind: PayoutDocKind; label: string; done: 'has_id_card' | 'has_bank_book' }> = [
   { kind: 'id_card', label: 'สำเนาบัตรประชาชน', done: 'has_id_card' },
   { kind: 'bank_book', label: 'สำเนาสมุดบัญชีธนาคาร', done: 'has_bank_book' },
-  { kind: 'signed_copy', label: 'รูปสำเนาที่เซ็นรับรองแล้ว', done: 'has_signed_copy' },
 ];
 
 /** ส่วนยืนยันตัวตนสำหรับถอนเงิน — อยู่ในหน้าตั้งค่าการถอน แยกการบันทึกจากช่องทางรับเงิน */
@@ -71,7 +70,6 @@ export function PayoutIdentitySection() {
         address: ad,
         id_card_path: paths.id_card ?? null,
         bank_book_path: paths.bank_book ?? null,
-        signed_copy_path: paths.signed_copy ?? null,
       });
       setIdentity(next);
       setFiles({});
@@ -127,9 +125,7 @@ export function PayoutIdentitySection() {
       <div className="wp-alert" style={{ marginTop: 12 }}>
         <strong>การเซ็นรับรองสำเนา</strong>
         <p style={{ margin: '6px 0 0' }}>
-          เซ็นชื่อกำกับบนสำเนาทุกใบ พร้อมข้อความ
-          {' '}“สำเนาถูกต้อง ใช้สำหรับการยืนยันตัวกับ Stock Comic เท่านั้น”
-          {' '}แล้วถ่ายรูปอัปโหลดในช่องด้านล่าง
+          โปรดแนบกำกับบนสำเนาทุกใบ “ใช้สำหรับการยืนยันตัวกับ Stock Comic เท่านั้น” แล้วอัปโหลดในช่องด้านล่าง
         </p>
       </div>
 
