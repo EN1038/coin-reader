@@ -16,9 +16,13 @@
  *   แอดมินตอบลูกค้าใน LINE OA Manager (ไม่ใช้ Push API จึงไม่เสียโควตาข้อความ)
  *
  * ตอบ 200 เสมอเมื่อลายเซ็นถูก ยกเว้นบันทึกลง DB ไม่ได้ (500 เพื่อให้ LINE ส่งซ้ำ — มี event_id กันซ้ำ)
+ *
+ * รันบน Node runtime: LINE ตอบ "Invalid proxied address" เมื่อเรียก Bearer API (reply / profile)
+ * จาก Edge ทำให้ตอบลูกค้าไม่ได้ (ดู ADM-034 และ api/line-tools.ts)
  */
-export const config = { runtime: 'edge' };
+export const config = { runtime: 'nodejs', api: { bodyParser: false } };
 
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import { env } from './_lib/env';
 import { supabaseRpc } from './_lib/supabaseAdmin';
 import {
@@ -207,7 +211,7 @@ async function handleEvent(
   if (stored.should_ack) await replyText(token, e.replyToken, cfg.ack_message);
 }
 
-export default async function handler(req: Request): Promise<Response> {
+async function webHandler(req: Request): Promise<Response> {
   if (req.method !== 'POST') return json(405, { error: 'METHOD_NOT_ALLOWED' });
 
   const secret = env('LINE_CHANNEL_SECRET');
@@ -245,4 +249,37 @@ export default async function handler(req: Request): Promise<Response> {
     }
   }
   return failed > 0 ? json(500, { error: 'PARTIAL_FAILURE' }) : json(200, { ok: true });
+}
+
+// ── Node runtime adapter ────────────────────────────────────────────────────
+// ลายเซ็นต้องคำนวณจาก body ดิบ (bytes) — ถ้าอ่านได้จาก stream ใช้ตามนั้น
+// ถ้า Vercel parse JSON ให้แล้ว (req.body) จะ serialize ใหม่ ซึ่งมักตรงกับต้นฉบับของ LINE (JSON กระชับ)
+async function readRawBody(req: IncomingMessage & { body?: unknown }): Promise<BodyInit | undefined> {
+  if (req.method === 'GET' || req.method === 'HEAD') return undefined;
+  const pre = req.body;
+  if (typeof pre === 'string') return pre;
+  if (pre instanceof Uint8Array) return pre as unknown as BodyInit;
+  if (pre !== undefined && pre !== null) return JSON.stringify(pre);
+  const chunks: Uint8Array[] = [];
+  for await (const chunk of req) chunks.push(chunk as Uint8Array);
+  if (chunks.length === 0) return undefined;
+  return Buffer.concat(chunks) as unknown as BodyInit;
+}
+
+export default async function handler(req: IncomingMessage & { body?: unknown }, res: ServerResponse): Promise<void> {
+  const headers = new Headers();
+  for (const [k, v] of Object.entries(req.headers)) {
+    if (v == null) continue;
+    if (Array.isArray(v)) for (const x of v) headers.append(k, x);
+    else headers.set(k, String(v));
+  }
+  headers.delete('content-length');
+  const init: RequestInit = { method: req.method, headers };
+  const body = await readRawBody(req);
+  if (body !== undefined) init.body = body;
+  const url = `https://${req.headers.host || 'localhost'}${req.url || '/'}`;
+  const webRes = await webHandler(new Request(url, init));
+  res.statusCode = webRes.status;
+  webRes.headers.forEach((v, k) => res.setHeader(k, v));
+  res.end(Buffer.from(await webRes.arrayBuffer()));
 }
