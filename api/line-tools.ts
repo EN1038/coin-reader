@@ -60,7 +60,7 @@ async function lineFetch(
   token: string,
   url: string,
   init: { method?: string; body?: BodyInit; contentType?: string } = {},
-): Promise<{ ok: boolean; status: number; data: Record<string, unknown> }> {
+): Promise<{ ok: boolean; status: number; data: Record<string, unknown>; raw: string }> {
   const res = await fetch(url, {
     method: init.method ?? 'GET',
     headers: {
@@ -77,11 +77,12 @@ async function lineFetch(
   } catch {
     /* ไม่ใช่ JSON */
   }
-  return { ok: res.ok, status: res.status, data };
+  return { ok: res.ok, status: res.status, data, raw: text.slice(0, 500) };
 }
 
 /** สรุปข้อความผิดพลาดที่ LINE ตอบกลับ (message + details) เพื่อแสดงแอดมิน — ไม่มีข้อมูลลับ ตัดความยาว */
-function lineDetail(data: Record<string, unknown>): string {
+function lineDetail(r: { status: number; data: Record<string, unknown>; raw: string }): string {
+  const data = r.data;
   const parts: string[] = [];
   if (typeof data.message === 'string' && data.message) parts.push(data.message);
   if (Array.isArray(data.details)) {
@@ -93,6 +94,11 @@ function lineDetail(data: Record<string, unknown>): string {
         .join(': ');
       if (p) parts.push(p);
     }
+  }
+  if (parts.length === 0) {
+    // LINE ไม่มี message/details: แนบ body ดิบ (ถ้ามี) เพื่อดูสาเหตุ
+    const raw = r.raw.replace(/\s+/g, ' ').trim();
+    return raw ? `HTTP ${r.status} body: ${raw}`.slice(0, 300) : `HTTP ${r.status} (ไม่มี body)`;
   }
   return parts.join(' | ').slice(0, 300);
 }
@@ -184,7 +190,11 @@ async function adminSyncMenu(body: { image_base64?: unknown }): Promise<Response
     contentType: 'application/json',
   });
   const newId = String(created.data.richMenuId ?? '');
-  if (!created.ok || !newId) return json(502, { error: 'LINE_API_FAILED', step: 'create', status: created.status, detail: lineDetail(created.data) });
+  if (!created.ok || !newId) {
+    // สรุป payload ที่ส่งไป (ไม่มี token) ไว้ใน Vercel logs เพื่อตรวจสาเหตุ
+    console.error('LINE richmenu create failed', created.status, created.raw, JSON.stringify(payload));
+    return json(502, { error: 'LINE_API_FAILED', step: 'create', status: created.status, detail: lineDetail(created) });
+  }
 
   const cleanup = () =>
     lineFetch(token, `https://api.line.me/v2/bot/richmenu/${encodeURIComponent(newId)}`, { method: 'DELETE' });
@@ -196,7 +206,7 @@ async function adminSyncMenu(body: { image_base64?: unknown }): Promise<Response
   );
   if (!uploaded.ok) {
     await cleanup();
-    return json(502, { error: 'LINE_API_FAILED', step: 'upload', status: uploaded.status, detail: lineDetail(uploaded.data) });
+    return json(502, { error: 'LINE_API_FAILED', step: 'upload', status: uploaded.status, detail: lineDetail(uploaded) });
   }
 
   const setDefault = await lineFetch(
@@ -206,7 +216,7 @@ async function adminSyncMenu(body: { image_base64?: unknown }): Promise<Response
   );
   if (!setDefault.ok) {
     await cleanup();
-    return json(502, { error: 'LINE_API_FAILED', step: 'default', status: setDefault.status, detail: lineDetail(setDefault.data) });
+    return json(502, { error: 'LINE_API_FAILED', step: 'default', status: setDefault.status, detail: lineDetail(setDefault) });
   }
 
   // เมนูเดิม (ถ้ามี) ลบทิ้ง ไม่ให้สะสมจนเต็มโควตา
