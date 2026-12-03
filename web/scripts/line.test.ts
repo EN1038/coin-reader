@@ -131,6 +131,10 @@ test('planTextReply: ปุ่มเมนู → menu, คีย์เวิร
 test('resolveMenuUrl + buildRichMenuPayload', () => {
   assert.equal(resolveMenuUrl('/wallet/topup', 'https://s.test/'), 'https://s.test/wallet/topup');
   assert.equal(resolveMenuUrl('https://other.test/a', 'https://s.test'), 'https://other.test/a');
+  // พาธภาษาไทยต้องถูกเข้ารหัส (LINE ไม่รับ URL ที่มีอักษรไทยตรง ๆ)
+  assert.equal(resolveMenuUrl('/สอบถาม', 'https://s.test'), 'https://s.test' + encodeURI('/สอบถาม'));
+  assert.equal(resolveMenuUrl('/a b', 'https://s.test'), 'https://s.test/a%20b');
+  assert.throws(() => resolveMenuUrl('https://', 'https://s.test'));
 
   const three = [
     { label: 'เปิดเว็บ', type: 'uri' as const, value: '/', color: '#111111' },

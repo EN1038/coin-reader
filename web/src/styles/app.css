@@ -4053,6 +4053,9 @@ html[data-theme='light'] .auth-screen-panel a{color:var(--primary)}
 .btn-line:hover:not(:disabled){filter:brightness(1.05)}
 .btn-line:active:not(:disabled){transform:translateY(1px)}
 .btn-line:disabled{opacity:.7}
+/* กลุ่มปุ่มเข้าสู่ระบบด้วย Google / LINE — เว้นระยะห่างระหว่างปุ่ม */
+.auth-social{display:grid;gap:12px}
+.auth-social .auth-divider{margin:4px 0 0}
 .btn-google{
   min-height:48px;border-radius:999px;gap:10px;font-size:15px;font-weight:600;
   background:var(--card);color:var(--text);border:1px solid var(--line);

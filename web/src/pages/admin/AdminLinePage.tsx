@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Badge } from '../../components/Badge';
 import { AdminPageHeader } from '../../components/AdminModal';
 import { ColorInput } from '../../components/ColorInput';
@@ -22,6 +22,8 @@ import { Switch } from '../../components/Switch';
 import { SearchInput, TextArea, TextInput } from '../../components/TextInput';
 import { toast } from '../../components/Toast';
 import { UserAvatar } from '../../components/UserAvatar';
+import { FileDropZone } from '../../components/FileDropZone';
+import { prepareSlipImage } from '../../lib/slipImage';
 import { LineFlowEditor } from './LineFlowEditor';
 import type {
   LineAdminStatus,
@@ -530,47 +532,115 @@ function SettingsTab({ settings, onSaved }: { settings: LineSettings; onSaved: (
 // ── เมนู LINE OA ─────────────────────────────────────────────────────────────
 const DEFAULT_COLORS = ['#2f6fed', '#f59e0b', '#10b981', '#ec4899'];
 
+/** ปุ่มในฟอร์ม: รูปที่เลือกใหม่ (ยังไม่อัปโหลด) อยู่ใน pendingImage */
+type DraftButton = LineMenuButton & { pendingImage?: File | null };
+
+const MENU_IMAGE_ACCEPT = ['image/jpeg', 'image/png', 'image/webp'] as const;
+
+/** โหลดรูปพื้นหลังของแต่ละปุ่มเป็น ImageBitmap สำหรับวาดตัวอย่าง (โหลดใหม่เมื่อรูปเปลี่ยนเท่านั้น) */
+function useMenuImages(buttons: DraftButton[]): Array<ImageBitmap | null> {
+  const [images, setImages] = useState<Array<ImageBitmap | null>>([]);
+  const sig = buttons
+    .map((b) => (b.pendingImage
+      ? `f:${b.pendingImage.name}:${b.pendingImage.size}:${b.pendingImage.lastModified}`
+      : (b.bg_image ? `p:${b.bg_image}` : '-')))
+    .join('|');
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const next = await Promise.all(buttons.map(async (b) => {
+        try {
+          const blob = b.pendingImage
+            ?? (b.bg_image && api.adminLineMenuImageBlob ? await api.adminLineMenuImageBlob(b.bg_image) : null);
+          return blob ? await createImageBitmap(blob) : null;
+        } catch {
+          return null;
+        }
+      }));
+      if (!cancelled) setImages(next);
+    })();
+    return () => { cancelled = true; };
+    // ดึงใหม่เฉพาะเมื่อชุดรูปเปลี่ยน (sig) ไม่ใช่ทุกครั้งที่พิมพ์ชื่อปุ่ม
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sig]);
+
+  return images;
+}
+
 function MenuTab({ settings, onSaved }: { settings: LineSettings; onSaved: (s: LineSettings) => void }) {
   const can = settings.can_manage;
-  const [buttons, setButtons] = useState<LineMenuButton[]>(settings.menu);
+  const [buttons, setButtons] = useState<DraftButton[]>(settings.menu);
   const [chatBar, setChatBar] = useState(settings.menu_chat_bar_text);
   const [bg, setBg] = useState(settings.menu_bg);
   const [busy, setBusy] = useState<'save' | 'sync' | 'delete' | ''>('');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const images = useMenuImages(buttons);
 
   // วาดตัวอย่างทุกครั้งที่แก้ (รอฟอนต์ไทยโหลดก่อนครั้งแรก)
   useEffect(() => {
     let cancelled = false;
     void ensureMenuFonts().then(() => {
-      if (!cancelled && canvasRef.current) drawRichMenu(canvasRef.current, buttons, bg);
+      if (!cancelled && canvasRef.current) drawRichMenu(canvasRef.current, buttons, bg, images);
     });
     return () => { cancelled = true; };
-  }, [buttons, bg]);
+  }, [buttons, bg, images]);
 
-  const patch = useMemo<LineSettingsPatch>(
-    () => ({
-      menu: buttons.map((b) => ({ ...b, label: b.label.trim(), value: b.value.trim(), icon: iconKeyFor(b) })),
+  function buildPatch(list: DraftButton[]): LineSettingsPatch {
+    return {
+      menu: list.map((b) => ({
+        label: b.label.trim(),
+        type: b.type,
+        value: b.value.trim(),
+        color: b.color,
+        icon: iconKeyFor(b),
+        bg_image: b.bg_image ?? null,
+      })),
       menu_chat_bar_text: chatBar.trim(),
       menu_bg: bg,
-    }),
-    [buttons, chatBar, bg],
-  );
+    };
+  }
 
-  function update(i: number, next: Partial<LineMenuButton>) {
+  function update(i: number, next: Partial<DraftButton>) {
     setButtons((all) => all.map((b, j) => (j === i ? { ...b, ...next } : b)));
   }
 
-  async function saveOnly() {
+  /** อัปโหลดรูปที่เลือกใหม่ของทุกปุ่มก่อนบันทึก คืนรายการปุ่มที่มีพาธรูปครบ */
+  async function uploadPendingImages(list: DraftButton[]): Promise<DraftButton[]> {
+    const out: DraftButton[] = [];
+    for (const b of list) {
+      if (!b.pendingImage) {
+        out.push(b);
+        continue;
+      }
+      const blob = await prepareSlipImage(b.pendingImage);
+      if (!api.adminLineUploadMenuImage) throw new Error('SYS-015');
+      const path = await api.adminLineUploadMenuImage(blob);
+      out.push({ ...b, bg_image: path, pendingImage: null });
+    }
+    return out;
+  }
+
+  async function saveOnly(): Promise<boolean> {
     if (!api.adminLineSaveSettings) {
       notifyCode('SYS-015');
       return false;
     }
     try {
-      onSaved(await api.adminLineSaveSettings(patch));
+      const list = await uploadPendingImages(buttons);
+      onSaved(await api.adminLineSaveSettings(buildPatch(list)));
+      setButtons(list);
+      // รูปเดิมที่ไม่ได้ใช้แล้ว (ถูกแทนหรือถูกลบปุ่ม) ลบทิ้ง ไม่ให้สะสมใน Storage
+      const kept = new Set(list.map((b) => b.bg_image).filter(Boolean));
+      const stale = settings.menu.map((b) => b.bg_image).filter((p): p is string => Boolean(p) && !kept.has(p));
+      if (stale.length > 0 && api.adminLineRemoveMenuImages) {
+        void api.adminLineRemoveMenuImages(stale).catch(() => undefined);
+      }
       return true;
     } catch (e) {
-      notifyError(e);
+      if (e instanceof Error && e.message === 'SYS-015') notifyCode('SYS-015');
+      else notifyError(e);
       return false;
     }
   }
@@ -590,7 +660,7 @@ function MenuTab({ settings, onSaved }: { settings: LineSettings; onSaved: (s: L
     try {
       if (!(await saveOnly())) return;
       await ensureMenuFonts();
-      drawRichMenu(canvasRef.current, buttons, bg);
+      drawRichMenu(canvasRef.current, buttons, bg, images);
       const image = await canvasToMenuBase64(canvasRef.current);
       await api.adminLineSyncMenu(image);
       if (api.adminLineSettings) onSaved(await api.adminLineSettings());
@@ -714,6 +784,36 @@ function MenuTab({ settings, onSaved }: { settings: LineSettings; onSaved: (s: L
                 ? 'ขึ้นต้นด้วย / จะต่อท้ายโดเมนเว็บให้ (เช่น /wallet/topup) หรือใส่ https://… เต็ม ๆ'
                 : 'ข้อความนี้จะเข้าระบบเหมือนผู้ใช้พิมพ์เอง — ถ้าตรงกับปุ่มนี้ ระบบตอบ “ข้อความเมื่อกดปุ่มสอบถาม” และไม่เข้ากล่อง'}
             </span>
+            <div style={{ display: 'grid', gap: 6 }}>
+              <span style={{ fontWeight: 600, fontSize: 13 }}>รูปพื้นหลังปุ่ม (ไม่บังคับ)</span>
+              <FileDropZone
+                files={b.pendingImage ? [b.pendingImage] : []}
+                onChange={(next) => update(i, { pendingImage: next[0] ?? null })}
+                onReject={(reason) => {
+                  if (reason === 'type') notifyCode('UPL-002');
+                  else notifyCode('VAL-207', { max: 1 });
+                }}
+                accept={MENU_IMAGE_ACCEPT}
+                maxFiles={1}
+                label={b.bg_image || b.pendingImage ? 'เปลี่ยนรูปพื้นหลังปุ่ม' : 'ลากรูปมาวาง หรือกดเลือกรูป'}
+                hint="ใช้รูปแทนสีปุ่ม (JPEG, PNG, WebP) · ถ้าไม่ใส่รูป ระบบจะใช้สีปุ่ม"
+                disabled={!can}
+              />
+              {b.bg_image && !b.pendingImage && (
+                <div className="row-between" style={{ gap: 8, alignItems: 'center' }}>
+                  <span className="muted" style={{ fontSize: 12 }}>ใช้รูปที่บันทึกไว้แล้ว</span>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    disabled={!can}
+                    onClick={() => update(i, { bg_image: null })}
+                  >
+                    <IconTrash size={14} />
+                    <span>ลบรูป ใช้สีปุ่มแทน</span>
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         ))}
 
