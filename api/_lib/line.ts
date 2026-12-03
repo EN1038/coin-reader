@@ -258,9 +258,11 @@ export function nonTextLabel(type: string): string {
 }
 
 export function resolveMenuUrl(value: string, appUrl: string): string {
-  if (/^https:\/\//i.test(value)) return value;
   const base = appUrl.replace(/\/+$/, '');
-  return `${base}${value.startsWith('/') ? value : `/${value}`}`;
+  const absolute = /^https:\/\//i.test(value) ? value : `${base}${value.startsWith('/') ? value : `/${value}`}`;
+  // เข้ารหัสอักษรที่ไม่ใช่ ASCII (เช่น ภาษาไทย) และช่องว่าง — LINE รับเฉพาะ URL ที่เข้ารหัสแล้ว
+  // URL ผิดรูปแบบจะ throw → เรียกจาก adminSyncMenu แล้วตอบ 400 INVALID_LINE_SETTINGS
+  return new URL(absolute).toString();
 }
 
 /** Rich menu แถวเดียว 2500x843 แบ่งเท่า ๆ กันตามจำนวนปุ่ม (2–4) */

@@ -60,10 +60,23 @@ function fitFont(ctx: CanvasRenderingContext2D, text: string, maxWidth: number, 
   return min;
 }
 
+/** วาดรูปเต็มกรอบแบบ cover (ครอปกลาง ไม่บิดสัดส่วน) */
+function drawCover(ctx: CanvasRenderingContext2D, img: ImageBitmap, x: number, y: number, w: number, h: number) {
+  const scale = Math.max(w / img.width, h / img.height);
+  const sw = w / scale;
+  const sh = h / scale;
+  ctx.drawImage(img, (img.width - sw) / 2, (img.height - sh) / 2, sw, sh, x, y, w, h);
+}
+
+/**
+ * วาดเมนู · images[i] = รูปพื้นหลังของปุ่มที่ i (ไม่มี = ใช้สีปุ่ม)
+ * รูปจะถูกทับด้วยเกรเดียนต์เข้มเล็กน้อยเพื่อให้ไอคอนและชื่อปุ่มอ่านง่าย
+ */
 export function drawRichMenu(
   canvas: HTMLCanvasElement,
   buttons: LineMenuButton[],
   bg: string,
+  images: ReadonlyArray<ImageBitmap | null | undefined> = [],
 ): void {
   canvas.width = MENU_WIDTH;
   canvas.height = MENU_HEIGHT;
@@ -88,6 +101,20 @@ export function drawRichMenu(
     ctx.fillStyle = b.color;
     roundRect(ctx, cardX, cardY, cardW, cardH, 56);
     ctx.fill();
+
+    const img = images[i];
+    if (img) {
+      ctx.save();
+      roundRect(ctx, cardX, cardY, cardW, cardH, 56);
+      ctx.clip();
+      drawCover(ctx, img, cardX, cardY, cardW, cardH);
+      const shade = ctx.createLinearGradient(0, cardY, 0, cardY + cardH);
+      shade.addColorStop(0, 'rgba(0,0,0,0.12)');
+      shade.addColorStop(1, 'rgba(0,0,0,0.55)');
+      ctx.fillStyle = shade;
+      ctx.fillRect(cardX, cardY, cardW, cardH);
+      ctx.restore();
+    }
 
     // ไอคอนกลางช่องด้านบน
     const iconSize = 230;

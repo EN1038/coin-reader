@@ -528,6 +528,7 @@ function mapLineSettings(data: unknown): LineSettings {
       value: String(b.value ?? ''),
       color: String(b.color ?? '#2f6fed'),
       ...(b.icon ? { icon: String(b.icon) } : {}),
+      bg_image: b.bg_image ? String(b.bg_image) : null,
     })),
     menu_chat_bar_text: String(r.menu_chat_bar_text ?? 'เมนู'),
     menu_bg: String(r.menu_bg ?? '#14142b'),
@@ -1721,6 +1722,29 @@ export const realApi: CoinReaderApi = {
     const { data, error } = await sb().rpc('admin_line_set_messages_status', { p_ids: ids, p_status: status });
     if (error) throw adminFreeCoinErr(error, 'adminLineSetMessagesStatus');
     return Number(data ?? 0);
+  },
+
+  async adminLineUploadMenuImage(blob) {
+    const ext = blob.type === 'image/png' ? 'png' : blob.type === 'image/webp' ? 'webp' : 'jpg';
+    const path = `btn/${Date.now()}-${Math.random().toString(36).slice(2, 10)}.${ext}`;
+    const { error } = await sb().storage.from('line-menu').upload(path, blob, {
+      contentType: blob.type,
+      upsert: false,
+    });
+    if (error) throw appErr('ADM-033', 400, error);
+    return path;
+  },
+
+  async adminLineMenuImageBlob(path) {
+    const { data, error } = await sb().storage.from('line-menu').download(path);
+    if (error || !data) throw appErr('ADM-033', 400, error);
+    return data;
+  },
+
+  async adminLineRemoveMenuImages(paths) {
+    if (paths.length === 0) return;
+    const { error } = await sb().storage.from('line-menu').remove(paths);
+    if (error) throw appErr('ADM-033', 400, error);
   },
 
   async adminLineSyncMenu(imageBase64) {

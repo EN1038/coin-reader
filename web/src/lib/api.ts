@@ -594,6 +594,12 @@ export interface CoinReaderApi {
   adminLineSetMessagesStatus?(ids: string[], status: 'new' | 'handled'): Promise<number>;
   /** อัปโหลดรูป + สร้าง Rich menu ตามค่าที่บันทึกไว้ แล้วตั้งเป็นเมนูหลักของ OA (superadmin) */
   adminLineSyncMenu?(imageBase64: string): Promise<{ rich_menu_id: string }>;
+  /** อัปโหลดรูปพื้นหลังปุ่ม (superadmin) คืนพาธในบักเก็ต */
+  adminLineUploadMenuImage?(blob: Blob): Promise<string>;
+  /** โหลดรูปพื้นหลังปุ่มเพื่อแสดงตัวอย่าง */
+  adminLineMenuImageBlob?(path: string): Promise<Blob>;
+  /** ลบรูปที่ไม่ได้ใช้แล้ว (best-effort) */
+  adminLineRemoveMenuImages?(paths: string[]): Promise<void>;
   adminLineDeleteMenu?(): Promise<void>;
   writerAchievement?(authorId?: string): Promise<import('./types').WriterAchievementInfo>;
   readerAchievement?(): Promise<import('./types').ReaderAchievementInfo>;
@@ -930,6 +936,8 @@ export interface LineMenuButton {
   color: string;
   /** ไอคอนบนรูปเมนู: globe | coin | chat | help (ไม่ระบุ = เลือกให้ตามชนิดปุ่ม) */
   icon?: string;
+  /** รูปพื้นหลังปุ่ม (พาธในบักเก็ต line-menu เช่น btn/xxx.jpg) · null/ไม่ระบุ = ใช้สีปุ่ม */
+  bg_image?: string | null;
 }
 
 export interface LineAutoReply {
