@@ -1578,7 +1578,10 @@ export const realApi: CoinReaderApi = {
 
   async lineLoginFinish(tokenHash) {
     const { error } = await sb().auth.verifyOtp({ token_hash: tokenHash, type: 'magiclink' });
-    if (error) throw appErr('AUTH-024', 401, error);
+    if (error) {
+      console.warn('[line-login] verifyOtp failed', error.message);
+      throw appErr('AUTH-024', 401, error);
+    }
     try {
       await enforceDeviceOrSignOut();
       const u = await mapUser();

@@ -46,6 +46,12 @@ export function LineCallbackPage() {
     // ค่าผูกกับแท็บต้องตรงกับที่เก็บไว้ตอนกดปุ่ม — กัน login CSRF
     const expected = takeLineClientNonce();
     if (!p.c || !expected || p.c !== expected) {
+      // ดูสาเหตุใน DevTools → Console (ไม่มี token/nonce ในข้อความ)
+      console.warn('[line-login] client nonce check failed', {
+        hasCallbackNonce: Boolean(p.c),
+        hasStoredNonce: Boolean(expected),
+        serverError: p.error || null,
+      });
       notifyCode('AUTH-024');
       nav(loginDest, { replace: true });
       return;
