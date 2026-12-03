@@ -80,6 +80,23 @@ async function lineFetch(
   return { ok: res.ok, status: res.status, data, raw: text.slice(0, 500) };
 }
 
+/**
+ * ตรวจรูปแบบของค่า LINE_CHANNEL_ACCESS_TOKEN โดยไม่เปิดเผยค่าจริง (บอกเฉพาะความยาวและสิ่งที่ผิดรูปแบบ)
+ * ใช้ดูว่าค่าใน Vercel ถูกวางผิด เช่น มีช่องว่าง เครื่องหมายคำพูด หรือคำว่า Bearer
+ */
+function tokenShape(): string {
+  const raw = process.env.LINE_CHANNEL_ACCESS_TOKEN ?? '';
+  const t = raw.trim();
+  const flags: string[] = [`ความยาว ${t.length}`];
+  if (raw !== t) flags.push('มีช่องว่างหรือขึ้นบรรทัดใหม่หัวท้าย');
+  if (/\s/.test(t)) flags.push('มีช่องว่างกลางค่า');
+  if (/["'`]/.test(t)) flags.push('มีเครื่องหมายคำพูด');
+  if (/^bearer\s/i.test(t)) flags.push('ขึ้นต้นด้วยคำว่า Bearer');
+  if (/https?:|\/\//i.test(t)) flags.push('คล้าย URL');
+  if (/[^\x21-\x7e]/.test(t)) flags.push('มีอักขระนอก ASCII');
+  return flags.join(', ');
+}
+
 /** สรุปข้อความผิดพลาดที่ LINE ตอบกลับ (message + details) เพื่อแสดงแอดมิน — ไม่มีข้อมูลลับ ตัดความยาว */
 function lineDetail(r: { status: number; data: Record<string, unknown>; raw: string }): string {
   const data = r.data;
@@ -130,6 +147,7 @@ async function adminStatus(jwt: string): Promise<Response> {
       email_sender: Boolean(env('RESEND_API_KEY')),
     },
     app_url: base,
+    token_shape: token ? tokenShape() : null,
     webhook_url: `${base}/api/line-webhook`,
     callback_url: `${base}/api/line-login`,
     bot: null,
@@ -204,7 +222,7 @@ async function adminSyncMenu(body: { image_base64?: unknown }): Promise<Response
       probe.raw,
     );
     const probeText = probe.raw ? ` ${probe.raw.replace(/\s+/g, ' ').slice(0, 80)}` : '';
-    const detail = `${lineDetail(created)} | ทดสอบ bot/info: HTTP ${probe.status}${probeText}`.slice(0, 400);
+    const detail = `${lineDetail(created)} | ทดสอบ bot/info: HTTP ${probe.status}${probeText} | token: ${tokenShape()}`.slice(0, 400);
     return json(502, { error: 'LINE_API_FAILED', step: 'create', status: created.status, detail });
   }
 
