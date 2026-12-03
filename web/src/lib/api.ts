@@ -23,12 +23,24 @@ export interface ListWorksParams {
 /** ประเภทเอกสารยืนยันตัวตนสำหรับถอนเงิน (ไม่มีเลขบัตรประชาชน) */
 export type PayoutDocKind = 'id_card' | 'bank_book';
 
+/** สถานะการตรวจยืนยันตัวตนโดยแอดมิน (none = ยังไม่เคยส่ง) */
+export type PayoutIdentityStatus = 'none' | 'pending' | 'approved' | 'rejected';
+
 export interface WriterPayoutIdentity {
   complete: boolean;
+  status: PayoutIdentityStatus;
+  /** เหตุผลที่แอดมินไม่อนุมัติ (เมื่อ status = rejected) */
+  review_note: string | null;
   legal_name: string;
   birth_date: string | null;
   phone: string;
+  /** ที่อยู่รวมเป็นข้อความเดียว (แอดมินอ่าน) */
   address: string;
+  address_line: string;
+  province: string;
+  district: string;
+  subdistrict: string;
+  postcode: string;
   has_id_card: boolean;
   has_bank_book: boolean;
   /** จำนวนไฟล์ที่อัปโหลดไว้แล้วต่อรายการ (สูงสุด PAYOUT_DOC_MAX_FILES) */
@@ -40,11 +52,17 @@ export interface WriterPayoutIdentity {
 /** แนบได้สูงสุดกี่ไฟล์ต่อรายการเอกสาร (ต้องตรงกับ migration payout_identity_multi_files) */
 export const PAYOUT_DOC_MAX_FILES = 5;
 
-export interface WriterPayoutIdentityInput {
+/** บันทึกครั้งเดียว: ข้อมูลรับเงิน + ยืนยันตัวตน (ส่งให้แอดมินตรวจ) */
+export interface WriterPayoutSettingsInput {
+  profile: import('./writerApply').WriterPayoutProfileInput;
   legal_name: string;
   birth_date: string;
   phone: string;
-  address: string;
+  address_line: string;
+  province: string;
+  district: string;
+  subdistrict: string;
+  postcode: string;
   /** ส่งมา = แทนที่ทั้งชุดของรายการนั้น · ไม่ส่ง = ใช้ไฟล์เดิม */
   id_card_paths?: string[] | null;
   bank_book_paths?: string[] | null;
@@ -52,6 +70,7 @@ export interface WriterPayoutIdentityInput {
 
 export interface AdminAuthorIdentity {
   found: boolean;
+  status?: PayoutIdentityStatus;
   legal_name?: string | null;
   birth_date?: string | null;
   phone?: string | null;
@@ -59,7 +78,20 @@ export interface AdminAuthorIdentity {
   id_card_paths?: string[];
   bank_book_paths?: string[];
   submitted_at?: string | null;
+  reviewed_at?: string | null;
+  review_note?: string | null;
   complete?: boolean;
+  payout_method?: string | null;
+  payout_currency?: string | null;
+}
+
+/** แถวในคิวยืนยันตัวตน (แอดมินการเงิน) */
+export interface AdminPayoutIdentityRow {
+  author_id: string;
+  display_name: string;
+  legal_name: string | null;
+  status: PayoutIdentityStatus;
+  submitted_at: string | null;
 }
 
 export interface CoinReaderApi {
@@ -257,11 +289,16 @@ export interface CoinReaderApi {
   upsertPayoutProfile?(input: import('./writerApply').WriterPayoutProfileInput): Promise<import('./writerApply').WriterPayoutProfile>;
   /** ยืนยันตัวตนสำหรับถอนเงิน: สถานะของตัวเอง (ไม่คืนเอกสาร) */
   myPayoutIdentity?(): Promise<WriterPayoutIdentity>;
-  /** อัปโหลดเอกสาร (รูปภาพ) เข้า bucket ส่วนตัว คืน path ที่ใช้ส่งให้ saveWriterPayoutIdentity */
+  /** อัปโหลดเอกสาร (รูปภาพ) เข้า bucket ส่วนตัว คืน path ที่ใช้ส่งให้ saveWriterPayoutSettings */
   uploadPayoutDocument?(kind: PayoutDocKind, file: Blob): Promise<string>;
-  saveWriterPayoutIdentity?(input: WriterPayoutIdentityInput): Promise<WriterPayoutIdentity>;
+  /** บันทึกครั้งเดียว: ข้อมูลรับเงิน + ยืนยันตัวตน → เข้าคิวให้แอดมินตรวจ (ถอนได้หลังอนุมัติ) */
+  saveWriterPayoutSettings?(input: WriterPayoutSettingsInput): Promise<WriterPayoutIdentity>;
   /** แอดมินการเงิน: ดูข้อมูลยืนยันตัวตนของ Creator */
   adminAuthorIdentity?(authorId: string): Promise<AdminAuthorIdentity>;
+  /** แอดมินการเงิน: อนุมัติ / ไม่อนุมัติ การยืนยันตัวตน (ไม่อนุมัติต้องมีเหตุผล) */
+  adminReviewPayoutIdentity?(authorId: string, decision: 'approved' | 'rejected', note?: string): Promise<void>;
+  /** แอดมินการเงิน: คิวยืนยันตัวตน */
+  adminListPayoutIdentities?(status?: PayoutIdentityStatus | 'all'): Promise<AdminPayoutIdentityRow[]>;
   /** แอดมินการเงิน: ลิงก์ดูเอกสาร (อายุสั้น) */
   adminPayoutDocUrl?(path: string): Promise<string>;
   reviewAuthor(

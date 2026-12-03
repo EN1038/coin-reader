@@ -7224,6 +7224,13 @@ a.ww-ov-buyer:focus-visible{
 @media (max-width:640px){
   .wp-kind,.wp-form-grid{grid-template-columns:1fr}
 }
+/* ที่อยู่แยกช่อง (ThaiAddressFields) */
+.thai-address{display:grid;gap:12px}
+.thai-address .field{margin:0}
+.thai-address-grid{
+  display:grid;gap:12px;
+  grid-template-columns:repeat(auto-fit,minmax(130px,1fr));
+}
 .wp-amt-row{display:flex;gap:8px;align-items:stretch}
 .wp-amt-row input{flex:1;min-width:0}
 .wp-modal-actions{

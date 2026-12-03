@@ -9,9 +9,11 @@ import type {
   CoinReaderApi,
   LineAdminStatus,
   LineSettings,
+  AdminPayoutIdentityRow,
   PayoutDocKind,
+  PayoutIdentityStatus,
   WriterPayoutIdentity,
-  WriterPayoutIdentityInput,
+  WriterPayoutSettingsInput,
 } from '../api';
 import { getSupabase } from '../supabase';
 import type {
@@ -640,12 +642,20 @@ async function enforceDeviceOrSignOut(): Promise<void> {
 
 function mapPayoutIdentity(raw: unknown): WriterPayoutIdentity {
   const r = (raw ?? {}) as Record<string, unknown>;
+  const status = String(r.status ?? 'none');
   return {
     complete: Boolean(r.complete),
+    status: (['pending', 'approved', 'rejected'].includes(status) ? status : 'none') as PayoutIdentityStatus,
+    review_note: r.review_note ? String(r.review_note) : null,
     legal_name: String(r.legal_name ?? ''),
     birth_date: r.birth_date ? String(r.birth_date) : null,
     phone: String(r.phone ?? ''),
     address: String(r.address ?? ''),
+    address_line: String(r.address_line ?? ''),
+    province: String(r.province ?? ''),
+    district: String(r.district ?? ''),
+    subdistrict: String(r.subdistrict ?? ''),
+    postcode: String(r.postcode ?? ''),
     has_id_card: Boolean(r.has_id_card),
     has_bank_book: Boolean(r.has_bank_book),
     id_card_count: Number(r.id_card_count ?? 0),
@@ -2946,16 +2956,29 @@ export const realApi: CoinReaderApi = {
     return path;
   },
 
-  async saveWriterPayoutIdentity(input: WriterPayoutIdentityInput) {
-    const { data, error } = await sb().rpc('writer_save_payout_identity', {
+  async saveWriterPayoutSettings(input: WriterPayoutSettingsInput) {
+    const pr = input.profile;
+    const { data, error } = await sb().rpc('writer_save_payout_settings', {
+      p_method: pr.method,
+      p_currency: pr.currency,
+      p_bank_name: pr.bank_name,
+      p_account_name: pr.account_name,
+      p_bank_account_number: pr.bank_account_number,
+      p_crypto_network: pr.crypto_network || null,
+      p_crypto_address: pr.crypto_address,
+      p_accept_terms: Boolean(pr.accept_terms),
       p_legal_name: input.legal_name,
       p_birth_date: input.birth_date,
       p_phone: input.phone,
-      p_address: input.address,
+      p_address_line: input.address_line,
+      p_province: input.province,
+      p_district: input.district,
+      p_subdistrict: input.subdistrict,
+      p_postcode: input.postcode,
       p_id_card_paths: input.id_card_paths ?? null,
       p_bank_book_paths: input.bank_book_paths ?? null,
     });
-    if (error) throw toAppError(error, { scope: 'saveWriterPayoutIdentity' });
+    if (error) throw toAppError(error, { scope: 'saveWriterPayoutSettings' });
     return mapPayoutIdentity(data);
   },
 
@@ -2963,6 +2986,21 @@ export const realApi: CoinReaderApi = {
     const { data, error } = await sb().rpc('admin_author_identity', { p_author: authorId });
     if (error) throw toAppError(error, { scope: 'adminAuthorIdentity' });
     return (data ?? { found: false }) as AdminAuthorIdentity;
+  },
+
+  async adminReviewPayoutIdentity(authorId: string, decision: 'approved' | 'rejected', note?: string) {
+    const { error } = await sb().rpc('admin_review_payout_identity', {
+      p_author: authorId,
+      p_decision: decision,
+      p_note: note?.trim() || null,
+    });
+    if (error) throw toAppError(error, { scope: 'adminReviewPayoutIdentity' });
+  },
+
+  async adminListPayoutIdentities(status: PayoutIdentityStatus | 'all' = 'pending') {
+    const { data, error } = await sb().rpc('admin_list_payout_identities', { p_status: status });
+    if (error) throw toAppError(error, { scope: 'adminListPayoutIdentities' });
+    return ((data ?? []) as AdminPayoutIdentityRow[]);
   },
 
   async adminPayoutDocUrl(path: string) {
