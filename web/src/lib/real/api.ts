@@ -1,7 +1,9 @@
 import { ApiError, type ApiErrorCode } from '../types';
-import { extractToken, isCode, toAppError } from '../errors/translate';
+import { appErrorFromResponse, extractToken, isCode, toAppError } from '../errors/translate';
 import { appErr } from '../errors/AppError';
-import type { AdminEmailStatus, CoinReaderApi } from '../api';
+import { newLineClientNonce } from '../lineClient';
+import { saveGoogleNext } from '../googleLogin';
+import type { AdminEmailStatus, CoinReaderApi, LineAdminStatus, LineSettings } from '../api';
 import { getSupabase } from '../supabase';
 import type {
   Work, Chapter, ChapterContent, CoinPack, SessionUser,
@@ -461,6 +463,70 @@ function rpcErr(error: unknown, scope?: string): Error {
     return new ApiError(CONTROL_STATUS[token], token as ApiErrorCode);
   }
   return toAppError(error, { scope });
+}
+
+/** เรียก /api/line-login · /api/line-tools (POST JSON + JWT ถ้ามี) — error ถูกแปลงเป็น AppError ตาม catalog */
+async function lineApi<T = Record<string, unknown>>(path: string, body: unknown, scope: string): Promise<T> {
+  const { data } = await sb().auth.getSession();
+  const token = data.session?.access_token;
+  let res: Response;
+  try {
+    res = await fetch(path, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify(body),
+    });
+  } catch (e) {
+    throw toAppError(e, { scope });
+  }
+  if (!res.ok) throw await appErrorFromResponse(res, { scope });
+  return (await res.json()) as T;
+}
+
+function mapLineSettings(data: unknown): LineSettings {
+  const r = (data ?? {}) as Record<string, unknown>;
+  const menu = Array.isArray(r.menu) ? r.menu as Array<Record<string, unknown>> : [];
+  const replies = Array.isArray(r.auto_replies) ? r.auto_replies as Array<Record<string, unknown>> : [];
+  const nodes = Array.isArray(r.flow_nodes) ? r.flow_nodes as Array<Record<string, unknown>> : [];
+  return {
+    login_enabled: Boolean(r.login_enabled),
+    guided_enabled: Boolean(r.guided_enabled),
+    flow_nodes: nodes.map((n) => ({
+      id: String(n.id ?? ''),
+      title: String(n.title ?? ''),
+      reply: String(n.reply ?? ''),
+      options: (Array.isArray(n.options) ? n.options as Array<Record<string, unknown>> : []).map((o) => ({
+        label: String(o.label ?? ''),
+        next: String(o.next ?? ''),
+      })),
+    })),
+    webhook_enabled: Boolean(r.webhook_enabled),
+    oa_add_friend_url: String(r.oa_add_friend_url ?? ''),
+    welcome_message: String(r.welcome_message ?? ''),
+    auto_ack_enabled: Boolean(r.auto_ack_enabled),
+    ack_message: String(r.ack_message ?? ''),
+    inquiry_prompt: String(r.inquiry_prompt ?? ''),
+    auto_replies: replies.map((x) => ({
+      keywords: Array.isArray(x.keywords) ? (x.keywords as unknown[]).map((k) => String(k)) : [],
+      reply: String(x.reply ?? ''),
+    })),
+    menu: menu.map((b) => ({
+      label: String(b.label ?? ''),
+      type: (b.type === 'message' ? 'message' : 'uri') as 'uri' | 'message',
+      value: String(b.value ?? ''),
+      color: String(b.color ?? '#2f6fed'),
+      ...(b.icon ? { icon: String(b.icon) } : {}),
+    })),
+    menu_chat_bar_text: String(r.menu_chat_bar_text ?? 'เมนู'),
+    menu_bg: String(r.menu_bg ?? '#14142b'),
+    rich_menu_id: String(r.rich_menu_id ?? ''),
+    menu_synced_at: r.menu_synced_at ? String(r.menu_synced_at) : null,
+    updated_at: String(r.updated_at ?? ''),
+    can_manage: Boolean(r.can_manage),
+  };
 }
 
 /** PostgREST schema-cache miss — migration not applied yet */
@@ -1447,6 +1513,202 @@ export const realApi: CoinReaderApi = {
       if (/NOT_FOUND/.test(error.message || '')) throw appErr('ADM-028', 400);
       throw adminFreeCoinErr(error, 'adminRetryEmail');
     }
+  },
+
+  // ── LINE ──────────────────────────────────────────────────────────────────
+  async linePublicConfig() {
+    const { data, error } = await sb().rpc('line_public_config');
+    if (error) throw adminFreeCoinErr(error, 'linePublicConfig');
+    const r = (data ?? {}) as Record<string, unknown>;
+    return { login_enabled: Boolean(r.login_enabled), add_friend_url: String(r.add_friend_url ?? '') };
+  },
+
+  async lineLoginStart(opts) {
+    const r = await lineApi<{ url?: string }>(
+      '/api/line-login',
+      { mode: opts.mode, next: opts.next, client_nonce: newLineClientNonce() },
+      'lineLoginStart',
+    );
+    if (!r.url) throw appErr('AUTH-024', 502);
+    return r.url;
+  },
+
+  async lineLoginFinish(tokenHash) {
+    const { error } = await sb().auth.verifyOtp({ token_hash: tokenHash, type: 'magiclink' });
+    if (error) throw appErr('AUTH-024', 401, error);
+    try {
+      await enforceDeviceOrSignOut();
+      const u = await mapUser();
+      if (!u) throw appErr('AUTH-003', 401);
+      return u;
+    } catch (e) {
+      if (isCode(e, 'AUTH-012') || isCode(e, 'AUTH-013')) {
+        await sb().auth.signOut().catch(() => undefined);
+      }
+      throw e;
+    }
+  },
+
+  async myLineIdentity() {
+    const { data, error } = await sb().rpc('my_line_identity');
+    if (error) throw adminFreeCoinErr(error, 'myLineIdentity');
+    const r = (data ?? {}) as Record<string, unknown>;
+    return {
+      linked: Boolean(r.linked),
+      display_name: String(r.display_name ?? ''),
+      linked_at: r.linked_at ? String(r.linked_at) : null,
+      has_real_email: Boolean(r.has_real_email),
+    };
+  },
+
+  async unlinkMyLine() {
+    const { error } = await sb().rpc('unlink_my_line');
+    if (error) throw adminFreeCoinErr(error, 'unlinkMyLine');
+  },
+
+  async googleLoginStart(next) {
+    saveGoogleNext(next);
+    const { error } = await sb().auth.signInWithOAuth({
+      provider: 'google',
+      options: {
+        redirectTo: `${window.location.origin}/auth/google/callback`,
+        queryParams: { prompt: 'select_account' },
+      },
+    });
+    if (error) throw toAppError(error, { scope: 'googleLoginStart' });
+  },
+
+  async googleLoginFinish() {
+    const { data, error } = await sb().auth.getSession();
+    if (error) throw toAppError(error, { scope: 'googleLoginFinish' });
+    if (!data.session) throw appErr('AUTH-024', 401);
+    try {
+      await enforceDeviceOrSignOut();
+      const u = await mapUser();
+      if (!u) throw appErr('AUTH-003', 401);
+      return u;
+    } catch (e) {
+      if (isCode(e, 'AUTH-012') || isCode(e, 'AUTH-013')) {
+        await sb().auth.signOut().catch(() => undefined);
+      }
+      throw e;
+    }
+  },
+
+  async completeLineProfile(input) {
+    const { data: auth } = await sb().auth.getUser();
+    if (!auth.user) throw appErr('AUTH-003', 401);
+    const name = input.display_name.trim();
+    if (!name || name.length > 80) throw appErr('VAL-011', 400);
+
+    const patch: { display_name: string; is_adult?: boolean; birth_date?: string } = { display_name: name };
+    const birth = input.birth_date?.trim();
+    if (birth) {
+      const errMsg = validateSignupBirthDate(birth);
+      if (errMsg) throw appErr(errMsg, 400);
+      patch.birth_date = birth;
+      patch.is_adult = isAdultFromBirthDate(birth);
+    }
+    const { error } = await sb().from('profiles').update(patch).eq('id', auth.user.id);
+    if (error) throw toAppError(error, { scope: 'updateProfile' });
+    const u = await mapUser();
+    if (!u) throw appErr('AUTH-003', 401);
+    return u;
+  },
+
+  async requestEmailBind(email) {
+    const normalized = email.trim();
+    if (!normalized) throw appErr('VAL-004', 400);
+    await lineApi('/api/line-tools', { action: 'bind_email_request', email: normalized }, 'requestEmailBind');
+  },
+
+  async verifyEmailBind(code) {
+    const token = code.trim();
+    if (!/^\d{6}$/.test(token)) throw appErr('VAL-005', 400);
+    await lineApi('/api/line-tools', { action: 'bind_email_verify', code: token }, 'verifyEmailBind');
+    // JWT เดิมยังมีอีเมลสำรองอยู่ — ขอใหม่ให้ claim ตรงกับบัญชี
+    await sb().auth.refreshSession().catch(() => undefined);
+    const u = await mapUser();
+    if (!u) throw appErr('AUTH-003', 401);
+    return u;
+  },
+
+  async adminLineSettings() {
+    const { data, error } = await sb().rpc('admin_line_get_settings');
+    if (error) throw adminFreeCoinErr(error, 'adminLineSettings');
+    return mapLineSettings(data);
+  },
+
+  async adminLineSaveSettings(patch) {
+    const { data, error } = await sb().rpc('admin_line_save_settings', { p_patch: patch });
+    if (error) throw adminFreeCoinErr(error, 'adminLineSaveSettings');
+    // ผลตอบกลับของ save ไม่มี can_manage — ผู้เรียกผ่านสิทธิ์ superadmin มาแล้ว
+    return mapLineSettings({ ...(data as Record<string, unknown>), can_manage: true });
+  },
+
+  async adminLineSummary() {
+    const { data, error } = await sb().rpc('admin_line_summary');
+    if (error) throw adminFreeCoinErr(error, 'adminLineSummary');
+    const r = (data ?? {}) as Record<string, unknown>;
+    return {
+      new_messages: Number(r.new_messages ?? 0),
+      total_messages: Number(r.total_messages ?? 0),
+      contacts: Number(r.contacts ?? 0),
+      linked_accounts: Number(r.linked_accounts ?? 0),
+    };
+  },
+
+  async adminLineStatus() {
+    return lineApi<LineAdminStatus>('/api/line-tools', { action: 'admin_status' }, 'adminLineStatus');
+  },
+
+  async adminLineListMessages(filter) {
+    const { data, error } = await sb().rpc('admin_line_list_messages', {
+      p_status: filter?.status || null,
+      p_search: filter?.search?.trim() || null,
+      p_limit: Math.min(Math.max(filter?.limit ?? 30, 1), 100),
+      p_offset: Math.max(filter?.offset ?? 0, 0),
+    });
+    if (error) throw adminFreeCoinErr(error, 'adminLineListMessages');
+    const r = (data ?? {}) as Record<string, unknown>;
+    const rows = Array.isArray(r.rows) ? r.rows as Array<Record<string, unknown>> : [];
+    return {
+      total: Number(r.total ?? 0),
+      rows: rows.map((x) => ({
+        id: String(x.id),
+        kind: String(x.kind ?? 'text'),
+        body: String(x.body ?? ''),
+        status: (x.status === 'handled' ? 'handled' : 'new') as 'new' | 'handled',
+        auto_replied: Boolean(x.auto_replied),
+        handled_at: x.handled_at ? String(x.handled_at) : null,
+        created_at: String(x.created_at ?? ''),
+        line_user_id: String(x.line_user_id ?? ''),
+        line_name: String(x.line_name ?? ''),
+        picture_url: String(x.picture_url ?? ''),
+        followed: Boolean(x.followed),
+        user_id: x.user_id ? String(x.user_id) : null,
+        site_name: x.site_name ? String(x.site_name) : null,
+      })),
+    };
+  },
+
+  async adminLineSetMessagesStatus(ids, status) {
+    const { data, error } = await sb().rpc('admin_line_set_messages_status', { p_ids: ids, p_status: status });
+    if (error) throw adminFreeCoinErr(error, 'adminLineSetMessagesStatus');
+    return Number(data ?? 0);
+  },
+
+  async adminLineSyncMenu(imageBase64) {
+    const r = await lineApi<{ rich_menu_id?: string }>(
+      '/api/line-tools',
+      { action: 'admin_sync_menu', image_base64: imageBase64 },
+      'adminLineSyncMenu',
+    );
+    return { rich_menu_id: String(r.rich_menu_id ?? '') };
+  },
+
+  async adminLineDeleteMenu() {
+    await lineApi('/api/line-tools', { action: 'admin_delete_menu' }, 'adminLineDeleteMenu');
   },
 
   async listLedger() {

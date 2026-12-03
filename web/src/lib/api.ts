@@ -518,6 +518,32 @@ export interface CoinReaderApi {
   adminSetEmailTypeEnabled?(key: string, enabled: boolean): Promise<void>;
   /** ส่งซ้ำเมลที่ล้มเหลว (เข้าคิวใหม่) */
   adminRetryEmail?(id: string): Promise<void>;
+  /** LINE: ค่าสาธารณะ (ปุ่มล็อกอิน / ลิงก์เพิ่มเพื่อน) — ไม่มีใน mock */
+  linePublicConfig?(): Promise<LinePublicConfig>;
+  /** ขอ URL หน้าอนุญาตของ LINE (เก็บ nonce ผูกกับเบราว์เซอร์ไว้ใน sessionStorage) */
+  lineLoginStart?(opts: { mode: 'login' | 'link'; next?: string }): Promise<string>;
+  /** แลกโทเค็นแบบใช้ครั้งเดียวจาก callback เป็น session แล้วลงทะเบียนอุปกรณ์ */
+  lineLoginFinish?(tokenHash: string): Promise<SessionUser>;
+  /** Google: redirect ไปหน้ายินยอมของ Google แล้วกลับมาที่ /auth/google/callback */
+  googleLoginStart?(next: string): Promise<void>;
+  /** Google: อ่าน session หลัง redirect กลับมา แล้วลงทะเบียนอุปกรณ์ (เหมือนการล็อกอินปกติ) */
+  googleLoginFinish?(): Promise<SessionUser>;
+  myLineIdentity?(): Promise<MyLineIdentity>;
+  unlinkMyLine?(): Promise<void>;
+  /** บัญชีที่สมัครด้วย LINE: ตั้งชื่อที่แสดง + วันเกิด (ไม่บังคับ — ใช้ปลดล็อกเนื้อหา 18+) */
+  completeLineProfile?(input: { display_name: string; birth_date?: string }): Promise<SessionUser>;
+  /** ผูกอีเมลจริงให้บัญชี LINE: ขอรหัส → ยืนยันรหัส */
+  requestEmailBind?(email: string): Promise<void>;
+  verifyEmailBind?(code: string): Promise<SessionUser>;
+  adminLineSettings?(): Promise<LineSettings>;
+  adminLineSaveSettings?(patch: LineSettingsPatch): Promise<LineSettings>;
+  adminLineSummary?(): Promise<LineSummary>;
+  adminLineStatus?(): Promise<LineAdminStatus>;
+  adminLineListMessages?(filter?: LineMessageFilter): Promise<{ total: number; rows: LineMessageRow[] }>;
+  adminLineSetMessagesStatus?(ids: string[], status: 'new' | 'handled'): Promise<number>;
+  /** อัปโหลดรูป + สร้าง Rich menu ตามค่าที่บันทึกไว้ แล้วตั้งเป็นเมนูหลักของ OA (superadmin) */
+  adminLineSyncMenu?(imageBase64: string): Promise<{ rich_menu_id: string }>;
+  adminLineDeleteMenu?(): Promise<void>;
   writerAchievement?(authorId?: string): Promise<import('./types').WriterAchievementInfo>;
   readerAchievement?(): Promise<import('./types').ReaderAchievementInfo>;
   notifyWriterChapterIssue?(input: {
@@ -829,6 +855,121 @@ export interface AdminEmailType {
   locked: boolean;
   sort: number;
   updated_at: string;
+}
+
+// ── LINE ────────────────────────────────────────────────────────────────────
+export interface LinePublicConfig {
+  login_enabled: boolean;
+  add_friend_url: string;
+}
+
+export interface MyLineIdentity {
+  linked: boolean;
+  display_name: string;
+  linked_at: string | null;
+  /** false = บัญชีที่สมัครด้วย LINE และยังไม่ได้ผูกอีเมลจริง */
+  has_real_email: boolean;
+}
+
+export interface LineMenuButton {
+  label: string;
+  type: 'uri' | 'message';
+  /** uri: ขึ้นต้นด้วย / (ต่อท้ายโดเมนเว็บ) หรือ https:// · message: ข้อความที่ผู้ใช้ส่งเข้าแชท */
+  value: string;
+  color: string;
+  /** ไอคอนบนรูปเมนู: globe | coin | chat | help (ไม่ระบุ = เลือกให้ตามชนิดปุ่ม) */
+  icon?: string;
+}
+
+export interface LineAutoReply {
+  keywords: string[];
+  reply: string;
+}
+
+export interface LineFlowOption {
+  label: string;
+  /** id ของโหนดถัดไป หรือ 'human' (ส่งเข้ากล่องแอดมิน) */
+  next: string;
+}
+
+export interface LineFlowNode {
+  /** a-z 0-9 _ - (≤32) · 'root' = เมนูหลัก */
+  id: string;
+  /** ชื่อไว้เลือกในหน้าแอดมินเท่านั้น */
+  title: string;
+  reply: string;
+  options: LineFlowOption[];
+}
+
+export interface LineSettings {
+  login_enabled: boolean;
+  /** เมนูแบบมีขั้นตอน (ปุ่ม Quick Reply) */
+  guided_enabled: boolean;
+  flow_nodes: LineFlowNode[];
+  webhook_enabled: boolean;
+  oa_add_friend_url: string;
+  welcome_message: string;
+  auto_ack_enabled: boolean;
+  ack_message: string;
+  inquiry_prompt: string;
+  auto_replies: LineAutoReply[];
+  menu: LineMenuButton[];
+  menu_chat_bar_text: string;
+  menu_bg: string;
+  rich_menu_id: string;
+  menu_synced_at: string | null;
+  updated_at: string;
+  /** superadmin เท่านั้นที่แก้ค่า/ซิงก์เมนูได้ */
+  can_manage: boolean;
+}
+
+export type LineSettingsPatch = Partial<
+  Omit<LineSettings, 'rich_menu_id' | 'menu_synced_at' | 'updated_at' | 'can_manage'>
+>;
+
+export interface LineSummary {
+  new_messages: number;
+  total_messages: number;
+  contacts: number;
+  linked_accounts: number;
+}
+
+export interface LineAdminStatus {
+  env: {
+    login_channel: boolean;
+    messaging_secret: boolean;
+    messaging_token: boolean;
+    email_sender: boolean;
+  };
+  app_url: string;
+  webhook_url: string;
+  callback_url: string;
+  bot: { name: string; basic_id: string } | null;
+  bot_error?: string;
+  webhook: { endpoint: string; active: boolean } | null;
+}
+
+export interface LineMessageFilter {
+  status?: 'new' | 'handled' | '';
+  search?: string;
+  limit?: number;
+  offset?: number;
+}
+
+export interface LineMessageRow {
+  id: string;
+  kind: string;
+  body: string;
+  status: 'new' | 'handled';
+  auto_replied: boolean;
+  handled_at: string | null;
+  created_at: string;
+  line_user_id: string;
+  line_name: string;
+  picture_url: string;
+  followed: boolean;
+  user_id: string | null;
+  site_name: string | null;
 }
 
 export interface AdminTopupSlipRow {

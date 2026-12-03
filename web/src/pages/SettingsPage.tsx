@@ -13,6 +13,7 @@ import { api } from '../lib/supabase';
 import { CONTACT_EMAIL } from '../lib/brand';
 import { TWILIGHT_COLLECTION_HIDDEN } from '../lib/hiddenFeatures';
 import { profilePathFor } from '../lib/profileSlug';
+import { hasRealEmail } from '../lib/realEmail';
 import type { AuthorRecord } from '../lib/types';
 import { notifyError } from '../lib/errors';
 
@@ -145,7 +146,9 @@ export function SettingsPage() {
           ) : (
             <>
               <div style={{ fontFamily: 'var(--font-head)', fontWeight: 600 }}>{user.display_name}</div>
-              <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>{user.email}</div>
+              <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
+                {hasRealEmail(user.email) ? user.email : 'บัญชี LINE · ยังไม่ได้ผูกอีเมล'}
+              </div>
               {isMock && <Badge kind="ex">บัญชีตัวอย่าง</Badge>}
             </>
           )}
@@ -225,6 +228,21 @@ export function SettingsPage() {
             <IconChevronRight size={18} className="settings-row-ic" />
           </span>
         </Link>
+        {api.myLineIdentity && (
+          <Link to="/me/settings/line" className="item">
+            <div>
+              LINE และอีเมล
+              <div className="sub">
+                {hasRealEmail(user.email)
+                  ? 'เชื่อมต่อ LINE เพื่อเข้าสู่ระบบ'
+                  : 'ผูกอีเมลจริงก่อนถอนเงินหรือสมัคร Creator'}
+              </div>
+            </div>
+            <span className="r">
+              <IconChevronRight size={18} className="settings-row-ic" />
+            </span>
+          </Link>
+        )}
       </div>
 
       <div className="sec">

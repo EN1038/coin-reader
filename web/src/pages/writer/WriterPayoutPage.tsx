@@ -5,6 +5,8 @@ import { Checkbox } from '../../components/Checkbox';
 import { CoinAmount } from '../../components/CoinAmount';
 import { MockBanner } from '../../components/MockBanner';
 import { OtpInput } from '../../components/OtpInput';
+import { RealEmailNotice } from '../../components/RealEmailNotice';
+import { hasRealEmail } from '../../lib/realEmail';
 import { Select } from '../../components/Select';
 import { TextInput } from '../../components/TextInput';
 import { toast } from '../../components/Toast';
@@ -325,6 +327,11 @@ export function WriterPayoutPage() {
   }
 
   function openWithdraw() {
+    // บัญชีที่สมัครด้วย LINE ต้องผูกอีเมลจริงก่อน (ฐานข้อมูลบังคับซ้ำ)
+    if (!isMock && !hasRealEmail(user?.email)) {
+      notifyCode('AUTH-027');
+      return;
+    }
     setWithdrawKind('bank');
     setWithdrawStep(1);
     setAmount(Math.min(Math.max(minPayout, amount), Math.max(minPayout, withdrawable)));
@@ -485,6 +492,7 @@ export function WriterPayoutPage() {
 
   return (
     <div className="writer-studio wp-page">
+      <RealEmailNotice className="mb-3" />
       <header className="writer-page-head wp-page-head">
         <div className="writer-page-head-copy wd-dash-title">
           <IconBank size={22} />

@@ -16,6 +16,7 @@ import {
   IconClock,
   IconCoin,
   IconMail,
+  IconLine,
   IconDiamond,
   IconFolder,
   IconGhost,
@@ -80,6 +81,7 @@ const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
       { to: '/admin/topup-slips', label: 'สลิปเติมเงิน', icon: <IconImage size={16} /> },
       { to: '/admin/free-coins', label: 'เหรียญฟรี', icon: <IconCoin size={16} /> },
       { to: '/admin/emails', label: 'เมลแจ้งเตือน', icon: <IconMail size={16} /> },
+      { to: '/admin/line', label: 'LINE OA', icon: <IconLine size={16} /> },
     ],
   },
   {

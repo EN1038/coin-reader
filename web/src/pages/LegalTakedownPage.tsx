@@ -11,6 +11,7 @@ import {
   type CopyrightContact,
 } from '../lib/copyrightContact';
 import { appErr, notifyError } from '../lib/errors';
+import { hasRealEmail } from '../lib/realEmail';
 import { takedownNoticeError } from '../lib/takedownNotice';
 import { api, isMockMode } from '../lib/supabase';
 import { mockDb } from '../lib/mock/store';
@@ -18,7 +19,7 @@ import { mockDb } from '../lib/mock/store';
 export function LegalTakedownPage() {
   const { user, isMock } = useApp();
   const [name, setName] = useState('');
-  const [email, setEmail] = useState(user?.email ?? '');
+  const [email, setEmail] = useState(hasRealEmail(user?.email) ? (user?.email ?? '') : '');
   const [contact, setContact] = useState<CopyrightContact>(COPYRIGHT_CONTACT_PLACEHOLDER);
   const [phone, setPhone] = useState('');
   const [workUrl, setWorkUrl] = useState('');
@@ -29,7 +30,7 @@ export function LegalTakedownPage() {
   const [doneId, setDoneId] = useState<string | null>(null);
 
   useEffect(() => {
-    if (user?.email) setEmail((prev) => prev || user.email);
+    if (hasRealEmail(user?.email)) setEmail((prev) => prev || (user?.email ?? ''));
   }, [user?.email]);
 
   useEffect(() => {

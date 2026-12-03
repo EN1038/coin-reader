@@ -66,6 +66,11 @@ import { AdminRefundsPage } from './pages/admin/AdminRefundsPage';
 import { AdminTopupSlipsPage } from './pages/admin/AdminTopupSlipsPage';
 import { AdminFreeCoinsPage } from './pages/admin/AdminFreeCoinsPage';
 import { AdminEmailsPage } from './pages/admin/AdminEmailsPage';
+import { AdminLinePage } from './pages/admin/AdminLinePage';
+import { LineAccountPage } from './pages/LineAccountPage';
+import { LineCallbackPage } from './pages/LineCallbackPage';
+import { LineCompletePage } from './pages/LineCompletePage';
+import { GoogleCallbackPage } from './pages/GoogleCallbackPage';
 import { AdminCategoriesPage } from './pages/admin/AdminCategoriesPage';
 import { AdminWorkTypesPage } from './pages/admin/AdminWorkTypesPage';
 import { AdminBannersPage } from './pages/admin/AdminBannersPage';
@@ -148,6 +153,10 @@ export default function App() {
             <Route path="auth/verify" element={<VerifyEmailPage />} />
             <Route path="auth/forgot" element={<ForgotPasswordPage />} />
             <Route path="auth/reset" element={<ResetPasswordPage />} />
+            <Route path="auth/line/callback" element={<LineCallbackPage />} />
+            <Route path="auth/line/complete" element={<LineCompletePage />} />
+            <Route path="auth/google/callback" element={<GoogleCallbackPage />} />
+            <Route path="auth/complete" element={<LineCompletePage />} />
             <Route path="wallet" element={<WalletPage />} />
             <Route path="wallet/topup" element={<TopupPage />} />
             <Route path="wallet/pay/:status" element={<PayResultPage />} />
@@ -170,6 +179,7 @@ export default function App() {
             {/* TWILIGHT_COLLECTION_HIDDEN */}
             <Route path="me/settings/collection" element={<Navigate to="/" replace />} />
             <Route path="me/settings/devices" element={<DevicesPage />} />
+            <Route path="me/settings/line" element={<LineAccountPage />} />
             <Route path="me/settings/delete" element={<DeleteAccountPage />} />
             <Route path="help" element={<HelpPage />} />
             <Route path="guide" element={<GuidePage />} />
@@ -229,6 +239,7 @@ export default function App() {
               <Route path="topup-slips" element={<AdminTopupSlipsPage />} />
               <Route path="free-coins" element={<AdminFreeCoinsPage />} />
               <Route path="emails" element={<AdminEmailsPage />} />
+              <Route path="line" element={<AdminLinePage />} />
               <Route path="legal" element={<AdminLegalPagesPage />} />
               {/* TWILIGHT_COLLECTION_HIDDEN — admin suite redirects (see 9520060) */}
               <Route path="collection" element={<Navigate to="/admin" replace />} />

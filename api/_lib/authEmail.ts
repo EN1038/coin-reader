@@ -189,6 +189,22 @@ export async function sendViaResend(input: {
   }
 }
 
+/** รหัสยืนยันอีเมลจริงของบัญชีที่สมัครด้วย LINE (ระบบส่งเอง ไม่ผ่าน Supabase hook) */
+export function buildEmailBindMail(to: string, code: string): BuiltAuthEmail | null {
+  const addr = to.trim();
+  const token = code.trim();
+  if (!addr.includes('@') || !CODE_RE.test(token)) return null;
+  const heading = 'ยืนยันอีเมลที่ผูกกับบัญชี';
+  const intro = 'กรอกรหัสด้านล่างในหน้าเว็บเพื่อผูกอีเมลนี้กับบัญชีที่สมัครด้วย LINE รหัสใช้ได้ 10 นาที';
+  const inner = `<p style="margin:0 0 20px;text-align:center;font-size:30px;font-weight:700;letter-spacing:8px;">${escapeHtml(token)}</p>`;
+  return {
+    to: addr,
+    subject: `ยืนยันอีเมลของคุณ - ${APP_NAME}`,
+    html: layout(heading, intro, inner),
+    text: `${heading}\n\n${intro}\n\nรหัส: ${token}\n`,
+  };
+}
+
 // ---------------------------------------------------------------------------
 // เมลแจ้งเหตุการณ์ (ถอนเงิน / ใบเสร็จ / Creator / สลิป / เหรียญฟรี)
 // อยู่ไฟล์เดียวกับ layout เพื่อไม่ต้อง import ข้ามไฟล์ (เทสต์รันด้วย node strip-types)
