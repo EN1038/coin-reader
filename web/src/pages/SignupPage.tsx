@@ -185,8 +185,10 @@ export function SignupPage() {
             )}
           </button>
         </form>
-        <GoogleLoginButton next={next} label="สมัครด้วย Google" withDivider disabled={busy} />
-        <LineLoginButton next={next} label="สมัครด้วย LINE" withDivider={!isGoogleLoginEnabled()} disabled={busy} />
+        <div className="auth-social">
+          <GoogleLoginButton next={next} label="สมัครด้วย Google" withDivider disabled={busy} />
+          <LineLoginButton next={next} label="สมัครด้วย LINE" withDivider={!isGoogleLoginEnabled()} disabled={busy} />
+        </div>
         <p className="auth-footer muted">
           มีบัญชีแล้ว? <Link to="/auth/login">เข้าสู่ระบบ</Link>
         </p>

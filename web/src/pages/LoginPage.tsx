@@ -156,8 +156,10 @@ export function LoginPage() {
             )}
           </button>
         </form>
-        <GoogleLoginButton next={next} withDivider disabled={busy || claimBusy} />
-        <LineLoginButton next={next} withDivider={!isGoogleLoginEnabled()} disabled={busy || claimBusy} />
+        <div className="auth-social">
+          <GoogleLoginButton next={next} withDivider disabled={busy || claimBusy} />
+          <LineLoginButton next={next} withDivider={!isGoogleLoginEnabled()} disabled={busy || claimBusy} />
+        </div>
         <p className="auth-footer muted">
           ยังไม่มีบัญชี? <Link to={`/auth/signup?next=${encodeURIComponent(next)}`}>สมัคร</Link>
         </p>
