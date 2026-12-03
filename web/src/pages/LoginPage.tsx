@@ -2,11 +2,8 @@ import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Topbar } from '../components/Topbar';
 import { ThemeToggle } from '../components/ThemeToggle';
-import { DeviceLimitSheet } from '../components/DeviceLimitSheet';
 import { useApp, pendingEmailFromError } from '../context/AppContext';
-import { isCode, notifyError, notifyCode } from '../lib/errors';
-import type { UserDevice } from '../lib/types';
-import { devicesFromLimitError } from '../lib/device';
+import { isCode, notifyError } from '../lib/errors';
 import { MockBanner } from '../components/MockBanner';
 import { BrandLogo } from '../components/BrandAssets';
 import { PasswordInput } from '../components/PasswordInput';
@@ -15,18 +12,14 @@ import { GoogleLoginButton } from '../components/GoogleLoginButton';
 import { isGoogleLoginEnabled } from '../lib/googleFlag';
 import { IconLogIn } from '../components/icons';
 import { toast } from '../components/Toast';
-import { api } from '../lib/supabase';
-
 export function LoginPage() {
-  const { login, applySession, isMock } = useApp();
+  const { login, isMock } = useApp();
   const nav = useNavigate();
   const [sp] = useSearchParams();
   const next = sp.get('next') || '/';
   const [email, setEmail] = useState(isMock ? 'demo@example.com' : '');
   const [password, setPassword] = useState(isMock ? 'demo1234' : '');
   const [busy, setBusy] = useState(false);
-  const [limitDevices, setLimitDevices] = useState<UserDevice[] | null>(null);
-  const [claimBusy, setClaimBusy] = useState(false);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -42,53 +35,10 @@ export function LoginPage() {
         nav(`/auth/verify?email=${encodeURIComponent(pending)}&next=${encodeURIComponent(next)}`);
         return;
       }
-      if (isCode(err, 'AUTH-014')) {
-        let devices = devicesFromLimitError(err);
-        if (!devices.length && api.listDevices) {
-          try {
-            devices = await api.listDevices();
-          } catch {
-            // keep empty — sheet shows fallback
-          }
-        }
-        setLimitDevices(devices);
-        toast.info('เลือกเครื่องที่จะออกจากระบบเพื่อใช้เครื่องนี้');
-        return;
-      }
+      // AUTH-014 (เครื่องที่ 6) แสดงเป็นข้อความ ไม่มีหน้าเลือกเครื่องแล้ว
       notifyError(err);
     } finally {
       setBusy(false);
-    }
-  }
-
-  async function onPickDevice(deviceId: string) {
-    if (!api.replaceDeviceSlot) {
-      notifyCode('SYS-015');
-      return;
-    }
-    setClaimBusy(true);
-    try {
-      const u = await api.replaceDeviceSlot(deviceId);
-      await applySession(u);
-      setLimitDevices(null);
-      toast.ok('เข้าสู่ระบบแล้ว');
-      nav(next);
-    } catch (err) {
-      notifyError(err);
-    } finally {
-      setClaimBusy(false);
-    }
-  }
-
-  async function onCancelClaim() {
-    setClaimBusy(true);
-    try {
-      await api.abortDeviceClaim?.();
-    } catch {
-      // ignore
-    } finally {
-      setLimitDevices(null);
-      setClaimBusy(false);
     }
   }
 
@@ -139,7 +89,7 @@ export function LoginPage() {
               <Link to="/auth/forgot" style={{ fontWeight: 600 }}>ลืมรหัสผ่าน?</Link>
             </p>
           </div>
-          <button type="submit" className="btn btn-block auth-cta" disabled={busy || claimBusy}>
+          <button type="submit" className="btn btn-block auth-cta" disabled={busy}>
             {busy ? (
               'กำลังเข้าสู่ระบบ…'
             ) : (
@@ -151,21 +101,13 @@ export function LoginPage() {
           </button>
         </form>
         <div className="auth-social">
-          <GoogleLoginButton next={next} withDivider disabled={busy || claimBusy} />
-          <LineLoginButton next={next} withDivider={!isGoogleLoginEnabled()} disabled={busy || claimBusy} />
+          <GoogleLoginButton next={next} withDivider disabled={busy} />
+          <LineLoginButton next={next} withDivider={!isGoogleLoginEnabled()} disabled={busy} />
         </div>
         <p className="auth-footer muted">
           ยังไม่มีบัญชี? <Link to={`/auth/signup?next=${encodeURIComponent(next)}`}>สมัคร</Link>
         </p>
       </div>
-
-      <DeviceLimitSheet
-        open={limitDevices !== null}
-        devices={limitDevices ?? []}
-        busy={claimBusy}
-        onPick={(id) => { void onPickDevice(id); }}
-        onCancel={() => { void onCancelClaim(); }}
-      />
     </div>
   );
 }

@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Topbar } from '../components/Topbar';
 import { ThemeToggle } from '../components/ThemeToggle';
-import { DeviceLimitSheet } from '../components/DeviceLimitSheet';
 import { useApp } from '../context/AppContext';
 import { toAppError } from '../lib/errors/translate';
 import { MockBanner } from '../components/MockBanner';
@@ -10,9 +9,7 @@ import { BrandLogo } from '../components/BrandAssets';
 import { IconCheck, IconMail } from '../components/icons';
 import { toast } from '../components/Toast';
 import { api } from '../lib/supabase';
-import { devicesFromLimitError } from '../lib/device';
-import { isCode, notifyError, notifyCode } from '../lib/errors';
-import type { UserDevice } from '../lib/types';
+import { notifyError, notifyCode } from '../lib/errors';
 
 const RESEND_COOLDOWN_SEC = 60;
 
@@ -28,9 +25,6 @@ export function VerifyEmailPage() {
   const [busy, setBusy] = useState(false);
   const [cooldown, setCooldown] = useState(0);
   const [autoSent, setAutoSent] = useState(false);
-  const [limitDevices, setLimitDevices] = useState<UserDevice[] | null>(null);
-  const [claimBusy, setClaimBusy] = useState(false);
-
   useEffect(() => {
     if (emailParam) setEmail(emailParam);
   }, [emailParam]);
@@ -118,53 +112,10 @@ export function VerifyEmailPage() {
       toast.ok('ยืนยันอีเมลสำเร็จ');
       nav(next);
     } catch (err) {
-      if (isCode(err, 'AUTH-014')) {
-        let devices = devicesFromLimitError(err);
-        if (!devices.length && api.listDevices) {
-          try {
-            devices = await api.listDevices();
-          } catch {
-            // keep empty
-          }
-        }
-        setLimitDevices(devices);
-        toast.info('เลือกเครื่องที่จะออกจากระบบเพื่อใช้เครื่องนี้');
-        return;
-      }
+      // AUTH-014 (เครื่องที่ 6) แสดงเป็นข้อความ ไม่มีหน้าเลือกเครื่องแล้ว
       notifyError(err);
     } finally {
       setBusy(false);
-    }
-  }
-
-  async function onPickDevice(deviceId: string) {
-    if (!api.replaceDeviceSlot) {
-      notifyCode('SYS-015');
-      return;
-    }
-    setClaimBusy(true);
-    try {
-      const u = await api.replaceDeviceSlot(deviceId);
-      await applySession(u);
-      setLimitDevices(null);
-      toast.ok('ยืนยันอีเมลสำเร็จ');
-      nav(next);
-    } catch (e) {
-      notifyError(e);
-    } finally {
-      setClaimBusy(false);
-    }
-  }
-
-  async function onCancelClaim() {
-    setClaimBusy(true);
-    try {
-      await api.abortDeviceClaim?.();
-    } catch {
-      // ignore
-    } finally {
-      setLimitDevices(null);
-      setClaimBusy(false);
     }
   }
 
@@ -252,14 +203,6 @@ export function VerifyEmailPage() {
           </Link>
         </p>
       </div>
-
-      <DeviceLimitSheet
-        open={limitDevices !== null}
-        devices={limitDevices ?? []}
-        busy={claimBusy}
-        onPick={(id) => { void onPickDevice(id); }}
-        onCancel={() => { void onCancelClaim(); }}
-      />
     </div>
   );
 }

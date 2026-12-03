@@ -174,17 +174,13 @@ export interface CoinReaderApi {
   verifyEmailOtp?(email: string, token: string): Promise<SessionUser>;
   /** Active devices for this account (max 5). */
   listDevices?(): Promise<UserDevice[]>;
-  /** Revoke one device by id (forces that browser to log out on next check). */
-  revokeDevice?(deviceId: string): Promise<void>;
-  /** Revoke every device except the current browser. */
-  revokeOtherDevices?(): Promise<{ revoked_count: number }>;
+  /** สถานะการรีเซ็ตอุปกรณ์ (ได้ 1 ครั้งทุก 90 วัน) */
+  deviceResetStatus?(): Promise<{ can_reset: boolean; reset_available_at: string | null }>;
   /**
-   * After DEVICE_LIMIT on login: kick one existing device, register this browser, return session.
-   * Auth session must already exist.
+   * รีเซ็ต = ออกจากทุกเครื่องอื่น (ลบทีละเครื่องไม่ได้).
+   * ใช้ได้จากเครื่องที่อยู่ในรายการ 5 เครื่อง และ 1 ครั้งทุก 90 วัน.
    */
-  replaceDeviceSlot?(revokeDeviceId: string): Promise<SessionUser>;
-  /** Cancel pending device claim (sign out without registering this browser). */
-  abortDeviceClaim?(): Promise<void>;
+  revokeOtherDevices?(): Promise<{ revoked_count: number; reset_available_at: string | null }>;
   closeAccount?(password: string): Promise<void>;
   submitHelpReport?(input: {
     category: string;
