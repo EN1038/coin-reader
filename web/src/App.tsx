@@ -63,6 +63,9 @@ import { AdminTakedownsPage } from './pages/admin/AdminTakedownsPage';
 import { AdminLedgerPage } from './pages/admin/AdminLedgerPage';
 import { AdminPayoutsPage } from './pages/admin/AdminPayoutsPage';
 import { AdminRefundsPage } from './pages/admin/AdminRefundsPage';
+import { AdminTopupSlipsPage } from './pages/admin/AdminTopupSlipsPage';
+import { AdminFreeCoinsPage } from './pages/admin/AdminFreeCoinsPage';
+import { AdminEmailsPage } from './pages/admin/AdminEmailsPage';
 import { AdminCategoriesPage } from './pages/admin/AdminCategoriesPage';
 import { AdminWorkTypesPage } from './pages/admin/AdminWorkTypesPage';
 import { AdminBannersPage } from './pages/admin/AdminBannersPage';
@@ -223,6 +226,9 @@ export default function App() {
               <Route path="ledger" element={<AdminLedgerPage />} />
               <Route path="payouts" element={<AdminPayoutsPage />} />
               <Route path="refunds" element={<AdminRefundsPage />} />
+              <Route path="topup-slips" element={<AdminTopupSlipsPage />} />
+              <Route path="free-coins" element={<AdminFreeCoinsPage />} />
+              <Route path="emails" element={<AdminEmailsPage />} />
               <Route path="legal" element={<AdminLegalPagesPage />} />
               {/* TWILIGHT_COLLECTION_HIDDEN — admin suite redirects (see 9520060) */}
               <Route path="collection" element={<Navigate to="/admin" replace />} />

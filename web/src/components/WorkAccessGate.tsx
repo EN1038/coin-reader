@@ -1,16 +1,14 @@
 import { useEffect, useState } from 'react';
-import type { SessionUser, Work } from '../lib/types';
-import { isCountryAllowed, needsPhoneVerify } from '../lib/access';
+import type { Work } from '../lib/types';
+import { isCountryAllowed } from '../lib/access';
 import { detectCountryCode } from '../lib/countries';
-import { api } from '../lib/supabase';
 
-import { toast } from './Toast';
-import { IconGlobe, IconPhone } from './icons';
-import { ERRORS, notifyError, notifyCode } from '../lib/errors';
+import { IconGlobe } from './icons';
+import { ERRORS } from '../lib/errors';
 
-type GateKind = 'country' | 'phone' | null;
+type GateKind = 'country' | null;
 
-export function useWorkAccessGate(work: Work | null, user: SessionUser | null | undefined) {
+export function useWorkAccessGate(work: Work | null) {
   const [countryCode, setCountryCode] = useState<string | null>(null);
   const [geoReady, setGeoReady] = useState(false);
 
@@ -31,26 +29,14 @@ export function useWorkAccessGate(work: Work | null, user: SessionUser | null | 
     && geoReady
     && !isCountryAllowed(work.country_access_mode, work.country_codes, countryCode),
   );
-  const phoneNeeded = Boolean(work && needsPhoneVerify(work, user));
 
-  const gate: GateKind = countryBlocked ? 'country' : phoneNeeded ? 'phone' : null;
+  const gate: GateKind = countryBlocked ? 'country' : null;
   const canAccess = !gate;
 
   return { canAccess, gate, countryCode, geoReady };
 }
 
-export function WorkAccessGatePanel({
-  kind,
-  user,
-  onVerified,
-}: {
-  kind: Exclude<GateKind, null>;
-  user: SessionUser | null | undefined;
-  onVerified?: (next: SessionUser) => void;
-}) {
-  const [phone, setPhone] = useState(user?.phone ?? '');
-  const [busy, setBusy] = useState(false);
-
+export function WorkAccessGatePanel({ kind }: { kind: Exclude<GateKind, null> }) {
   if (kind === 'country') {
     return (
       <div className="work-access-gate" role="alert">
@@ -60,57 +46,5 @@ export function WorkAccessGatePanel({
       </div>
     );
   }
-
-  return (
-    <div className="work-access-gate" role="dialog" aria-labelledby="phone-gate-title">
-      <IconPhone size={22} className="work-access-gate-ic" />
-      <h2 id="phone-gate-title">ต้องยืนยันเบอร์มือถือ</h2>
-      <p>Creator กำหนดให้นักอ่านยืนยันเบอร์ก่อนเข้าอ่านเรื่องนี้</p>
-      {!user ? (
-        <p className="hint">กรุณาเข้าสู่ระบบก่อนยืนยันเบอร์</p>
-      ) : (
-        <form
-          className="work-access-phone-form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void (async () => {
-              if (!api.verifyReaderPhone) {
-                notifyCode('SYS-015');
-                return;
-              }
-              setBusy(true);
-              try {
-                const r = await api.verifyReaderPhone(phone);
-                toast.ok('ยืนยันเบอร์แล้ว');
-                onVerified?.({
-                  ...user,
-                  phone: r.phone,
-                  phone_verified_at: r.phone_verified_at,
-                });
-              } catch (err) {
-                notifyError(err);
-              } finally {
-                setBusy(false);
-              }
-            })();
-          }}
-        >
-          <label>
-            เบอร์มือถือ
-            <input
-              type="tel"
-              required
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              placeholder="08x-xxx-xxxx"
-              autoComplete="tel"
-            />
-          </label>
-          <button type="submit" className="btn btn-primary" disabled={busy}>
-            {busy ? 'กำลังยืนยัน…' : 'ยืนยันเบอร์'}
-          </button>
-        </form>
-      )}
-    </div>
-  );
+  return null;
 }

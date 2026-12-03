@@ -1,4 +1,4 @@
-import type { Chapter, CountryAccessMode, SessionUser, Work } from './types';
+import type { Chapter, CountryAccessMode, Work } from './types';
 
 export type EpisodeState = 'free' | 'unlocked' | 'follow' | 'locked';
 
@@ -15,14 +15,6 @@ export function isCountryAllowed(
   if (m === 'block') return !list.includes(cc);
   if (m === 'allow') return list.includes(cc);
   return true;
-}
-
-export function needsPhoneVerify(
-  work: Pick<Work, 'require_phone_verify'>,
-  user: SessionUser | null | undefined,
-): boolean {
-  if (!work.require_phone_verify) return false;
-  return !user?.phone_verified_at;
 }
 
 export function isFreeEpisode(_work: Work, chapter: Chapter): boolean {

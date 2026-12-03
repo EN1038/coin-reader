@@ -1,7 +1,7 @@
 import { ApiError, type ApiErrorCode } from '../types';
 import { extractToken, isCode, toAppError } from '../errors/translate';
 import { appErr } from '../errors/AppError';
-import type { CoinReaderApi } from '../api';
+import type { AdminEmailStatus, CoinReaderApi } from '../api';
 import { getSupabase } from '../supabase';
 import type {
   Work, Chapter, ChapterContent, CoinPack, SessionUser,
@@ -9,7 +9,7 @@ import type {
   HeroBanner, WriterWork, WriterChapter, WorkOrigin, ReaderComment, UserDevice,
   LegalPageDoc, LegalPageId, CollectionItem, CollectionOwnershipRow,
   CollectionEquipmentInfo, CollectionGrantHistoryRow, CollectionSettingsInfo, QualifiedReadResult,
-  CollectionPublicEquipment, AgeRating, MangaPageUrl, AutoUnlockState,
+  CollectionPublicEquipment, AgeRating, MangaPageUrl, AutoUnlockState, FreeCoinLot,
 } from '../types';
 import { COVER_DEFAULT } from '../brand';
 import { normalizeAgeRating } from '../ageRating';
@@ -164,6 +164,13 @@ function mapHeroBannerRow(row: Record<string, unknown>): HeroBanner {
 
 const COVER_SIGN_TTL = 60 * 60; // 1 hour — refresh on each fetch; never persist
 const COLLECTION_SIGN_TTL = 60 * 30;
+/** สลิปเติมเงิน: ตรงกับ bucket topup-slips (5 MiB, jpeg/png/webp) */
+const TOPUP_SLIP_MAX_BYTES = 5 * 1024 * 1024;
+const TOPUP_SLIP_EXT: Record<string, string> = {
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+};
 
 function withCover(work: Work): Work {
   return { ...work, cover_url: work.cover_url?.trim() || COVER_DEFAULT };
@@ -399,6 +406,54 @@ const CONTROL_STATUS: Record<string, number> = {
 };
 
 /** แปลข้อผิดพลาดจาก RPC / PostgREST ทั้งก้อน (ห้ามห่อ error.message) */
+interface FreeWalletData {
+  balance: number;
+  nearest_expires_at: string | null;
+  lots: FreeCoinLot[];
+}
+
+const EMPTY_FREE_WALLET: FreeWalletData = { balance: 0, nearest_expires_at: null, lots: [] };
+
+function parseFreeWallet(data: unknown): FreeWalletData {
+  const row = (data ?? {}) as Record<string, unknown>;
+  return {
+    balance: Number(row.balance ?? 0),
+    nearest_expires_at: row.nearest_expires_at ? String(row.nearest_expires_at) : null,
+    lots: (Array.isArray(row.lots) ? row.lots as Array<Record<string, unknown>> : []).map((l) => ({
+      id: String(l.id),
+      source_ref: String(l.source_ref ?? ''),
+      amount: Number(l.amount ?? 0),
+      remaining: Number(l.remaining ?? 0),
+      expired_amount: Number(l.expired_amount ?? 0),
+      granted_at: String(l.granted_at ?? ''),
+      expires_at: String(l.expires_at ?? ''),
+      status: (l.status === 'expired' ? 'expired' : l.status === 'used' ? 'used' : 'active') as FreeCoinLot['status'],
+    })),
+  };
+}
+
+/** ยอดเหรียญฟรี — ถ้ายังไม่ได้รัน migration หรือเรียกไม่ได้ ให้ถือว่าไม่มีเหรียญฟรี (ไม่ทำให้กระเป๋าพัง) */
+async function loadFreeWallet(): Promise<FreeWalletData> {
+  try {
+    const { data, error } = await sb().rpc('my_free_wallet');
+    if (error) return EMPTY_FREE_WALLET;
+    return parseFreeWallet(data);
+  } catch {
+    return EMPTY_FREE_WALLET;
+  }
+}
+
+/** ยอดใช้ได้รวมหลังทำรายการ = เหรียญที่เติมเอง + เหรียญฟรีคงเหลือ */
+function spendableBalance(row: Record<string, unknown>): number {
+  return Number(row.balance ?? 0) + Number(row.free_balance ?? 0);
+}
+
+function adminFreeCoinErr(error: { message?: string }, scope: string): Error {
+  const msg = error.message || '';
+  if (/schema cache|Could not find|does not exist|PGRST202/i.test(msg)) return appErr('SYS-002', 400);
+  return toAppError(error, { scope });
+}
+
 function rpcErr(error: unknown, scope?: string): Error {
   const msg = typeof error === 'string' ? error : (error as { message?: string } | null)?.message ?? '';
   const token = extractToken(msg);
@@ -1204,7 +1259,194 @@ export const realApi: CoinReaderApi = {
     } catch {
       diamond = 0;
     }
-    return { gold: balance, diamond, balance };
+    const free = await loadFreeWallet();
+    const total = Number(balance) + free.balance;
+    return {
+      gold: total,
+      diamond,
+      balance: total,
+      free_gold: free.balance,
+      free_expires_at: free.nearest_expires_at,
+    };
+  },
+
+  async myFreeCoins() {
+    const { data, error } = await sb().rpc('my_free_wallet');
+    if (error) throw toAppError(error, { scope: 'myFreeCoins' });
+    return parseFreeWallet(data);
+  },
+
+  async adminFreeCoinSummary() {
+    const { data, error } = await sb().rpc('admin_free_coin_summary');
+    if (error) throw adminFreeCoinErr(error, 'adminFreeCoinSummary');
+    const r = (data ?? {}) as Record<string, unknown>;
+    return {
+      expiry_days: Number(r.expiry_days ?? 7),
+      granted_total: Number(r.granted_total ?? 0),
+      granted_lots: Number(r.granted_lots ?? 0),
+      granted_users: Number(r.granted_users ?? 0),
+      spent_total: Number(r.spent_total ?? 0),
+      spent_count: Number(r.spent_count ?? 0),
+      spent_users: Number(r.spent_users ?? 0),
+      expired_total: Number(r.expired_total ?? 0),
+      outstanding_total: Number(r.outstanding_total ?? 0),
+      fee_not_counted_total: Number(r.fee_not_counted_total ?? 0),
+      creator_cost_total: Number(r.creator_cost_total ?? 0),
+      platform_revenue_total: Number(r.platform_revenue_total ?? 0),
+      profit_after_free_cost: Number(r.profit_after_free_cost ?? 0),
+    };
+  },
+
+  async adminListFreeCoinSpends(input) {
+    const { data, error } = await sb().rpc('admin_list_free_coin_spends', {
+      p_limit: Math.min(Math.max(input?.limit ?? 100, 1), 500),
+      p_search: input?.search?.trim() || null,
+    });
+    if (error) throw adminFreeCoinErr(error, 'adminListFreeCoinSpends');
+    return (Array.isArray(data) ? data as Array<Record<string, unknown>> : []).map((r) => ({
+      id: String(r.id),
+      user_id: String(r.user_id ?? ''),
+      email: String(r.email ?? ''),
+      display_name: String(r.display_name ?? ''),
+      kind: (r.kind === 'work' ? 'work' : r.kind === 'auto' ? 'auto' : 'chapter') as 'chapter' | 'work' | 'auto',
+      price: Number(r.price ?? 0),
+      free_used: Number(r.free_used ?? 0),
+      paid_used: Number(r.paid_used ?? 0),
+      writer_amount: Number(r.writer_amount ?? 0),
+      fee_amount: Number(r.fee_amount ?? 0),
+      author_name: String(r.author_name ?? ''),
+      work_title: String(r.work_title ?? ''),
+      chapter_title: String(r.chapter_title ?? ''),
+      chapter_number: r.chapter_number == null ? null : Number(r.chapter_number),
+      allocations: (Array.isArray(r.allocations) ? r.allocations as Array<Record<string, unknown>> : []).map((a) => ({
+        lot_id: String(a.lot_id ?? ''),
+        source_ref: String(a.source_ref ?? ''),
+        amount: Number(a.amount ?? 0),
+      })),
+      created_at: String(r.created_at ?? ''),
+    }));
+  },
+
+  async adminListFreeCoinLots(input) {
+    const { data, error } = await sb().rpc('admin_list_free_coin_lots', {
+      p_status: input?.status || null,
+      p_limit: Math.min(Math.max(input?.limit ?? 100, 1), 500),
+    });
+    if (error) throw adminFreeCoinErr(error, 'adminListFreeCoinLots');
+    return (Array.isArray(data) ? data as Array<Record<string, unknown>> : []).map((r) => ({
+      id: String(r.id),
+      user_id: String(r.user_id ?? ''),
+      email: String(r.email ?? ''),
+      display_name: String(r.display_name ?? ''),
+      source_ref: String(r.source_ref ?? ''),
+      amount: Number(r.amount ?? 0),
+      remaining: Number(r.remaining ?? 0),
+      expired_amount: Number(r.expired_amount ?? 0),
+      spent_amount: Number(r.spent_amount ?? 0),
+      expiry_days: Number(r.expiry_days ?? 0),
+      granted_at: String(r.granted_at ?? ''),
+      expires_at: String(r.expires_at ?? ''),
+      status: (r.status === 'expired' ? 'expired' : r.status === 'used' ? 'used' : 'active') as 'active' | 'used' | 'expired',
+    }));
+  },
+
+  async adminSetFreeCoinExpiryDays(days) {
+    const { data, error } = await sb().rpc('admin_set_free_coin_expiry_days', { p_days: days });
+    if (error) throw adminFreeCoinErr(error, 'adminSetFreeCoinExpiryDays');
+    return Number(data ?? days);
+  },
+
+  async adminExpireFreeCoins() {
+    const { data, error } = await sb().rpc('admin_expire_free_coins');
+    if (error) throw adminFreeCoinErr(error, 'adminExpireFreeCoins');
+    return Number(data ?? 0);
+  },
+
+  async adminEmailSummary(range) {
+    const { data, error } = await sb().rpc('admin_email_summary', {
+      p_from: range?.from || null,
+      p_to: range?.to || null,
+    });
+    if (error) throw adminFreeCoinErr(error, 'adminEmailSummary');
+    const r = (data ?? {}) as Record<string, unknown>;
+    return {
+      total: Number(r.total ?? 0),
+      sent: Number(r.sent ?? 0),
+      failed: Number(r.failed ?? 0),
+      queued: Number(r.queued ?? 0),
+      skipped: Number(r.skipped ?? 0),
+      unique_recipients: Number(r.unique_recipients ?? 0),
+      by_type: (Array.isArray(r.by_type) ? r.by_type as Array<Record<string, unknown>> : []).map((t) => ({
+        type_key: String(t.type_key ?? ''),
+        label: String(t.label ?? ''),
+        total: Number(t.total ?? 0),
+        sent: Number(t.sent ?? 0),
+        failed: Number(t.failed ?? 0),
+        skipped: Number(t.skipped ?? 0),
+      })),
+    };
+  },
+
+  async adminListEmailLog(filter) {
+    const { data, error } = await sb().rpc('admin_list_email_log', {
+      p_from: filter?.from || null,
+      p_to: filter?.to || null,
+      p_type: filter?.type || null,
+      p_status: filter?.status || null,
+      p_search: filter?.search?.trim() || null,
+      p_limit: Math.min(Math.max(filter?.limit ?? 50, 1), 200),
+      p_offset: Math.max(filter?.offset ?? 0, 0),
+    });
+    if (error) throw adminFreeCoinErr(error, 'adminListEmailLog');
+    const r = (data ?? {}) as Record<string, unknown>;
+    const rows = Array.isArray(r.rows) ? r.rows as Array<Record<string, unknown>> : [];
+    return {
+      total: Number(r.total ?? 0),
+      rows: rows.map((x) => ({
+        id: String(x.id),
+        type_key: String(x.type_key ?? ''),
+        type_label: String(x.type_label ?? ''),
+        user_id: String(x.user_id ?? ''),
+        recipient_email: String(x.recipient_email ?? ''),
+        recipient_name: String(x.recipient_name ?? ''),
+        subject: String(x.subject ?? ''),
+        status: (['queued', 'sending', 'sent', 'failed', 'skipped'].includes(String(x.status))
+          ? x.status
+          : 'queued') as AdminEmailStatus,
+        attempts: Number(x.attempts ?? 0),
+        last_error: String(x.last_error ?? ''),
+        created_at: String(x.created_at ?? ''),
+        sent_at: x.sent_at ? String(x.sent_at) : null,
+      })),
+    };
+  },
+
+  async adminListEmailTypes() {
+    const { data, error } = await sb().rpc('admin_list_email_types');
+    if (error) throw adminFreeCoinErr(error, 'adminListEmailTypes');
+    return (Array.isArray(data) ? data as Array<Record<string, unknown>> : []).map((t) => ({
+      key: String(t.key),
+      label: String(t.label ?? ''),
+      description: String(t.description ?? ''),
+      category: String(t.category ?? ''),
+      enabled: Boolean(t.enabled),
+      locked: Boolean(t.locked),
+      sort: Number(t.sort ?? 0),
+      updated_at: String(t.updated_at ?? ''),
+    }));
+  },
+
+  async adminSetEmailTypeEnabled(key, enabled) {
+    const { error } = await sb().rpc('admin_set_email_type_enabled', { p_key: key, p_enabled: enabled });
+    if (error) throw adminFreeCoinErr(error, 'adminSetEmailTypeEnabled');
+  },
+
+  async adminRetryEmail(id) {
+    const { error } = await sb().rpc('admin_retry_email', { p_id: id });
+    if (error) {
+      if (/NOT_FOUND/.test(error.message || '')) throw appErr('ADM-028', 400);
+      throw adminFreeCoinErr(error, 'adminRetryEmail');
+    }
   },
 
   async listLedger() {
@@ -1282,6 +1524,82 @@ export const realApi: CoinReaderApi = {
       transaction_id: r.transaction_id ? String(r.transaction_id) : null,
       created_at: String(r.created_at ?? ''),
     }));
+  },
+
+  async submitTopupSlip(input) {
+    const client = sb();
+    const { data: auth } = await client.auth.getUser();
+    if (!auth.user) throw appErr('AUTH-003', 401);
+    const ext = TOPUP_SLIP_EXT[input.file.type];
+    if (!ext) throw appErr('UPL-002', 400);
+    if (input.file.size <= 0) throw appErr('UPL-003', 400);
+    if (input.file.size > TOPUP_SLIP_MAX_BYTES) throw appErr('UPL-001', 400);
+
+    const path = `${auth.user.id}/${crypto.randomUUID()}.${ext}`;
+    const { error: upErr } = await client.storage.from('topup-slips').upload(path, input.file, {
+      upsert: false,
+      contentType: input.file.type,
+      cacheControl: '3600',
+    });
+    if (upErr) throw toAppError(upErr, { scope: 'upload:topupSlip' });
+
+    const { data, error } = await client.rpc('submit_topup_slip', {
+      p_payment: input.payment_id,
+      p_path: path,
+      p_note: (input.note ?? '').trim().slice(0, 500),
+    });
+    if (error) {
+      // ลบไฟล์ที่ผูกไม่สำเร็จ (best effort) เพื่อไม่ให้ค้างใน bucket
+      await client.storage.from('topup-slips').remove([path]).catch(() => undefined);
+      const msg = error.message || '';
+      if (msg.includes('PAYMENT_NOT_FOUND')) throw appErr('PAY-118', 404);
+      if (msg.includes('UPLOAD_MISSING')) throw appErr('UPL-003', 400);
+      if (msg.includes('TOO_MANY_SLIPS')) throw appErr('RATE-001', 429);
+      throw toAppError(error, { scope: 'submitTopupSlip' });
+    }
+    return String(data);
+  },
+
+  async adminListTopupSlips(input) {
+    const { data, error } = await sb().rpc('admin_list_topup_slips', {
+      p_status: input?.status || null,
+      p_limit: Math.min(Math.max(input?.limit ?? 100, 1), 500),
+    });
+    if (error) {
+      const msg = error.message || '';
+      if (/schema cache|Could not find|does not exist|PGRST202/i.test(msg)) {
+        throw appErr('SYS-002', 400);
+      }
+      throw toAppError(error, { scope: 'adminListTopupSlips' });
+    }
+    return (Array.isArray(data) ? data as Array<Record<string, unknown>> : []).map((r) => ({
+      id: String(r.id),
+      user_id: String(r.user_id ?? ''),
+      email: String(r.email ?? ''),
+      display_name: String(r.display_name ?? ''),
+      payment_id: r.payment_id ? String(r.payment_id) : null,
+      charge_id: String(r.charge_id ?? ''),
+      payment_status: String(r.payment_status ?? ''),
+      amount_thb: Number(r.amount_thb ?? 0),
+      coins: Number(r.coins ?? 0),
+      pack_name: String(r.pack_name ?? ''),
+      storage_path: String(r.storage_path ?? ''),
+      note: String(r.note ?? ''),
+      status: r.status === 'reviewed' ? 'reviewed' as const : 'new' as const,
+      created_at: String(r.created_at ?? ''),
+      reviewed_at: r.reviewed_at ? String(r.reviewed_at) : null,
+    }));
+  },
+
+  async adminReviewTopupSlip(id) {
+    const { error } = await sb().rpc('admin_review_topup_slip', { p_id: id });
+    if (error) throw toAppError(error, { scope: 'adminReviewTopupSlip' });
+  },
+
+  async adminTopupSlipUrl(storagePath) {
+    const { data, error } = await sb().storage.from('topup-slips').createSignedUrl(storagePath, 10 * 60);
+    if (error || !data?.signedUrl) throw toAppError(error ?? new Error('SIGN_FAILED'), { scope: 'adminTopupSlipUrl' });
+    return data.signedUrl;
   },
 
   async getLegalPage(id) {
@@ -1485,8 +1803,8 @@ export const realApi: CoinReaderApi = {
         free: Boolean(row.free),
         already: Boolean(row.replayed),
         transaction_id: row.transaction_id ? String(row.transaction_id) : undefined,
-        balance: Number(row.balance ?? 0),
-        gold: Number(row.balance ?? 0),
+        balance: spendableBalance(row),
+        gold: spendableBalance(row),
         work_id: input.work_id,
       } satisfies UnlockResult;
     }
@@ -1507,8 +1825,8 @@ export const realApi: CoinReaderApi = {
       free: Boolean(row.free),
       already: Boolean(row.replayed),
       transaction_id: row.transaction_id ? String(row.transaction_id) : undefined,
-      balance: Number(row.balance ?? 0),
-      gold: Number(row.balance ?? 0),
+      balance: spendableBalance(row),
+      gold: spendableBalance(row),
       chapter_id: input.chapter_id,
     } satisfies UnlockResult;
   },
@@ -1654,8 +1972,8 @@ export const realApi: CoinReaderApi = {
       free: Boolean(row.free),
       already: Boolean(row.replayed),
       transaction_id: row.transaction_id ? String(row.transaction_id) : undefined,
-      balance: Number(row.balance ?? 0),
-      gold: Number(row.balance ?? 0),
+      balance: spendableBalance(row),
+      gold: spendableBalance(row),
       chapter_id: input.chapter_id,
     } satisfies UnlockResult;
   },
@@ -1788,10 +2106,18 @@ export const realApi: CoinReaderApi = {
 
   async tipWriter(workId, coins) {
     const { data, error } = await sb().rpc('tip_writer', { p_work: workId, p_amount: coins });
-    if (error) throw rpcErr(error, 'tipWriter');
+    if (error) {
+      // ทิปตัดเฉพาะเหรียญที่เติมเอง — ถ้ามีเหรียญฟรีอยู่ ให้บอกชัดว่าใช้ทิปไม่ได้ แทนที่จะบอกแค่ "Gold ไม่พอ"
+      if ((error.message || '').includes('INSUFFICIENT_COINS') && (await loadFreeWallet()).balance > 0) {
+        throw appErr('PAY-311', 402);
+      }
+      throw rpcErr(error, 'tipWriter');
+    }
     const row = data as Record<string, unknown>;
+    // tip_writer ตัดเฉพาะเหรียญที่เติมเอง — ยอดที่ UI แสดงต้องรวมเหรียญฟรีที่ยังเหลือ
+    const free = await loadFreeWallet();
     return {
-      balance: Number(row.balance ?? 0),
+      balance: Number(row.balance ?? 0) + free.balance,
       transaction_id: String(row.transaction_id ?? ''),
     };
   },
@@ -2603,7 +2929,6 @@ export const realApi: CoinReaderApi = {
       : [...new Set(input.country_codes.map((c) => c.toUpperCase()).filter((c) => /^[A-Z]{2}$/.test(c)))];
     const { data, error } = await client.rpc('writer_save_work_access', {
       p_work_id: input.work_id,
-      p_require_phone: input.require_phone_verify,
       p_country_mode: mode,
       p_country_codes: codes,
     });
@@ -2615,7 +2940,7 @@ export const realApi: CoinReaderApi = {
         const { data: updated, error: upErr } = await client
           .from('works')
           .update({
-            require_phone_verify: input.require_phone_verify,
+            require_phone_verify: false,
             country_access_mode: mode,
             country_codes: codes,
           })
@@ -2634,37 +2959,6 @@ export const realApi: CoinReaderApi = {
     }
     const cats = await this.listCategories(false).catch(() => []);
     return hydrateWriterWorkCover(mapWriterWork((data ?? {}) as Record<string, unknown>, cats));
-  },
-
-  async verifyReaderPhone(phone) {
-    const client = sb();
-    const { data, error } = await client.rpc('reader_verify_phone', { p_phone: phone });
-    if (error) {
-      const msg = error.message || '';
-      if (/function .*reader_verify_phone/i.test(msg) || msg.includes('PGRST202')) {
-        const { data: auth } = await client.auth.getUser();
-        if (!auth.user) throw appErr('AUTH-003', 401);
-        const clean = phone.replace(/[^0-9+]/g, '').trim();
-        if (clean.length < 9 || clean.length > 20) {
-          throw appErr('VAL-012', 400);
-        }
-        const now = new Date().toISOString();
-        const { error: upErr } = await client
-          .from('profiles')
-          .update({ phone: clean, phone_verified_at: now })
-          .eq('id', auth.user.id);
-        if (upErr) throw toAppError(upErr, { scope: 'verifyReaderPhone' });
-        return { phone: clean, phone_verified_at: now };
-      }
-      if (msg.includes('INVALID_PHONE')) throw appErr('VAL-012', 400);
-      if (msg.includes('LOGIN_REQUIRED')) throw appErr('AUTH-003', 401);
-      throw toAppError(error, { scope: 'verifyReaderPhone' });
-    }
-    const row = (data ?? {}) as { phone?: string; phone_verified_at?: string };
-    return {
-      phone: String(row.phone ?? phone),
-      phone_verified_at: String(row.phone_verified_at ?? new Date().toISOString()),
-    };
   },
 
   async saveWriterWork(input) {
@@ -2717,7 +3011,7 @@ export const realApi: CoinReaderApi = {
       origin: input.origin === 'translation' ? 'translation' : 'original',
       rights_attested: Boolean(input.rights_attested),
       is_example_data: false,
-      require_phone_verify: Boolean(input.require_phone_verify),
+      require_phone_verify: false,
       country_access_mode: input.country_access_mode === 'block' || input.country_access_mode === 'allow'
         ? input.country_access_mode
         : 'none',
@@ -4016,7 +4310,10 @@ export const realApi: CoinReaderApi = {
       code: String(row.code ?? code),
       gold: Number(row.gold ?? 0),
       transaction_id: String(row.transaction_id ?? ''),
-      balance: Number(row.balance ?? 0),
+      balance: spendableBalance(row),
+      free: row.free === true,
+      expires_at: row.expires_at ? String(row.expires_at) : null,
+      expiry_days: row.expiry_days == null ? undefined : Number(row.expiry_days),
     };
   },
 
@@ -4441,6 +4738,9 @@ export const realApi: CoinReaderApi = {
       }
       if (msg.includes('AUTHOR_UNAVAILABLE')) {
         throw appErr('PERM-003', 403);
+      }
+      if (msg.includes('REAUTH_REQUIRED')) {
+        throw appErr('AUTH-017', 401);
       }
       throw toAppError(error, { scope: 'requestPayout' });
     }

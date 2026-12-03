@@ -9,7 +9,9 @@ import {
 import { PillMenu } from '../../components/PillMenu';
 import { PageLoading } from '../../components/PageLoading';
 import { api, isMockMode } from '../../lib/supabase';
-import type { AdminDashboardDay, AdminDashboardMonth, AdminDashboardStats } from '../../lib/api';
+import type {
+  AdminDashboardDay, AdminDashboardMonth, AdminDashboardStats, AdminFreeCoinSummary,
+} from '../../lib/api';
 import type { CategoryIconKey } from '../../lib/types';
 import { CategoryIcon, IconCoin, IconDiamond, IconTrend, IconCash } from '../../components/icons';
 import { useApp } from '../../context/AppContext';
@@ -142,6 +144,7 @@ export function AdminDashboard() {
   const goldIcon = useSiteAsset('currency_gold');
   const diamondIcon = useSiteAsset('currency_diamond');
   const [dash, setDash] = useState<AdminDashboardStats>(EMPTY);
+  const [free, setFree] = useState<AdminFreeCoinSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [catOpen, setCatOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -212,6 +215,15 @@ export function AdminDashboard() {
     })();
     return () => { cancelled = true; };
   }, [useMock]);
+
+  useEffect(() => {
+    if (!api.adminFreeCoinSummary) return;
+    let cancelled = false;
+    api.adminFreeCoinSummary()
+      .then((s) => { if (!cancelled) setFree(s); })
+      .catch(() => { if (!cancelled) setFree(null); });
+    return () => { cancelled = true; };
+  }, []);
 
   useEffect(() => {
     setPaidRange(econGrain === 'month' ? 6 : 30);
@@ -335,6 +347,39 @@ export function AdminDashboard() {
           sub={`ปลดล็อก/ทิป ${(dash.commission_spend ?? 0).toLocaleString('th-TH')} D · ถอนเกินลิมิต ${(dash.commission_payout_fees ?? 0).toLocaleString('th-TH')} D`}
         />
       </div>
+
+      {free && (
+        <>
+          <div className="admin-section-h row-between" style={{ gap: 10, flexWrap: 'wrap' }}>
+            <span>เหรียญฟรี (แยกจากการเงินหลัก · ไม่นับเป็นกำไร)</span>
+            <Link to="/admin/free-coins" className="btn btn-ghost btn-sm">ดูรายละเอียด / ประวัติผู้ใช้</Link>
+          </div>
+          <div className="stat-grid admin-stat-4">
+            <Stat
+              label="แจกเหรียญฟรีไปแล้ว"
+              value={`${free.granted_total.toLocaleString('th-TH')} G`}
+              sub={`${free.granted_users.toLocaleString('th-TH')} คน · หมดอายุ ${free.expiry_days} วันหลังได้รับ`}
+            />
+            <Stat
+              label="ลูกค้าใช้เหรียญฟรีแล้ว"
+              value={`${free.spent_total.toLocaleString('th-TH')} G`}
+              sub={`${free.spent_users.toLocaleString('th-TH')} คน · ${free.spent_count.toLocaleString('th-TH')} รายการ · หมดอายุไป ${free.expired_total.toLocaleString('th-TH')} G · คงเหลือ ${free.outstanding_total.toLocaleString('th-TH')} G`}
+            />
+            <Stat
+              label="ต้นทุนจ่ายครีเอเตอร์ (หักจากกำไร)"
+              value={`${free.creator_cost_total.toLocaleString('th-TH')} D`}
+              icon={diamondIcon}
+              sub="Diamond ที่ครีเอเตอร์ได้จากเหรียญฟรี = เงินจริงที่ต้องจ่าย"
+            />
+            <Stat
+              label="กำไรหลังหักต้นทุนเหรียญฟรี"
+              value={`${free.profit_after_free_cost.toLocaleString('th-TH')}`}
+              icon={diamondIcon}
+              sub={`platform_revenue ${free.platform_revenue_total.toLocaleString('th-TH')} − ต้นทุนครีเอเตอร์ ${free.creator_cost_total.toLocaleString('th-TH')} · ค่าคอมเหรียญฟรี ${free.fee_not_counted_total.toLocaleString('th-TH')} ไม่ถูกนับเป็นรายได้`}
+            />
+          </div>
+        </>
+      )}
 
       <div className="admin-dash-charts">
         <AdminChartCard

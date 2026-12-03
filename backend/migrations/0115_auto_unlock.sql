@@ -230,6 +230,7 @@ declare
   fee numeric(18,2);
   writer numeric(18,2);
   price numeric(18,2);
+  r jsonb;
 begin
   if u is null then raise exception 'LOGIN_REQUIRED'; end if;
 
@@ -245,17 +246,20 @@ begin
 
   select transaction_id into tx from public.unlocks where user_id = u and chapter_id = c.id;
   if found then
-    return jsonb_build_object('transaction_id', tx, 'balance', public.wallet_balance(u), 'replayed', true, 'auto', true);
+    return jsonb_build_object('transaction_id', tx, 'balance', public.wallet_balance(u),
+      'free_balance', public.free_wallet_balance(u), 'replayed', true, 'auto', true);
   end if;
 
   price := round(coalesce(c.coin_price, 0), 2);
   if c.pricing = 'free' or price <= 0 then
-    return jsonb_build_object('free', true, 'balance', public.wallet_balance(u), 'replayed', true);
+    return jsonb_build_object('free', true, 'balance', public.wallet_balance(u),
+      'free_balance', public.free_wallet_balance(u), 'replayed', true);
   end if;
 
   -- Already readable (free, follow, whole-work purchase covering this chapter, owner): nothing to charge.
   if public.can_read_chapter(c.id) then
-    return jsonb_build_object('free', true, 'already', true, 'balance', public.wallet_balance(u), 'replayed', true);
+    return jsonb_build_object('free', true, 'already', true, 'balance', public.wallet_balance(u),
+      'free_balance', public.free_wallet_balance(u), 'replayed', true);
   end if;
 
   if p_expected_price is null or round(p_expected_price, 2) <> price then
@@ -264,23 +268,18 @@ begin
   if p.auto_unlock_limit is not null and p.auto_unlock_spent + price > p.auto_unlock_limit then
     raise exception 'AUTO_LIMIT_REACHED';
   end if;
-  if public.wallet_balance(u) < price then raise exception 'INSUFFICIENT_COINS'; end if;
-
-  fee_bps := public.author_fee_bps(w.author_id);
-  fee := round(price * fee_bps / 10000.0, 2);
-  writer := price - fee;
+  -- เหรียญฟรี (ที่ยังไม่หมดอายุ) + เหรียญที่เติมเอง ต้องพอรวมกัน (ต้องรัน supabase/migrations/20261203150*_free_coins ก่อนไฟล์นี้)
+  perform public.expire_free_coins_for(u);
+  if public.wallet_balance(u) + public.free_wallet_balance(u) < price then
+    raise exception 'INSUFFICIENT_COINS';
+  end if;
 
   insert into public.ledger_transactions(kind, actor_id, auto) values ('chapter_unlock', u, true) returning id into tx;
-  insert into public.coin_ledger(transaction_id, account, user_id, amount)
-  values (tx, 'wallet', u, -price);
-  if writer > 0 then
-    insert into public.coin_ledger(transaction_id, account, author_id, amount)
-    values (tx, 'writer_payable', w.author_id, writer);
-  end if;
-  if fee > 0 then
-    insert into public.coin_ledger(transaction_id, account, amount)
-    values (tx, 'platform_revenue', fee);
-  end if;
+  -- ตัดเหรียญฟรีก่อน แล้วค่อยตัดเหรียญจริง; ค่าคอมส่วนเหรียญฟรีไม่เข้า platform_revenue
+  r := public.spend_gold_for_purchase(u, price, w.author_id, tx, w.id, c.id, 'auto');
+  fee_bps := (r ->> 'fee_bps')::integer;
+  fee := (r ->> 'platform_fee')::numeric;
+  writer := (r ->> 'writer_credit')::numeric;
   insert into public.unlocks(user_id, chapter_id, work_id, transaction_id, source)
   values (u, c.id, w.id, tx, 'chapter');
 
@@ -293,6 +292,7 @@ begin
   return jsonb_build_object(
     'transaction_id', tx,
     'balance', public.wallet_balance(u),
+    'free_balance', public.free_wallet_balance(u),
     'replayed', false,
     'auto', true,
     'fee_bps', fee_bps,

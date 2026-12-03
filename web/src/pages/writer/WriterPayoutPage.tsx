@@ -44,13 +44,12 @@ import {
 import { requireApprovedAuthor } from './WriterLayout';
 import { notifyCode, notifyError } from '../../lib/errors';
 
-const OTP_LEN = 4;
-const OTP_RESEND_SEC = 30;
-
-function newOtpRef() {
-  const n = Math.floor(100000 + Math.random() * 900000);
-  return `RT-${n}`;
-}
+/** รหัสยืนยันถอนเงินส่งทางอีเมล (Supabase Auth) — 6 หลัก */
+const OTP_LEN = 6;
+/** Supabase จำกัดการส่งอีเมลซ้ำ จึงรอ 60 วินาทีก่อนขอใหม่ */
+const OTP_RESEND_SEC = 60;
+/** รหัสสำหรับโหมดทดสอบ (mock) — ตรงกับหน้ายืนยันอีเมล */
+const MOCK_OTP = '123456';
 
 function BankLogo({ name }: { name: string }) {
   const src = bankLogoSrc(name);
@@ -140,7 +139,7 @@ function PayoutModal({
 
 export function WriterPayoutPage() {
   const { author } = useOutletContext<{ author?: AuthorRecord }>();
-  const { refresh, isMock } = useApp();
+  const { refresh, isMock, user } = useApp();
   const gate = requireApprovedAuthor(author);
   const [finance, setFinance] = useState<WriterFinanceInfo | null>(null);
   const [list, setList] = useState<AdminPayoutRow[]>([]);
@@ -156,7 +155,6 @@ export function WriterPayoutPage() {
   const [withdrawKind, setWithdrawKind] = useState<WithdrawKind>('bank');
   const [termsOpen, setTermsOpen] = useState(false);
   const [otp, setOtp] = useState('');
-  const [otpRef, setOtpRef] = useState(() => newOtpRef());
   const [otpCooldown, setOtpCooldown] = useState(0);
 
   async function load() {
@@ -269,12 +267,60 @@ export function WriterPayoutPage() {
     return () => window.clearTimeout(t);
   }, [otpCooldown]);
 
-  function issueOtp(opts?: { toast?: boolean }) {
+  /** ส่งรหัสยืนยันถอนเงินไปยังอีเมลของบัญชี (โหมดทดสอบไม่ส่งจริง ใช้ MOCK_OTP) */
+  async function sendWithdrawOtp(opts?: { toast?: boolean }) {
     setOtp('');
-    setOtpRef(newOtpRef());
-    setOtpCooldown(OTP_RESEND_SEC);
-    if (opts?.toast !== false) {
-      toast.ok('ส่งรหัส OTP แล้ว (โหมดทดสอบ: ใส่เลขใดก็ได้ 4 หลัก)');
+    if (isMock) {
+      setOtpCooldown(OTP_RESEND_SEC);
+      if (opts?.toast !== false) toast.ok(`โหมดทดสอบ: ใช้รหัส ${MOCK_OTP} เพื่อยืนยัน`);
+      return;
+    }
+    if (!user?.email) {
+      notifyCode('AUTH-003');
+      return;
+    }
+    if (!api.requestEmailOtp) {
+      notifyCode('SYS-015');
+      return;
+    }
+    setBusy(true);
+    try {
+      await api.requestEmailOtp(user.email);
+      setOtpCooldown(OTP_RESEND_SEC);
+      if (opts?.toast !== false) toast.ok('ส่งรหัสยืนยันไปที่อีเมลของคุณแล้ว');
+    } catch (err) {
+      notifyError(err, { scope: 'otp' });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** ตรวจรหัสยืนยันก่อนไปขั้นตอนตรวจสอบรายการถอน */
+  async function confirmWithdrawOtp() {
+    if (isMock) {
+      if (otp !== MOCK_OTP) {
+        notifyCode('AUTH-005');
+        return;
+      }
+      setWithdrawStep(3);
+      return;
+    }
+    if (!user?.email) {
+      notifyCode('AUTH-003');
+      return;
+    }
+    if (!api.verifyEmailOtp) {
+      notifyCode('SYS-015');
+      return;
+    }
+    setBusy(true);
+    try {
+      await api.verifyEmailOtp(user.email, otp);
+      setWithdrawStep(3);
+    } catch (err) {
+      notifyError(err, { scope: 'verify_otp' });
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -812,8 +858,8 @@ export function WriterPayoutPage() {
                     }
                     return;
                   }
-                  issueOtp({ toast: false });
                   setWithdrawStep(2);
+                  void sendWithdrawOtp({ toast: false });
                 }}
                 disabled={busy}
               >
@@ -826,11 +872,8 @@ export function WriterPayoutPage() {
         {withdrawStep === 2 && (
           <>
             <div className="wp-note">
-              ยืนยันตัวตนด้วยรหัส OTP ที่ส่งไปยังช่องทางติดต่อในโปรไฟล์ (โหมดทดสอบ: ใส่รหัสใดก็ได้ 4 หลัก)
-            </div>
-            <div className="wp-otp-meta">
-              <span className="muted">เลขอ้างอิง</span>
-              <strong className="wp-otp-ref">{otpRef}</strong>
+              ยืนยันตัวตนด้วยรหัส OTP 6 หลักที่ส่งไปยังอีเมล <strong>{user?.email ?? 'ของบัญชี'}</strong>
+              {isMock && ` (โหมดทดสอบ: ใช้รหัส ${MOCK_OTP})`}
             </div>
             <div className="field">
               <label htmlFor="wp-otp">รหัส OTP</label>
@@ -848,7 +891,7 @@ export function WriterPayoutPage() {
                   type="button"
                   className="btn btn-ghost btn-sm"
                   disabled={busy || otpCooldown > 0}
-                  onClick={() => issueOtp()}
+                  onClick={() => { void sendWithdrawOtp(); }}
                 >
                   <IconRefresh size={16} />
                   <span>
@@ -863,7 +906,7 @@ export function WriterPayoutPage() {
                 type="button"
                 className="btn btn-primary"
                 disabled={busy || otp.length < OTP_LEN}
-                onClick={() => setWithdrawStep(3)}
+                onClick={() => { void confirmWithdrawOtp(); }}
               >
                 ถัดไป
               </button>

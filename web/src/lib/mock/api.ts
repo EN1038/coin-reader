@@ -1708,7 +1708,7 @@ export const mockApi: CoinReaderApi = {
         status: prev?.status ?? 'pending_review',
         free_episode_count: input.free_episode_count,
         cover_url: input.cover_data_url ?? undefined,
-        require_phone_verify: Boolean(input.require_phone_verify),
+        require_phone_verify: false,
         country_access_mode: input.country_access_mode === 'block' || input.country_access_mode === 'allow'
           ? input.country_access_mode
           : 'none',
@@ -1735,7 +1735,7 @@ export const mockApi: CoinReaderApi = {
       : 'none';
     const saved = mockDb.saveWriterWork({
       ...w,
-      require_phone_verify: input.require_phone_verify,
+      require_phone_verify: false,
       country_access_mode: mode,
       country_codes: mode === 'none' ? [] : input.country_codes,
     });
@@ -1745,18 +1745,6 @@ export const mockApi: CoinReaderApi = {
       chapter_count: mockDb.listWriterChapters(saved.id).length,
       cover_path: null,
     };
-  },
-
-  async verifyReaderPhone(phone) {
-    const u = requireUser();
-    const clean = phone.replace(/[^0-9+]/g, '').trim();
-    if (clean.length < 9 || clean.length > 20) {
-      throw appErr('VAL-012', 400);
-    }
-    const now = new Date().toISOString();
-    const next = { ...u, phone: clean, phone_verified_at: now };
-    mockDb.setUser(next);
-    return { phone: clean, phone_verified_at: now };
   },
 
   async listWriterChapters(workId) {

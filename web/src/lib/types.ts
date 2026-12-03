@@ -166,14 +166,12 @@ export interface SaveWriterWorkInput {
   cover_data_url?: string | null;
   /** Keep existing cover when editing without new file */
   keep_cover?: boolean;
-  require_phone_verify?: boolean;
   country_access_mode?: CountryAccessMode;
   country_codes?: string[];
 }
 
 export interface SaveWriterWorkAccessInput {
   work_id: string;
-  require_phone_verify: boolean;
   country_access_mode: CountryAccessMode;
   country_codes: string[];
 }
@@ -421,6 +419,25 @@ export interface WalletInfo {
   diamond: number;
   /** Alias of gold — kept for older call sites */
   balance: number;
+  /**
+   * ส่วนของ gold ที่เป็นเหรียญฟรี (แจกจากโค้ด หมดอายุได้) — gold = เหรียญที่เติมเอง + เหรียญฟรี
+   * ใช้ทิปไม่ได้ ใช้ได้เฉพาะปลดล็อกตอน/ซื้อทั้งเรื่อง
+   */
+  free_gold?: number;
+  /** วันหมดอายุของล็อตเหรียญฟรีที่ใกล้ที่สุด */
+  free_expires_at?: string | null;
+}
+
+/** ล็อตเหรียญฟรีของผู้ใช้ (หน้ากระเป๋าเหรียญ) */
+export interface FreeCoinLot {
+  id: string;
+  source_ref: string;
+  amount: number;
+  remaining: number;
+  expired_amount: number;
+  granted_at: string;
+  expires_at: string;
+  status: 'active' | 'used' | 'expired';
 }
 
 export type ApiErrorCode =
