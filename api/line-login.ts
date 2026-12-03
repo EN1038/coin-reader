@@ -128,6 +128,17 @@ interface LineProfile {
   name: string;
 }
 
+/** สรุป error ที่ LINE ตอบกลับ (error / error_description เท่านั้น — ไม่มี token/secret) สำหรับ log */
+async function lineErrorSummary(res: Response): Promise<string> {
+  const text = await res.text().catch(() => '');
+  try {
+    const j = JSON.parse(text) as { error?: unknown; error_description?: unknown };
+    return `${String(j.error ?? '')} ${String(j.error_description ?? '')}`.trim().slice(0, 200);
+  } catch {
+    return text.replace(/\s+/g, ' ').slice(0, 120);
+  }
+}
+
 async function exchange(cfg: Cfg, code: string, nonce: string): Promise<LineProfile | null> {
   const tokenRes = await fetch('https://api.line.me/oauth2/v2.1/token', {
     method: 'POST',
@@ -140,9 +151,15 @@ async function exchange(cfg: Cfg, code: string, nonce: string): Promise<LineProf
       client_secret: cfg.channelSecret,
     }),
   });
-  if (!tokenRes.ok) return null;
+  if (!tokenRes.ok) {
+    console.error('[line-login] token exchange failed', tokenRes.status, await lineErrorSummary(tokenRes));
+    return null;
+  }
   const tok = (await tokenRes.json()) as { id_token?: string };
-  if (!tok.id_token) return null;
+  if (!tok.id_token) {
+    console.error('[line-login] token response has no id_token');
+    return null;
+  }
 
   // ให้ LINE ตรวจลายเซ็น/อายุ/aud/nonce ของ id_token ให้ (ไม่ต้องจัดการ JWKS เอง)
   const verRes = await fetch('https://api.line.me/oauth2/v2.1/verify', {
@@ -150,9 +167,19 @@ async function exchange(cfg: Cfg, code: string, nonce: string): Promise<LineProf
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ id_token: tok.id_token, client_id: cfg.channelId, nonce }),
   });
-  if (!verRes.ok) return null;
+  if (!verRes.ok) {
+    console.error('[line-login] id_token verify failed', verRes.status, await lineErrorSummary(verRes));
+    return null;
+  }
   const claims = (await verRes.json()) as { sub?: string; name?: string; aud?: string; nonce?: string };
-  if (!claims.sub || claims.aud !== cfg.channelId || claims.nonce !== nonce) return null;
+  if (!claims.sub || claims.aud !== cfg.channelId || claims.nonce !== nonce) {
+    console.error('[line-login] id_token claims mismatch', {
+      hasSub: Boolean(claims.sub),
+      audMatches: claims.aud === cfg.channelId,
+      nonceMatches: claims.nonce === nonce,
+    });
+    return null;
+  }
   return { sub: claims.sub, name: String(claims.name ?? '') };
 }
 
@@ -162,17 +189,30 @@ async function callback(req: Request): Promise<Response> {
 
   const q = new URL(req.url).searchParams;
   const state = await verifyLineState(q.get('state') || '', cfg.stateSecret);
-  if (!state) return redirectBack(cfg, { error: 'state', c: '', x: '/' });
+  if (!state) {
+    console.error('[line-login] state rejected (bad signature, expired, or LINE_STATE_SECRET changed)');
+    return redirectBack(cfg, { error: 'state', c: '', x: '/' });
+  }
 
   const back = { c: state.c, x: state.x };
-  if (q.get('error')) return redirectBack(cfg, { error: 'cancelled', ...back });
+  if (q.get('error')) {
+    console.warn('[line-login] LINE returned error to callback', q.get('error'));
+    return redirectBack(cfg, { error: 'cancelled', ...back });
+  }
   const code = q.get('code') || '';
-  if (!code) return redirectBack(cfg, { error: 'cancelled', ...back });
-  if (!(await loginEnabled())) return redirectBack(cfg, { error: 'disabled', ...back });
+  if (!code) {
+    console.warn('[line-login] callback has no code');
+    return redirectBack(cfg, { error: 'cancelled', ...back });
+  }
+  if (!(await loginEnabled())) {
+    console.warn('[line-login] login disabled by admin setting');
+    return redirectBack(cfg, { error: 'disabled', ...back });
+  }
 
   try {
     const profile = await exchange(cfg, code, state.n);
     if (!profile) return redirectBack(cfg, { error: 'exchange', ...back });
+    console.info('[line-login] exchange ok', { mode: state.m, hasUser: Boolean(state.u) });
 
     // ── ผูกกับบัญชีที่ล็อกอินอยู่ ──
     if (state.m === 'link' && state.u) {
