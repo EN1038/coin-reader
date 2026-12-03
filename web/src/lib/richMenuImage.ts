@@ -60,6 +60,11 @@ function fitFont(ctx: CanvasRenderingContext2D, text: string, maxWidth: number, 
   return min;
 }
 
+/** ปุ่มนี้แสดงไอคอน + ชื่อบนรูปเมนูหรือไม่ — ค่าเริ่มต้น "ซ่อน" (เปิดได้ทีละปุ่มด้วย show_label) */
+export function menuShowsLabel(b: Pick<LineMenuButton, 'show_label'>): boolean {
+  return b.show_label === true;
+}
+
 /** วาดรูปเต็มกรอบแบบ cover (ครอปกลาง ไม่บิดสัดส่วน) */
 function drawCover(ctx: CanvasRenderingContext2D, img: ImageBitmap, x: number, y: number, w: number, h: number) {
   const scale = Math.max(w / img.width, h / img.height);
@@ -103,18 +108,24 @@ export function drawRichMenu(
     ctx.fill();
 
     const img = images[i];
+    const showLabel = menuShowsLabel(b);
     if (img) {
       ctx.save();
       roundRect(ctx, cardX, cardY, cardW, cardH, 56);
       ctx.clip();
       drawCover(ctx, img, cardX, cardY, cardW, cardH);
-      const shade = ctx.createLinearGradient(0, cardY, 0, cardY + cardH);
-      shade.addColorStop(0, 'rgba(0,0,0,0.12)');
-      shade.addColorStop(1, 'rgba(0,0,0,0.55)');
-      ctx.fillStyle = shade;
-      ctx.fillRect(cardX, cardY, cardW, cardH);
+      // เงาเข้มช่วยให้ตัวอักษรอ่านง่าย — ไม่ใส่เมื่อซ่อนไอคอน/ชื่อ (รูปสะอาดตามต้นฉบับ)
+      if (showLabel) {
+        const shade = ctx.createLinearGradient(0, cardY, 0, cardY + cardH);
+        shade.addColorStop(0, 'rgba(0,0,0,0.12)');
+        shade.addColorStop(1, 'rgba(0,0,0,0.55)');
+        ctx.fillStyle = shade;
+        ctx.fillRect(cardX, cardY, cardW, cardH);
+      }
       ctx.restore();
     }
+
+    if (!showLabel) return;
 
     // ไอคอนกลางช่องด้านบน
     const iconSize = 230;

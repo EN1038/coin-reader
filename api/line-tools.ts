@@ -80,6 +80,23 @@ async function lineFetch(
   return { ok: res.ok, status: res.status, data };
 }
 
+/** สรุปข้อความผิดพลาดที่ LINE ตอบกลับ (message + details) เพื่อแสดงแอดมิน — ไม่มีข้อมูลลับ ตัดความยาว */
+function lineDetail(data: Record<string, unknown>): string {
+  const parts: string[] = [];
+  if (typeof data.message === 'string' && data.message) parts.push(data.message);
+  if (Array.isArray(data.details)) {
+    for (const d of data.details.slice(0, 5)) {
+      if (!d || typeof d !== 'object') continue;
+      const o = d as Record<string, unknown>;
+      const p = [typeof o.property === 'string' ? o.property : '', typeof o.message === 'string' ? o.message : '']
+        .filter(Boolean)
+        .join(': ');
+      if (p) parts.push(p);
+    }
+  }
+  return parts.join(' | ').slice(0, 300);
+}
+
 function b64ToBytes(b64: string): Uint8Array {
   const bin = atob(b64);
   const out = new Uint8Array(bin.length);
@@ -167,7 +184,7 @@ async function adminSyncMenu(body: { image_base64?: unknown }): Promise<Response
     contentType: 'application/json',
   });
   const newId = String(created.data.richMenuId ?? '');
-  if (!created.ok || !newId) return json(502, { error: 'LINE_API_FAILED', step: 'create', status: created.status });
+  if (!created.ok || !newId) return json(502, { error: 'LINE_API_FAILED', step: 'create', status: created.status, detail: lineDetail(created.data) });
 
   const cleanup = () =>
     lineFetch(token, `https://api.line.me/v2/bot/richmenu/${encodeURIComponent(newId)}`, { method: 'DELETE' });
@@ -179,7 +196,7 @@ async function adminSyncMenu(body: { image_base64?: unknown }): Promise<Response
   );
   if (!uploaded.ok) {
     await cleanup();
-    return json(502, { error: 'LINE_API_FAILED', step: 'upload', status: uploaded.status });
+    return json(502, { error: 'LINE_API_FAILED', step: 'upload', status: uploaded.status, detail: lineDetail(uploaded.data) });
   }
 
   const setDefault = await lineFetch(
@@ -189,7 +206,7 @@ async function adminSyncMenu(body: { image_base64?: unknown }): Promise<Response
   );
   if (!setDefault.ok) {
     await cleanup();
-    return json(502, { error: 'LINE_API_FAILED', step: 'default', status: setDefault.status });
+    return json(502, { error: 'LINE_API_FAILED', step: 'default', status: setDefault.status, detail: lineDetail(setDefault.data) });
   }
 
   // เมนูเดิม (ถ้ามี) ลบทิ้ง ไม่ให้สะสมจนเต็มโควตา

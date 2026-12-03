@@ -1,6 +1,6 @@
 import { ApiError, type ApiErrorCode } from '../types';
 import { appErrorFromResponse, extractToken, isCode, toAppError } from '../errors/translate';
-import { appErr } from '../errors/AppError';
+import { AppError, appErr } from '../errors/AppError';
 import { newLineClientNonce } from '../lineClient';
 import { saveGoogleNext } from '../googleLogin';
 import type {
@@ -491,7 +491,23 @@ async function lineApi<T = Record<string, unknown>>(path: string, body: unknown,
   } catch (e) {
     throw toAppError(e, { scope });
   }
-  if (!res.ok) throw await appErrorFromResponse(res, { scope });
+  if (!res.ok) {
+    // LINE ปฏิเสธคำสั่ง: แสดงเหตุผลที่ LINE ตอบกลับมา (เช่น property ไหนไม่ผ่าน) แทนข้อความกว้าง ๆ
+    let body: Record<string, unknown> = {};
+    try { body = (await res.clone().json()) as Record<string, unknown>; } catch { /* ไม่ใช่ JSON */ }
+    if (body.error === 'LINE_API_FAILED' && typeof body.detail === 'string' && body.detail) {
+      throw new AppError('ADM-034', {
+        raw: { source: 'http', rawCode: 'LINE_API_FAILED', rawStatus: res.status },
+        params: {
+          step: String(body.step ?? ''),
+          status: Number(body.status ?? 0),
+          detail: body.detail,
+        },
+        scope,
+      });
+    }
+    throw await appErrorFromResponse(res, { scope });
+  }
   return (await res.json()) as T;
 }
 
@@ -529,6 +545,7 @@ function mapLineSettings(data: unknown): LineSettings {
       color: String(b.color ?? '#2f6fed'),
       ...(b.icon ? { icon: String(b.icon) } : {}),
       bg_image: b.bg_image ? String(b.bg_image) : null,
+      ...(typeof b.show_label === 'boolean' ? { show_label: b.show_label } : {}),
     })),
     menu_chat_bar_text: String(r.menu_chat_bar_text ?? 'เมนู'),
     menu_bg: String(r.menu_bg ?? '#14142b'),
