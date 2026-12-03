@@ -42,6 +42,7 @@ import {
   drawRichMenu,
   ensureMenuFonts,
   iconKeyFor,
+  menuShowsLabel,
 } from '../../lib/richMenuImage';
 import { api } from '../../lib/supabase';
 
@@ -596,6 +597,7 @@ function MenuTab({ settings, onSaved }: { settings: LineSettings; onSaved: (s: L
         color: b.color,
         icon: iconKeyFor(b),
         bg_image: b.bg_image ?? null,
+        show_label: menuShowsLabel(b),
       })),
       menu_chat_bar_text: chatBar.trim(),
       menu_bg: bg,
@@ -813,6 +815,20 @@ function MenuTab({ settings, onSaved }: { settings: LineSettings; onSaved: (s: L
                   </button>
                 </div>
               )}
+            </div>
+            <div className="row-between" style={{ gap: 12, alignItems: 'center' }}>
+              <div>
+                <div style={{ fontWeight: 600, fontSize: 13 }}>แสดงไอคอนและชื่อปุ่มบนรูป</div>
+                <div className="muted" style={{ fontSize: 12 }}>
+                  ปิดอยู่ = รูปเมนูไม่มีตัวอักษรและไอคอน (ชื่อปุ่มด้านบนยังใช้เป็นข้อความของ LINE)
+                </div>
+              </div>
+              <Switch
+                checked={menuShowsLabel(b)}
+                onChange={(v) => update(i, { show_label: v })}
+                disabled={!can}
+                aria-label={`แสดงไอคอนและชื่อปุ่มที่ ${i + 1} บนรูป`}
+              />
             </div>
           </div>
         ))}

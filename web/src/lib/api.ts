@@ -938,6 +938,8 @@ export interface LineMenuButton {
   icon?: string;
   /** รูปพื้นหลังปุ่ม (พาธในบักเก็ต line-menu เช่น btn/xxx.jpg) · null/ไม่ระบุ = ใช้สีปุ่ม */
   bg_image?: string | null;
+  /** แสดงไอคอน + ชื่อปุ่มบนรูปเมนู · true = แสดง · ไม่ระบุ/false = ซ่อน (ชื่อปุ่ม label ยังใช้เป็นข้อความของ LINE) */
+  show_label?: boolean;
 }
 
 export interface LineAutoReply {
