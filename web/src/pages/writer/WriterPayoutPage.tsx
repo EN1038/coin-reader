@@ -44,6 +44,7 @@ import {
   IconX,
 } from '../../components/icons';
 import { requireApprovedAuthor } from './WriterLayout';
+import { PayoutIdentitySection } from './PayoutIdentitySection';
 import { notifyCode, notifyError } from '../../lib/errors';
 
 /** รหัสยืนยันถอนเงินส่งทางอีเมล (Supabase Auth) — 6 หลัก */
@@ -414,7 +415,11 @@ export function WriterPayoutPage() {
       refresh();
     } catch (err) {
       const code = errMessage(err);
-      if (code.includes('PAYOUT_PROFILE_REQUIRED')) {
+      if (code.includes('PAYOUT_IDENTITY_REQUIRED')) {
+        notifyCode('PAY-213');
+        setWithdrawOpen(false);
+        openSettings();
+      } else if (code.includes('PAYOUT_PROFILE_REQUIRED')) {
         notifyCode('VAL-165');
         setWithdrawOpen(false);
         openSettings();
@@ -972,7 +977,7 @@ export function WriterPayoutPage() {
           <span className="wp-bank-hero-ic" aria-hidden><IconSettings size={20} /></span>
           <div className="wp-bank-hero-copy">
             <strong>ต้องบันทึกข้อมูลการถอนก่อน จึงจะแจ้งถอนได้</strong>
-            <p>ขอข้อมูลเท่าที่จำเป็นเพื่อปกป้องความเป็นส่วนตัว · ไม่ต้องแนบบัตรประชาชนหรือสมุดบัญชี</p>
+            <p>ขอข้อมูลเท่าที่จำเป็นเพื่อปกป้องความเป็นส่วนตัว · ไม่เก็บเลขบัตรประชาชน · ต้องยืนยันตัวตนก่อนถอนเงิน</p>
           </div>
         </div>
 
@@ -1107,6 +1112,7 @@ export function WriterPayoutPage() {
             {busy ? 'กำลังบันทึก…' : 'บันทึกข้อมูลการถอน'}
           </button>
         </div>
+        <PayoutIdentitySection />
       </PayoutModal>
       <PayoutModal
         open={termsOpen}
@@ -1118,7 +1124,8 @@ export function WriterPayoutPage() {
           <ul>
             <li>ข้อมูลบัญชี/วอลเล็ตต้องเป็นของเจ้าของบัญชี Creator เท่านั้น</li>
             <li>แพลตฟอร์มโอนตามช่องทางที่ระบุหลังแอดมินอนุมัติ</li>
-            <li>ไม่ต้องแนบเอกสารเพิ่ม · ข้อมูลบัญชี/วอลเล็ตใช้เพื่อการโอนเงินเท่านั้นและไม่เผยแพร่สาธารณะ</li>
+            <li>ต้องยืนยันตัวตนด้วยสำเนาบัตรประชาชน สำเนาสมุดบัญชี และรูปเซ็นรับรองสำเนาก่อนขอถอนเงิน · เอกสารใช้เพื่อยืนยันตัวตนกับ Stock Comic เท่านั้น ไม่เผยแพร่สาธารณะ</li>
+            <li>ข้อมูลบัญชี/วอลเล็ตใช้เพื่อการโอนเงินเท่านั้นและไม่เผยแพร่สาธารณะ</li>
             <li>หากข้อมูลไม่ถูกต้องหรือมีข้อสงสัย แพลตฟอร์มอาจปฏิเสธหรือระงับการถอน</li>
             <li>การใช้งานต่อเนื่องถือว่ายอมรับเงื่อนไขฉบับล่าสุดของระบบถอนเงิน</li>
           </ul>

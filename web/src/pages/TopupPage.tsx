@@ -10,11 +10,14 @@ import { TopupCycleBar } from '../components/TopupCycleBar';
 import { useApp } from '../context/AppContext';
 import { useSiteAsset } from '../context/SiteAssetsContext';
 import { toast } from '../components/Toast';
-import { IconDownload, IconUpload } from '../components/icons';
+import { IconDownload, IconUpload, IconX } from '../components/icons';
 import { TextInput } from '../components/TextInput';
 import { downloadQrImage, qrFilename } from '../lib/qrImage';
 import { prepareSlipImage } from '../lib/slipImage';
 import {
+  CUSTOM_TOPUP_MAX_THB,
+  CUSTOM_TOPUP_MIN_THB,
+  CUSTOM_TOPUP_PACK_ID,
   clearPendingOmiseTopup,
   createOmisePromptPayCharge,
   loadPendingOmiseTopup,
@@ -52,6 +55,16 @@ function fakeQr(seed: string): string {
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
 
+/** ค่า selected ของการ์ด "กำหนดยอดเอง" (ไม่ใช่ id ในฐานข้อมูล) */
+const CUSTOM_SELECT = '__custom__';
+
+/** คืนจำนวนบาทเต็มที่อยู่ในช่วงที่เติมได้ ไม่ก็ null */
+function parseCustomAmount(raw: string): number | null {
+  if (!/^\d+$/.test(raw)) return null;
+  const n = Number(raw);
+  return n >= CUSTOM_TOPUP_MIN_THB && n <= CUSTOM_TOPUP_MAX_THB ? n : null;
+}
+
 type LiveCharge = {
   paymentId: string;
   chargeId: string;
@@ -73,6 +86,8 @@ export function TopupPage() {
   const [packs, setPacks] = useState<CoinPack[]>([]);
   const [packsLoaded, setPacksLoaded] = useState(false);
   const [selected, setSelected] = useState('');
+  /** ยอดบาทที่ผู้ใช้กรอกเอง (เฉพาะตอน selected === CUSTOM_SELECT) */
+  const [customAmount, setCustomAmount] = useState('');
   const [slipName, setSlipName] = useState('');
   const [slipUrl, setSlipUrl] = useState('');
   const [busy, setBusy] = useState(false);
@@ -121,6 +136,24 @@ export function TopupPage() {
 
   useEffect(() => () => stopPoll(), []);
 
+  /** ล้าง QR เดิมเมื่อเปลี่ยนยอด/แพ็ก (ทำเหมือนการกดเลือกแพ็ก) */
+  function resetLiveForSelection() {
+    stopPoll();
+    setLive(null);
+    setQrExpired(false);
+    clearPendingOmiseTopup();
+  }
+
+  /** กู้การเลือกจาก QR ที่ค้างอยู่ — ถ้าเป็นยอดอิสระให้กรอกยอดเดิมกลับเข้าช่อง */
+  function restoreSelection(packId: string, amountThb: number) {
+    if (packId === CUSTOM_TOPUP_PACK_ID) {
+      setCustomAmount(String(amountThb));
+      setSelected(CUSTOM_SELECT);
+    } else {
+      setSelected(packId);
+    }
+  }
+
   // Countdown: min(Omise expires_at, createdAt + 15m) — never show ~24h leftovers
   useEffect(() => {
     if (!live) {
@@ -160,6 +193,7 @@ export function TopupPage() {
       setPacks(active);
       setPacksLoaded(true);
       setSelected((prev) => {
+        if (prev === CUSTOM_SELECT) return prev;
         if (prev && active.some((p) => p.id === prev)) return prev;
         return active.find((p) => p.coins === 300)?.id ?? active[0]?.id ?? '';
       });
@@ -204,7 +238,7 @@ export function TopupPage() {
 
         const pendingCreated = pending.createdAt || pending.savedAt || new Date().toISOString();
         if (effectiveQrDeadlineMs(pending.expiresAt, pendingCreated) <= Date.now()) {
-          setSelected(pending.packId);
+          restoreSelection(pending.packId, pending.amountThb);
           setLive({
             paymentId: pending.paymentId,
             chargeId: pending.chargeId,
@@ -240,7 +274,7 @@ export function TopupPage() {
           });
           return;
         }
-        setSelected(pending.packId);
+        restoreSelection(pending.packId, pending.amountThb);
         const next: LiveCharge = {
           paymentId: restored.payment_id,
           chargeId: restored.charge_id || pending.chargeId,
@@ -282,7 +316,21 @@ export function TopupPage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps -- restore once per session user
   }, [authLoading, user, omisePath]);
 
-  const pack = packs.find((p) => p.id === selected);
+  const customThb = parseCustomAmount(customAmount);
+  const customPack: CoinPack | null = customThb == null ? null : ({
+    id: CUSTOM_TOPUP_PACK_ID,
+    name: 'เติมตามจำนวน',
+    coins: customThb,
+    bonus_coins: 0,
+    bonus_claim_limit: 0,
+    bonus_eligible: false,
+    amount_thb: customThb,
+    active: true,
+  } as CoinPack);
+  // แพ็กที่ใช้งานจริง: แพ็กจาก CMS หรือยอดอิสระที่กรอกครบช่วงแล้ว
+  const pack = selected === CUSTOM_SELECT
+    ? (customPack ?? undefined)
+    : packs.find((p) => p.id === selected);
   const mockQr = pack && mockPath ? fakeQr(`${ref}-${pack.amount_thb}`) : '';
 
   function onSlip(file: File | undefined) {
@@ -413,6 +461,7 @@ export function TopupPage() {
     try {
       const created = await createOmisePromptPayCharge({
         packId: pack.id,
+        customAmountThb: selected === CUSTOM_SELECT ? pack.amount_thb : undefined,
         clientRequestId,
       });
       if (created.already_paid) {
@@ -471,6 +520,18 @@ export function TopupPage() {
     } finally {
       setBusy(false);
     }
+  }
+
+  /**
+   * ยกเลิก QR ที่รอจ่ายอยู่ เพื่อเลือกยอดใหม่
+   * ฝั่งเซิร์ฟเวอร์ไม่ได้ยกเลิกรายการเดิม (ต้องคงสถานะ pending ไว้ให้ webhook เติม Gold ได้ถ้ามีการจ่ายแล้ว)
+   */
+  function cancelLiveQr() {
+    stopPoll();
+    setLive(null);
+    setQrExpired(false);
+    clearPendingOmiseTopup();
+    toast.info('ยกเลิก QR แล้ว เลือกแพ็กใหม่ได้เลย');
   }
 
   async function payMock() {
@@ -599,7 +660,61 @@ export function TopupPage() {
                     <div className="baht">{pk.amount_thb.toLocaleString('th-TH')} บาท</div>
                   </button>
                 ))}
+                {omisePath && (
+                  <button
+                    type="button"
+                    className={`pack${selected === CUSTOM_SELECT ? ' on' : ''}`}
+                    disabled={(waitingPay && !qrExpired) || busy}
+                    onClick={() => {
+                      if ((waitingPay && !qrExpired) || busy) return;
+                      if (selected !== CUSTOM_SELECT) {
+                        setSelected(CUSTOM_SELECT);
+                        resetLiveForSelection();
+                      }
+                    }}
+                  >
+                    <div className="pack-copy">
+                      <div className="pack-name">กำหนดยอดเอง</div>
+                      <div className="amt">
+                        {customThb != null
+                          ? <CoinAmount value={customThb} size={22} />
+                          : <span className="muted">—</span>}
+                      </div>
+                    </div>
+                    <div className="baht">
+                      {customThb != null
+                        ? `${customThb.toLocaleString('th-TH')} บาท`
+                        : `${CUSTOM_TOPUP_MIN_THB.toLocaleString('th-TH')}–${CUSTOM_TOPUP_MAX_THB.toLocaleString('th-TH')} บาท`}
+                    </div>
+                  </button>
+                )}
               </div>
+              {omisePath && selected === CUSTOM_SELECT && (
+                <div style={{ maxWidth: 520, margin: '12px auto 0', display: 'grid', gap: 6 }}>
+                  <TextInput
+                    id="topup-custom-amount"
+                    inputMode="numeric"
+                    value={customAmount}
+                    placeholder={`ใส่จำนวนบาท ${CUSTOM_TOPUP_MIN_THB}–${CUSTOM_TOPUP_MAX_THB.toLocaleString('th-TH')}`}
+                    maxLength={5}
+                    disabled={(waitingPay && !qrExpired) || busy}
+                    aria-label="จำนวนเงินที่ต้องการเติม (บาท)"
+                    onChange={(e) => {
+                      const digits = e.target.value.replace(/\D/g, '');
+                      setCustomAmount(digits);
+                      if (live) resetLiveForSelection();
+                    }}
+                  />
+                  <p className="fine-print" style={{ margin: 0 }}>
+                    1 บาท = 1 Gold · ไม่มีโบนัสแพ็ก · ยอดนับเข้าหลอดโบนัสเติมเหมือนแพ็กปกติ
+                  </p>
+                  {customAmount !== '' && customThb == null && (
+                    <p className="fine-print" style={{ margin: 0 }}>
+                      กรอกเป็นจำนวนเต็ม {CUSTOM_TOPUP_MIN_THB}–{CUSTOM_TOPUP_MAX_THB.toLocaleString('th-TH')} บาท
+                    </p>
+                  )}
+                </div>
+              )}
               <p className="fine-print">
                 ค่าที่แสดงมาจาก CMS · ยอดฐานนับเข้าหลอดโบนัส · โบนัสแพ็กเครดิตแยก (ไม่นับหลอด)
               </p>
@@ -672,6 +787,17 @@ export function TopupPage() {
                         ? 'โหมดทดสอบ Omise — สแกนแอปธนาคารจริงจะไม่ตัดเงิน ให้ไปที่ Omise Dashboard → Charges → Actions → Mark as successful'
                         : 'รอการชำระจากแอปธนาคาร… หน้านี้จะอัปเดตเองเมื่อสำเร็จ'}
                     </p>
+                  )}
+                  {omisePath && live && !qrExpired && (
+                    <div style={{ marginTop: 12, display: 'grid', gap: 6, justifyItems: 'center' }}>
+                      <p className="muted" style={{ fontSize: 13, margin: 0, textAlign: 'center' }}>
+                        ต้องการเปลี่ยนยอด? ยกเลิก QR นี้แล้วเลือกแพ็กใหม่ · ถ้าสแกนจ่ายด้วย QR เดิมไปแล้ว Gold จะเข้าตามยอดเดิมอัตโนมัติ
+                      </p>
+                      <button type="button" className="btn btn-ghost btn-sm" onClick={cancelLiveQr}>
+                        <IconX size={16} />
+                        <span>ยกเลิก QR นี้</span>
+                      </button>
+                    </div>
                   )}
                   {mockPath && (
                     <>
@@ -746,7 +872,7 @@ export function TopupPage() {
                       : waitingPay && !qrExpired
                         ? 'รอชำระเงิน…'
                         : !pack
-                          ? 'เลือกแพ็ก'
+                          ? (selected === CUSTOM_SELECT ? 'ระบุยอดที่ต้องการ' : 'เลือกแพ็ก')
                           : qrExpired || live
                             ? `สร้าง QR ใหม่ ${pack.amount_thb} บาท`
                             : `สร้าง QR PromptPay ${pack.amount_thb} บาท`}

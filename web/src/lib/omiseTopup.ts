@@ -114,14 +114,28 @@ type PrepareRow = {
   replayed?: boolean;
 };
 
+/** แพ็กตัวแทนของยอดเติมอิสระ (ตรงกับ migration 20261203190000) */
+export const CUSTOM_TOPUP_PACK_ID = '00000000-0000-4000-8000-00000000c0c1';
+export const CUSTOM_TOPUP_MIN_THB = 20;
+export const CUSTOM_TOPUP_MAX_THB = 10000;
+
 /** Prepare pending payment via Supabase RPC (same auth path as wallet/packs). */
-async function prepareTopup(packId: string, clientRequestId: string): Promise<PrepareRow> {
+async function prepareTopup(
+  packId: string,
+  clientRequestId: string,
+  customAmountThb?: number,
+): Promise<PrepareRow> {
   const sb = getSupabase();
   if (!sb) throw clientErr('SYS-001', 'SUPABASE_UNAVAILABLE');
-  const { data, error } = await sb.rpc('omise_prepare_topup', {
-    p_pack: packId,
-    p_client_request_id: clientRequestId,
-  });
+  const { data, error } = customAmountThb != null
+    ? await sb.rpc('omise_prepare_custom_topup', {
+      p_amount_thb: customAmountThb,
+      p_client_request_id: clientRequestId,
+    })
+    : await sb.rpc('omise_prepare_topup', {
+      p_pack: packId,
+      p_client_request_id: clientRequestId,
+    });
   if (error) throw toAppError(error, { scope: 'topup' });
   const row = data as PrepareRow;
   if (!row?.payment_id) throw clientErr('PAY-109', 'PREPARE_FAILED');
@@ -194,10 +208,12 @@ async function fetchCreateCharge(paymentId: string, packId: string, clientReques
 }
 
 export async function createOmisePromptPayCharge(input: {
+  /** แพ็กที่เลือก — ถ้าใส่ customAmountThb จะใช้ยอดนี้แทนแพ็ก (เติมตามจำนวน) */
   packId: string;
+  customAmountThb?: number;
   clientRequestId: string;
 }): Promise<OmiseCreateChargeResult> {
-  const prepared = await prepareTopup(input.packId, input.clientRequestId);
+  const prepared = await prepareTopup(input.packId, input.clientRequestId, input.customAmountThb);
 
   if (prepared.status === 'successful') {
     return {

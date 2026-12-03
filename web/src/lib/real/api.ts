@@ -3,7 +3,16 @@ import { appErrorFromResponse, extractToken, isCode, toAppError } from '../error
 import { appErr } from '../errors/AppError';
 import { newLineClientNonce } from '../lineClient';
 import { saveGoogleNext } from '../googleLogin';
-import type { AdminEmailStatus, CoinReaderApi, LineAdminStatus, LineSettings } from '../api';
+import type {
+  AdminAuthorIdentity,
+  AdminEmailStatus,
+  CoinReaderApi,
+  LineAdminStatus,
+  LineSettings,
+  PayoutDocKind,
+  WriterPayoutIdentity,
+  WriterPayoutIdentityInput,
+} from '../api';
 import { getSupabase } from '../supabase';
 import type {
   Work, Chapter, ChapterContent, CoinPack, SessionUser,
@@ -618,6 +627,21 @@ async function enforceDeviceOrSignOut(): Promise<void> {
     // Migration not applied yet — do not block login
     console.warn('register_user_device skipped', e);
   }
+}
+
+function mapPayoutIdentity(raw: unknown): WriterPayoutIdentity {
+  const r = (raw ?? {}) as Record<string, unknown>;
+  return {
+    complete: Boolean(r.complete),
+    legal_name: String(r.legal_name ?? ''),
+    birth_date: r.birth_date ? String(r.birth_date) : null,
+    phone: String(r.phone ?? ''),
+    address: String(r.address ?? ''),
+    has_id_card: Boolean(r.has_id_card),
+    has_bank_book: Boolean(r.has_bank_book),
+    has_signed_copy: Boolean(r.has_signed_copy),
+    submitted_at: r.submitted_at ? String(r.submitted_at) : null,
+  };
 }
 
 function parseAdminReport(r: Record<string, unknown>) {
@@ -2884,6 +2908,53 @@ export const realApi: CoinReaderApi = {
     }).select('*').single();
     if (error) throw toAppError(error, { scope: 'applyAuthor' });
     return mapAuthor(data as Record<string, unknown>);
+  },
+
+  async myPayoutIdentity() {
+    const { data, error } = await sb().rpc('writer_get_payout_identity');
+    if (error) throw toAppError(error, { scope: 'myPayoutIdentity' });
+    return mapPayoutIdentity(data);
+  },
+
+  async uploadPayoutDocument(kind: PayoutDocKind, file: Blob) {
+    const { data: auth } = await sb().auth.getUser();
+    if (!auth.user) throw appErr('AUTH-003', 401);
+    const ext = file.type === 'image/png' ? 'png' : file.type === 'image/webp' ? 'webp' : 'jpg';
+    const rand = Math.random().toString(36).slice(2, 10);
+    // โฟลเดอร์แรกต้องเป็น uid ของผู้ใช้ (ตรวจด้วย storage policy และ RPC)
+    const path = `${auth.user.id}/${kind}-${Date.now()}-${rand}.${ext}`;
+    const { error } = await sb().storage.from('author-kyc').upload(path, file, {
+      contentType: file.type || 'image/jpeg',
+      upsert: false,
+    });
+    if (error) throw appErr('PAY-209', 400, error);
+    return path;
+  },
+
+  async saveWriterPayoutIdentity(input: WriterPayoutIdentityInput) {
+    const { data, error } = await sb().rpc('writer_save_payout_identity', {
+      p_legal_name: input.legal_name,
+      p_birth_date: input.birth_date,
+      p_phone: input.phone,
+      p_address: input.address,
+      p_id_card_path: input.id_card_path ?? null,
+      p_bank_book_path: input.bank_book_path ?? null,
+      p_signed_copy_path: input.signed_copy_path ?? null,
+    });
+    if (error) throw toAppError(error, { scope: 'saveWriterPayoutIdentity' });
+    return mapPayoutIdentity(data);
+  },
+
+  async adminAuthorIdentity(authorId: string) {
+    const { data, error } = await sb().rpc('admin_author_identity', { p_author: authorId });
+    if (error) throw toAppError(error, { scope: 'adminAuthorIdentity' });
+    return (data ?? { found: false }) as AdminAuthorIdentity;
+  },
+
+  async adminPayoutDocUrl(path: string) {
+    const { data, error } = await sb().storage.from('author-kyc').createSignedUrl(path, 300);
+    if (error || !data?.signedUrl) throw appErr('PAY-209', 400, error);
+    return data.signedUrl;
   },
 
   async upsertPayoutProfile(input) {
