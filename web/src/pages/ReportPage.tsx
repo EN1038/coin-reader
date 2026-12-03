@@ -5,6 +5,7 @@ import { MockBanner } from '../components/MockBanner';
 import { useApp } from '../context/AppContext';
 import { api, isMockMode } from '../lib/supabase';
 import { mockDb } from '../lib/mock/store';
+import { hasRealEmail } from '../lib/realEmail';
 import { toast } from '../components/Toast';
 import { appErr, notifyCode, notifyError } from '../lib/errors';
 
@@ -17,7 +18,11 @@ export function ReportPage() {
   const [category, setCategory] = useState<string>(CATEGORIES[0]);
   const [subject, setSubject] = useState('');
   const [detail, setDetail] = useState('');
-  const [email, setEmail] = useState(user?.email ?? (isMock ? 'demo@example.com' : ''));
+  const [email, setEmail] = useState(
+    user?.email
+      ? (hasRealEmail(user.email) ? user.email : '')
+      : (isMock ? 'demo@example.com' : ''),
+  );
   const [busy, setBusy] = useState(false);
   const [doneId, setDoneId] = useState<string | null>(null);
 

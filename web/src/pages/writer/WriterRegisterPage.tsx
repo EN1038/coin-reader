@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useOutletContext } from 'react-router-dom';
 import { Badge } from '../../components/Badge';
 import { BrandLogo } from '../../components/BrandAssets';
+import { RealEmailNotice } from '../../components/RealEmailNotice';
+import { hasRealEmail } from '../../lib/realEmail';
 import { IconBack, IconCheck, IconUserPlus } from '../../components/icons';
 import { ThemeToggle } from '../../components/ThemeToggle';
 import { Topbar } from '../../components/Topbar';
@@ -162,7 +164,8 @@ export function WriterRegisterPage() {
   const showApplyForm = ((!author && !done) || rejected) && step === 'form';
   const showPolicy = ((!author && !done) || rejected) && step === 'policy';
   const canSubmit = Boolean(
-    name.trim()
+    hasRealEmail(user?.email)
+    && name.trim()
     && marketingCode.trim()
     && portfolioUrl.trim()
     && !busy,
@@ -299,6 +302,7 @@ export function WriterRegisterPage() {
               ระบบการลงทะเบียนบนเว็บไซต์ปัจจุบันรองรับเฉพาะนักเขียนที่เป็นบุคคลทั่วไป
               สำหรับนิติบุคคลกรุณาติดต่อแอดมินเพื่อสอบถามข้อมูลเพิ่มเติม
             </p>
+            <RealEmailNotice className="mb-3" />
             <form onSubmit={(e) => { void onSubmit(e); }}>
               <div className="field">
                 <label htmlFor="pen-name">นามปากกา</label>

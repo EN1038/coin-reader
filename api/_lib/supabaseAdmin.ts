@@ -84,6 +84,29 @@ export async function supabaseAuthUser(jwt: string): Promise<{ id: string } | nu
   return sub ? { id: sub } : null;
 }
 
+/**
+ * ตรวจ JWT กับ GoTrue เท่านั้น — ไม่มี fallback อ่าน sub จาก token เอง
+ * ใช้กับงานที่แก้ตัวตนบัญชี (ผูก LINE / ผูกอีเมล) ซึ่งห้ามเชื่อ JWT ที่ปลอมได้
+ */
+export async function supabaseAuthUserStrict(jwt: string): Promise<{ id: string } | null> {
+  const cfg = supabaseConfig();
+  const keys = Array.from(new Set([cfg.anon, cfg.service].filter(Boolean)));
+  for (const apikey of keys) {
+    try {
+      const res = await fetch(`${cfg.url}/auth/v1/user`, {
+        headers: { apikey, Authorization: `Bearer ${jwt}` },
+      });
+      if (res.status === 401 || res.status === 403) return null;
+      if (!res.ok) continue;
+      const body = (await res.json()) as { id?: string };
+      if (body?.id) return { id: body.id };
+    } catch {
+      /* ลอง key ถัดไป */
+    }
+  }
+  return null;
+}
+
 /** Load a gateway_payments row with service role (RPC — avoids missing table GRANTs). */
 export async function fetchGatewayPayment(paymentId: string): Promise<Record<string, unknown> | null> {
   const viaRpc = await supabaseRpc(

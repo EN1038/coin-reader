@@ -10,6 +10,9 @@ import { devicesFromLimitError } from '../lib/device';
 import { MockBanner } from '../components/MockBanner';
 import { BrandLogo } from '../components/BrandAssets';
 import { PasswordInput } from '../components/PasswordInput';
+import { LineLoginButton } from '../components/LineLoginButton';
+import { GoogleLoginButton } from '../components/GoogleLoginButton';
+import { isGoogleLoginEnabled } from '../lib/googleFlag';
 import { IconLogIn } from '../components/icons';
 import { toast } from '../components/Toast';
 import { api } from '../lib/supabase';
@@ -153,6 +156,8 @@ export function LoginPage() {
             )}
           </button>
         </form>
+        <GoogleLoginButton next={next} withDivider disabled={busy || claimBusy} />
+        <LineLoginButton next={next} withDivider={!isGoogleLoginEnabled()} disabled={busy || claimBusy} />
         <p className="auth-footer muted">
           ยังไม่มีบัญชี? <Link to={`/auth/signup?next=${encodeURIComponent(next)}`}>สมัคร</Link>
         </p>
