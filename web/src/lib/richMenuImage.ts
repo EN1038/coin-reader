@@ -93,7 +93,9 @@ export function drawRichMenu(
 
   const n = buttons.length;
   const cellW = Math.floor(MENU_WIDTH / n);
-  const pad = 26;
+  // ไม่มีขอบและมุมโค้ง: รูปเต็มช่องและชิดกันทุกด้าน
+  const pad = 0;
+  const radius = 0;
 
   buttons.forEach((b, i) => {
     const x = i * cellW;
@@ -104,14 +106,14 @@ export function drawRichMenu(
     const cardH = MENU_HEIGHT - pad * 2;
 
     ctx.fillStyle = b.color;
-    roundRect(ctx, cardX, cardY, cardW, cardH, 56);
+    roundRect(ctx, cardX, cardY, cardW, cardH, radius);
     ctx.fill();
 
     const img = images[i];
     const showLabel = menuShowsLabel(b);
     if (img) {
       ctx.save();
-      roundRect(ctx, cardX, cardY, cardW, cardH, 56);
+      roundRect(ctx, cardX, cardY, cardW, cardH, radius);
       ctx.clip();
       drawCover(ctx, img, cardX, cardY, cardW, cardH);
       // เงาเข้มช่วยให้ตัวอักษรอ่านง่าย — ไม่ใส่เมื่อซ่อนไอคอน/ชื่อ (รูปสะอาดตามต้นฉบับ)
