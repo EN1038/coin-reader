@@ -12,8 +12,10 @@
  * Env: LINE_CHANNEL_ACCESS_TOKEN, LINE_CHANNEL_SECRET, LINE_LOGIN_CHANNEL_ID/SECRET, APP_URL,
  *      RESEND_API_KEY + EMAIL_FROM (ผูกอีเมล), EMAIL_BIND_SECRET (ไม่บังคับ — ตกไป LINE_STATE_SECRET / LINE_LOGIN_CHANNEL_SECRET)
  */
-export const config = { runtime: 'edge' };
+// Node runtime: LINE ตอบ "Invalid proxied address" เมื่อเรียกจาก Edge (ดู ADM-034)
+export const config = { runtime: 'nodejs' };
 
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import { env } from './_lib/env';
 import { supabaseAuthUserStrict, supabaseRpc } from './_lib/supabaseAdmin';
 import { adminSetUserEmail } from './_lib/supabaseAuthAdmin';
@@ -364,7 +366,7 @@ async function bindEmailVerify(userId: string, body: { code?: unknown }): Promis
 }
 
 // ── entry ───────────────────────────────────────────────────────────────────
-export default async function handler(req: Request): Promise<Response> {
+async function webHandler(req: Request): Promise<Response> {
   if (req.method !== 'POST') return json(405, { error: 'METHOD_NOT_ALLOWED' });
 
   const jwt = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
@@ -399,4 +401,38 @@ export default async function handler(req: Request): Promise<Response> {
     console.error('[line-tools] failed', action, e instanceof Error ? e.message : 'unknown');
     return json(500, { error: 'SERVER_ERROR' });
   }
+}
+
+// ── Node runtime adapter ────────────────────────────────────────────────────
+// Vercel Node ส่ง (IncomingMessage, ServerResponse) — แปลงเป็น Request/Response ให้ webHandler ใช้ต่อ
+async function readNodeBody(req: IncomingMessage & { body?: unknown }): Promise<BodyInit | undefined> {
+  if (req.method === 'GET' || req.method === 'HEAD') return undefined;
+  const pre = req.body;
+  if (pre !== undefined && pre !== null) {
+    if (typeof pre === 'string') return pre;
+    if (pre instanceof Uint8Array) return pre as unknown as BodyInit;
+    return JSON.stringify(pre);
+  }
+  const chunks: Uint8Array[] = [];
+  for await (const chunk of req) chunks.push(chunk as Uint8Array);
+  if (chunks.length === 0) return undefined;
+  return Buffer.concat(chunks) as unknown as BodyInit;
+}
+
+export default async function handler(req: IncomingMessage & { body?: unknown }, res: ServerResponse): Promise<void> {
+  const headers = new Headers();
+  for (const [k, v] of Object.entries(req.headers)) {
+    if (v == null) continue;
+    if (Array.isArray(v)) for (const x of v) headers.append(k, x);
+    else headers.set(k, String(v));
+  }
+  headers.delete('content-length');
+  const init: RequestInit = { method: req.method, headers };
+  const body = await readNodeBody(req);
+  if (body !== undefined) init.body = body;
+  const url = `https://${req.headers.host || 'localhost'}${req.url || '/'}`;
+  const webRes = await webHandler(new Request(url, init));
+  res.statusCode = webRes.status;
+  webRes.headers.forEach((v, k) => res.setHeader(k, v));
+  res.end(Buffer.from(await webRes.arrayBuffer()));
 }
