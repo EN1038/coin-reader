@@ -71,7 +71,7 @@ const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
   {
     title: 'อื่นๆ',
     items: [
-      { to: '/writer/terms', label: 'ข้อกำหนดการใช้งาน', shortLabel: 'ข้อกำหนด', icon: <IconScales size={16} /> },
+      { to: '/writer/terms', label: 'ระเบียบและข้อบังคับ', shortLabel: 'ระเบียบและข้อบังคับ', icon: <IconScales size={16} /> },
     ],
   },
 ];
@@ -89,7 +89,7 @@ const MOBILE_MORE: NavItem[] = [
   // TWILIGHT_COLLECTION_HIDDEN
   // { to: '/writer/yearly', label: 'สรุปรายปี', icon: <IconCalendar size={18} /> },
   { to: '/writer/notifications', label: 'การแจ้งเตือน', icon: <IconBell size={18} /> },
-  { to: '/writer/terms', label: 'ข้อกำหนดการใช้งาน', icon: <IconScales size={18} /> },
+  { to: '/writer/terms', label: 'ระเบียบและข้อบังคับ', icon: <IconScales size={18} /> },
 ];
 
 const MORE_PATH_PREFIXES = MOBILE_MORE.map((n) => n.to);
@@ -108,7 +108,7 @@ const CRUMB_LABELS: Record<string, string> = {
   identity: 'Identity Card',
   yearly: 'สรุปรายปี',
   notifications: 'การแจ้งเตือน',
-  terms: 'ข้อกำหนดการใช้งาน',
+  terms: 'ระเบียบและข้อบังคับ',
   register: 'สมัคร',
 };
 
