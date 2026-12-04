@@ -7151,6 +7151,33 @@ a.ww-ov-buyer:focus-visible{
 .wp-limit-warn-copy p{
   margin:0;font-size:13px;line-height:1.5;color:var(--text-muted);
 }
+/* อัตราการแลกเปลี่ยน (แถบใต้หัวหน้า) */
+.wp-rate-strip{
+  display:flex;align-items:center;flex-wrap:wrap;gap:10px 12px;
+  padding:10px 14px;margin:0 0 16px;border-radius:14px;
+  border:1px solid color-mix(in srgb,var(--primary) 26%,var(--line));
+  background:linear-gradient(90deg,color-mix(in srgb,var(--primary) 10%,var(--surface)),var(--surface));
+}
+.wp-rate-ic{
+  flex:0 0 auto;width:30px;height:30px;border-radius:9px;display:grid;place-items:center;
+  color:var(--primary);background:color-mix(in srgb,var(--primary) 14%,transparent);
+}
+.wp-rate-label{
+  font-family:var(--font-head);font-size:13px;font-weight:700;color:var(--text-muted);
+}
+.wp-rate-chips{display:inline-flex;align-items:center;flex-wrap:wrap;gap:8px}
+.wp-rate-chip{
+  display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:999px;
+  font-family:var(--font-head);font-size:14px;font-weight:700;color:var(--text);
+  border:1px solid var(--line);background:var(--surface);
+}
+.wp-rate-chip-baht{color:var(--primary);border-color:color-mix(in srgb,var(--primary) 40%,var(--line))}
+.wp-rate-sep{font-weight:700;color:var(--text-muted)}
+/* วางกลางแถบหัวหน้า (ระหว่างชื่อหน้ากับปุ่ม) */
+.wp-rate-strip-inline{margin:0;padding:8px 12px;align-self:center;flex:0 1 auto}
+@media (max-width:719px){
+  .wp-rate-strip-inline{align-self:stretch}
+}
 .wp-kpi-row{
   display:grid;gap:12px;grid-template-columns:repeat(3,minmax(0,1fr));
 }

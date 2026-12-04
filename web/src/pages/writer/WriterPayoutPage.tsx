@@ -37,6 +37,7 @@ import {
   IconClock,
   IconCoin,
   IconDiamond,
+  IconExchange,
   IconRefresh,
   IconSettings,
   IconTrend,
@@ -218,6 +219,8 @@ export function WriterPayoutPage() {
   const platformMin = finance?.platform_minimum_payout ?? PAYOUT_BANK_MIN;
   const minPayout = Math.max(ach?.payout_min ?? platformMin, platformMin, methodMin);
   const d2gRate = finance?.diamond_to_gold_rate ?? 1;
+  /** บาทต่อ 1 Diamond — แอดมินตั้งที่ /admin/payouts · ยังไม่โหลด = ไม่แสดงแถบ (กันโชว์ค่าเดาผิด) */
+  const d2bRate = finance?.diamond_to_baht_rate;
   const maxPayout = ach?.payout_max ?? DEFAULT_MAX_PAYOUT;
   const payoutsLeft = ach?.payouts_per_month == null
     ? null
@@ -582,6 +585,24 @@ export function WriterPayoutPage() {
             </p>
           </div>
         </div>
+        {d2bRate != null ? (
+          <div className="wp-rate-strip wp-rate-strip-inline" role="note" aria-label="อัตราการแลกเปลี่ยน">
+            <span className="wp-rate-ic" aria-hidden>
+              <IconExchange size={16} />
+            </span>
+            <span className="wp-rate-label">อัตราการแลกเปลี่ยน</span>
+            <span className="wp-rate-chips">
+              <span className="wp-rate-chip">
+                <IconDiamond size={14} />
+                <span>1 Diamond</span>
+              </span>
+              <span className="wp-rate-sep" aria-hidden>:</span>
+              <span className="wp-rate-chip wp-rate-chip-baht">
+                <span>{d2bRate.toLocaleString('en-US', { maximumFractionDigits: 6 })} Baht</span>
+              </span>
+            </span>
+          </div>
+        ) : null}
         <div className="wp-page-actions">
           <button
             type="button"

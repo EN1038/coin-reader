@@ -32,6 +32,7 @@ export function AdminPayoutsPage() {
   const [feeText, setFeeText] = useState('20');
   const [holdText, setHoldText] = useState('0');
   const [rateText, setRateText] = useState('1');
+  const [bahtText, setBahtText] = useState('1');
   const [settingsBusy, setSettingsBusy] = useState(false);
   const [identityQueue, setIdentityQueue] = useState<AdminPayoutIdentityRow[]>([]);
 
@@ -53,6 +54,7 @@ export function AdminPayoutsPage() {
       setFeeText(String(s.payout_extra_fee));
       setHoldText(String(s.hold_days ?? 0));
       setRateText(String(s.diamond_to_gold_rate ?? 1));
+      setBahtText(String(s.diamond_to_baht_rate ?? 1));
     } catch (e) {
       notifyError(e);
     }
@@ -106,6 +108,11 @@ export function AdminPayoutsPage() {
       notifyCode('VAL-139');
       return;
     }
+    const diamond_to_baht_rate = Math.round(Number(bahtText) * 1e6) / 1e6;
+    if (!(diamond_to_baht_rate > 0) || diamond_to_baht_rate > 100000 || !Number.isFinite(diamond_to_baht_rate)) {
+      notifyCode('VAL-209');
+      return;
+    }
     setSettingsBusy(true);
     try {
       const saved = await api.adminUpdatePayoutPlatformSettings({
@@ -113,14 +120,16 @@ export function AdminPayoutsPage() {
         payout_extra_fee,
         hold_days,
         diamond_to_gold_rate,
+        diamond_to_baht_rate,
       });
       setPlat(saved);
       setMinText(String(saved.minimum_payout));
       setFeeText(String(saved.payout_extra_fee));
       setHoldText(String(saved.hold_days));
       setRateText(String(saved.diamond_to_gold_rate));
+      setBahtText(String(saved.diamond_to_baht_rate));
       toast.ok(
-        `บันทึก · ขั้นต่ำ ${saved.minimum_payout} · fee ${saved.payout_extra_fee} · hold ${saved.hold_days} วัน · D→G ${saved.diamond_to_gold_rate}`,
+        `บันทึก · ขั้นต่ำ ${saved.minimum_payout} · fee ${saved.payout_extra_fee} · hold ${saved.hold_days} วัน · D→G ${saved.diamond_to_gold_rate} · D→฿ ${saved.diamond_to_baht_rate}`,
       );
     } catch (e) {
       notifyError(e);
@@ -173,7 +182,7 @@ export function AdminPayoutsPage() {
       <div className="card" style={{ marginBottom: 12, padding: 16 }}>
         <h3 style={{ margin: '0 0 4px', fontSize: 15 }}>ตั้งค่าถอน (แพลตฟอร์ม)</h3>
         <p className="muted" style={{ margin: '0 0 12px', fontSize: 12, lineHeight: 1.45 }}>
-          ขั้นต่ำถอนบังคับ · hold วันก่อนถอนได้ · อัตราแลก Diamond→Gold · ค่าธรรมเนียมเมื่อเกินโควต้าฟรีของระดับ
+          ขั้นต่ำถอนบังคับ · hold วันก่อนถอนได้ · อัตราแลก Diamond→Gold · อัตรา Diamond→บาท (แสดงที่หน้าถอนเงินของ Creator) · ค่าธรรมเนียมเมื่อเกินโควต้าฟรีของระดับ
           {' · '}สูงสุดรายระดับแก้ที่หน้า ระดับ Creator
         </p>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'flex-end' }}>
@@ -227,6 +236,19 @@ export function AdminPayoutsPage() {
               aria-label="อัตราแลก Diamond เป็น Gold"
             />
           </div>
+          <div style={{ flex: '1 1 140px', maxWidth: 200 }}>
+            <div className="muted" style={{ fontSize: 12, marginBottom: 4 }}>อัตรา 1 Diamond = กี่บาท</div>
+            <TextInput
+              type="number"
+              min={0.000001}
+              max={100000}
+              step={0.01}
+              inputMode="decimal"
+              value={bahtText}
+              onChange={(e) => setBahtText(e.target.value)}
+              aria-label="อัตราแลก Diamond เป็นบาท (แสดงที่หน้าถอนเงิน Creator)"
+            />
+          </div>
           <button
             type="button"
             className="btn btn-primary btn-sm"
@@ -241,6 +263,7 @@ export function AdminPayoutsPage() {
               {' · fee '}{plat.payout_extra_fee.toLocaleString()} D
               {' · hold '}{plat.hold_days} วัน
               {' · D→G '}{plat.diamond_to_gold_rate}
+              {' · D→฿ '}{plat.diamond_to_baht_rate}
             </span>
           )}
         </div>

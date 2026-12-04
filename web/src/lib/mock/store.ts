@@ -1664,6 +1664,8 @@ export const mockDb = {
     /** Fee when over free monthly payout quota (admin-editable) */
     payout_extra_fee: 20,
     diamond_to_gold_rate: 1,
+    /** บาทต่อ 1 Diamond (admin-editable) */
+    diamond_to_baht_rate: 1,
     placeholder: true as const,
   },
   BANK_DOC_FIXTURE: 'bank-doc-a001-verified',
@@ -4014,6 +4016,7 @@ export const mockDb = {
       payout_extra_fee: Number(mockDb.WRITER_POLICY.payout_extra_fee ?? 20),
       hold_days: Number(mockDb.WRITER_POLICY.hold_days ?? 0),
       diamond_to_gold_rate: Number(mockDb.WRITER_POLICY.diamond_to_gold_rate ?? 1),
+      diamond_to_baht_rate: Number(mockDb.WRITER_POLICY.diamond_to_baht_rate ?? 1),
     };
   },
 
@@ -4022,7 +4025,9 @@ export const mockDb = {
     payout_extra_fee?: number;
     hold_days?: number;
     diamond_to_gold_rate?: number;
+    diamond_to_baht_rate?: number;
   }) {
+    const baht = input.diamond_to_baht_rate ?? mockDb.WRITER_POLICY.diamond_to_baht_rate;
     const minP = input.minimum_payout ?? mockDb.WRITER_POLICY.minimum_payout;
     const fee = input.payout_extra_fee ?? mockDb.WRITER_POLICY.payout_extra_fee;
     const hold = input.hold_days ?? mockDb.WRITER_POLICY.hold_days;
@@ -4031,6 +4036,8 @@ export const mockDb = {
     if (!(fee >= 0) || !Number.isFinite(fee)) throw new Error('INVALID_PAYOUT_EXTRA_FEE');
     if (!Number.isInteger(hold) || hold < 0 || hold > 365) throw new Error('INVALID_HOLD_DAYS');
     if (!(rate > 0) || rate > 1000 || !Number.isFinite(rate)) throw new Error('INVALID_DIAMOND_TO_GOLD_RATE');
+    if (!(baht > 0) || baht > 100000 || !Number.isFinite(baht)) throw new Error('INVALID_DIAMOND_TO_BAHT_RATE');
+    mockDb.WRITER_POLICY.diamond_to_baht_rate = Math.round(Number(baht) * 1e6) / 1e6;
     mockDb.WRITER_POLICY.minimum_payout = Math.round(Number(minP) * 100) / 100;
     mockDb.WRITER_POLICY.payout_extra_fee = Math.round(Number(fee) * 100) / 100;
     mockDb.WRITER_POLICY.hold_days = Math.floor(Number(hold));

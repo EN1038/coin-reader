@@ -548,6 +548,15 @@ export function IconInfo({ size = 18, className }: IconProps) {
   );
 }
 
+/** แลกเปลี่ยน: ลูกศรสองทิศทาง */
+export function IconExchange({ size = 18, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" className={className} {...base}>
+      <path d="M4 8h13l-3.5-3.5M20 16H7l3.5 3.5" />
+    </svg>
+  );
+}
+
 export function IconWarning({ size = 18, className }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" className={className} {...base}>
