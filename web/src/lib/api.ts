@@ -139,6 +139,12 @@ export interface CoinReaderApi {
     effective_label: string;
     body_html: string;
   }): Promise<import('./types').LegalPageDoc>;
+  /** ช่องทางติดต่อท้ายเว็บ (Facebook / LINE / X) — อ่านได้ทุกคน */
+  getSiteContactLinks?(): Promise<import('./types').SiteContactLink[]>;
+  /** แอดมินบันทึก URL ช่องทางติดต่อ (ส่งเฉพาะช่องที่แก้ก็ได้ · ค่าว่าง = ซ่อนโลโก้) */
+  adminSaveSiteContactLinks?(
+    links: Partial<Record<import('./types').SiteContactKey, string>>,
+  ): Promise<import('./types').SiteContactLink[]>;
   getCopyrightContact?(): Promise<import('./copyrightContact').CopyrightContact>;
   adminUpsertCopyrightContact?(input: import('./copyrightContact').CopyrightContact): Promise<import('./copyrightContact').CopyrightContact>;
   collectionListDiscoverable?(input?: {

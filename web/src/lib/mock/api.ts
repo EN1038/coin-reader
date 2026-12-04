@@ -1,6 +1,12 @@
 import { ApiError } from '../types';
 import { AppError, appErr } from '../errors/AppError';
-import type { AutoUnlockState, Chapter, SessionUser } from '../types';
+import type { AutoUnlockState, Chapter, SessionUser, SiteContactKey, SiteContactLink } from '../types';
+import {
+  emptyContactValues,
+  SITE_CONTACT_KEYS,
+  validateContactUrl,
+  type SiteContactValues,
+} from '../siteContactLinks';
 import { getShowAdultCatalog, workIsAdult } from '../adultCatalog';
 import { isAdultFromBirthDate, validateSignupBirthDate } from '../age';
 import { deviceRegisterPayload, getDeviceKey, MAX_USER_DEVICES } from '../device';
@@ -21,6 +27,26 @@ function requireUser(): SessionUser {
   const u = mockDb.getState().user;
   if (!u) throw appErr('AUTH-003', 401);
   return u;
+}
+
+const MOCK_CONTACT_STORAGE_KEY = 'sc_mock_site_contact_links';
+
+function readMockContactValues(): SiteContactValues {
+  const out = emptyContactValues();
+  try {
+    const parsed = JSON.parse(localStorage.getItem(MOCK_CONTACT_STORAGE_KEY) ?? '{}') as Partial<Record<SiteContactKey, unknown>>;
+    for (const k of SITE_CONTACT_KEYS) {
+      const v = parsed[k];
+      if (typeof v === 'string') out[k] = v.trim();
+    }
+  } catch {
+    /* ข้อมูลเสีย → ใช้ค่าว่าง */
+  }
+  return out;
+}
+
+function toContactLinks(values: SiteContactValues): SiteContactLink[] {
+  return SITE_CONTACT_KEYS.map((key) => ({ key, url: values[key] }));
 }
 
 function withAuthorAvatars<T extends { author_id: string; author_avatar_url?: string | null }>(works: T[]): T[] {
@@ -436,6 +462,28 @@ export const mockApi: CoinReaderApi = {
   async adminUpsertLegalPage(input) {
     requireUser();
     return mockDb.adminUpsertLegalPage(input);
+  },
+
+  async getSiteContactLinks() {
+    return toContactLinks(readMockContactValues());
+  },
+
+  async adminSaveSiteContactLinks(links) {
+    requireUser();
+    const next = readMockContactValues();
+    for (const k of SITE_CONTACT_KEYS) {
+      const raw = links[k];
+      if (raw === undefined) continue;
+      const bad = validateContactUrl(raw);
+      if (bad) throw appErr(bad, 400);
+      next[k] = raw.trim();
+    }
+    try {
+      localStorage.setItem(MOCK_CONTACT_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      /* โควต้าเต็ม — ไม่กระทบการทำงานของ mock */
+    }
+    return toContactLinks(next);
   },
 
   async collectionListDiscoverable(input = {}) {

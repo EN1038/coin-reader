@@ -23,6 +23,7 @@ import type {
   LegalPageDoc, LegalPageId, CollectionItem, CollectionOwnershipRow,
   CollectionEquipmentInfo, CollectionGrantHistoryRow, CollectionSettingsInfo, QualifiedReadResult,
   CollectionPublicEquipment, AgeRating, MangaPageUrl, AutoUnlockState, FreeCoinLot,
+  SiteContactKey, SiteContactLink,
 } from '../types';
 import { COVER_DEFAULT } from '../brand';
 import { normalizeAgeRating } from '../ageRating';
@@ -1956,6 +1957,22 @@ export const realApi: CoinReaderApi = {
     });
     if (error) throw toAppError(error, { scope: 'adminUpsertLegalPage' });
     return mapLegalPage((data ?? {}) as Record<string, unknown>);
+  },
+
+  async getSiteContactLinks() {
+    const { data, error } = await sb().rpc('get_site_contact_links');
+    if (error) {
+      // ยังไม่ได้รัน migration → ท้ายเว็บแค่ไม่แสดงโลโก้ (ไม่ใช่ error สำหรับผู้เยี่ยมชม)
+      if (/schema cache|Could not find|does not exist|PGRST202/i.test(error.message || '')) return [];
+      throw toAppError(error, { scope: 'getSiteContactLinks' });
+    }
+    return mapContactLinks(data);
+  },
+
+  async adminSaveSiteContactLinks(links) {
+    const { data, error } = await sb().rpc('admin_save_site_contact_links', { p_links: links });
+    if (error) throw toAppError(error, { scope: 'adminSaveSiteContactLinks' });
+    return mapContactLinks(data);
   },
 
   async getCopyrightContact() {
@@ -5729,6 +5746,16 @@ function mapLegalPage(row: Record<string, unknown>): LegalPageDoc {
     body_html: String(row.body_html ?? ''),
     updated_at: row.updated_at ? String(row.updated_at) : undefined,
   };
+}
+
+function mapContactLinks(data: unknown): SiteContactLink[] {
+  const keys: SiteContactKey[] = ['facebook', 'line', 'x'];
+  const out: SiteContactLink[] = [];
+  for (const row of Array.isArray(data) ? data as Array<Record<string, unknown>> : []) {
+    const key = String(row.key ?? '') as SiteContactKey;
+    if (keys.includes(key)) out.push({ key, url: typeof row.url === 'string' ? row.url.trim() : '' });
+  }
+  return out;
 }
 
 function mapCollectionItem(row: Record<string, unknown>): CollectionItem {

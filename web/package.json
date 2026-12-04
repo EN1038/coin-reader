@@ -14,11 +14,12 @@
     "test:auth-email": "node --experimental-strip-types scripts/auth-email.test.ts",
     "test:event-email": "node --experimental-strip-types scripts/event-email.test.ts",
     "test:line": "node --experimental-strip-types scripts/line.test.ts",
+    "test:site-contact": "node --experimental-strip-types scripts/site-contact-links.test.ts",
     "test:errors": "node --experimental-strip-types scripts/error-translate.test.ts",
     "test:error-parity": "node --experimental-strip-types scripts/error-parity.test.ts",
     "check:errors": "node scripts/check-error-usage.mjs src",
     "test:omise-security": "vitest run --config vitest.config.ts",
-    "test": "npm run test:auth-session && npm run test:takedown && npm run test:auth-email && npm run test:event-email && npm run test:line && npm run test:errors && npm run test:error-parity && npm run check:errors && npm run test:omise-security"
+    "test": "npm run test:auth-session && npm run test:takedown && npm run test:auth-email && npm run test:event-email && npm run test:line && npm run test:site-contact && npm run test:errors && npm run test:error-parity && npm run check:errors && npm run test:omise-security"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.119.0",

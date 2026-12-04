@@ -539,6 +539,15 @@ export interface ReaderAchievementInfo {
 
 export type TopupDealKind = 'special' | 'standard';
 
+/** ช่องทางติดต่อท้ายเว็บ (แอดมินตั้ง URL เองที่ /admin/contact) */
+export type SiteContactKey = 'facebook' | 'line' | 'x';
+
+export interface SiteContactLink {
+  key: SiteContactKey;
+  /** ค่าว่าง = ยังไม่ตั้ง (ไม่แสดงโลโก้) */
+  url: string;
+}
+
 /** CMS legal documents (admin-editable) */
 export type LegalPageId = 'tos' | 'privacy' | 'coins' | 'writer' | 'guide';
 
