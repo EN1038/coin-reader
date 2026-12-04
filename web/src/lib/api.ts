@@ -707,6 +707,8 @@ export interface CoinReaderApi {
   requestPayout?(amount: number, bankDocumentId: string | null, requestId: string): Promise<string>;
   upsertBankDocument?(storagePath: string): Promise<string>;
   listPayouts?(status?: string): Promise<AdminPayoutRow[]>;
+  /** แอดมินการเงิน: เปิดดูเลขบัญชี/ที่อยู่ USDT เต็มเพื่อโอน (บันทึก audit) */
+  adminRevealPayoutAccount?(payoutId: string): Promise<AdminPayoutAccountReveal>;
   listMyPayouts?(): Promise<AdminPayoutRow[]>;
   reviewPayout?(payoutId: string, status: 'approved' | 'rejected', note: string): Promise<void>;
   markPayoutPaid?(payoutId: string, note: string): Promise<void>;
@@ -1215,6 +1217,26 @@ export interface AdminPayoutRow {
   created_at: string;
   paid_at?: string | null;
   admin_notes?: string | null;
+  /** ข้อมูลที่ใช้โอน (snapshot ตอนแจ้งถอน) — เลขบัญชีเต็มไม่ส่งมาในรายการ ต้องกด reveal */
+  payout_method?: 'bank' | 'crypto' | null;
+  bank_name?: string | null;
+  account_name?: string | null;
+  /** 4 ตัวท้ายของเลขบัญชี */
+  account_last4?: string | null;
+  crypto_network?: string | null;
+  has_bank_book?: boolean;
+}
+
+/** ข้อมูลโอนเต็ม — เรียกเฉพาะเมื่อแอดมินกดเปิดดู (บันทึก audit ทุกครั้ง) */
+export interface AdminPayoutAccountReveal {
+  payout_method: 'bank' | 'crypto' | null;
+  bank_name: string | null;
+  account_name: string | null;
+  bank_account_number: string | null;
+  crypto_network: string | null;
+  crypto_address: string | null;
+  /** path ในบัคเก็ต author-kyc — เปิดด้วย adminPayoutDocUrl */
+  bank_book_paths: string[];
 }
 
 export interface AdminHelpReportRow {

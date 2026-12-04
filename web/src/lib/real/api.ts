@@ -5179,7 +5179,29 @@ export const realApi: CoinReaderApi = {
       created_at: String(r.created_at),
       paid_at: r.paid_at ? String(r.paid_at) : null,
       admin_notes: r.admin_notes ? String(r.admin_notes) : null,
+      payout_method: r.payout_method === 'crypto' ? 'crypto' : r.payout_method === 'bank' ? 'bank' : null,
+      bank_name: r.bank_name ? String(r.bank_name) : null,
+      account_name: r.account_name ? String(r.account_name) : null,
+      account_last4: r.account_last4 ? String(r.account_last4) : null,
+      crypto_network: r.crypto_network ? String(r.crypto_network) : null,
+      has_bank_book: Boolean(r.has_bank_book),
     }));
+  },
+
+  async adminRevealPayoutAccount(payoutId) {
+    const { data, error } = await sb().rpc('admin_reveal_payout_account', { p_payout: payoutId });
+    if (error) throw toAppError(error, { scope: 'adminRevealPayoutAccount' });
+    const r = (data ?? {}) as Record<string, unknown>;
+    const strOrNull = (v: unknown) => (v ? String(v) : null);
+    return {
+      payout_method: r.payout_method === 'crypto' ? 'crypto' : r.payout_method === 'bank' ? 'bank' : null,
+      bank_name: strOrNull(r.bank_name),
+      account_name: strOrNull(r.account_name),
+      bank_account_number: strOrNull(r.bank_account_number),
+      crypto_network: strOrNull(r.crypto_network),
+      crypto_address: strOrNull(r.crypto_address),
+      bank_book_paths: Array.isArray(r.bank_book_paths) ? r.bank_book_paths.map(String) : [],
+    };
   },
 
   async reviewPayout(payoutId, status, note) {

@@ -7182,6 +7182,9 @@ a.ww-ov-buyer:focus-visible{
 }
 .wp-rate-chip-baht{color:var(--primary);border-color:color-mix(in srgb,var(--primary) 40%,var(--line))}
 .wp-rate-sep{font-weight:700;color:var(--text-muted)}
+/* คิวถอน (แอดมิน): ตาราง + เลขบัญชีเต็มที่เปิดดูแล้ว */
+.wp-payout-admin-table td{vertical-align:top}
+.wp-payout-acct-full{font-size:13px;word-break:break-all;white-space:normal;line-height:1.4}
 /* วางกลางแถบหัวหน้า (ระหว่างชื่อหน้ากับปุ่ม) */
 .wp-rate-strip-inline{margin:0;padding:8px 12px;align-self:center;flex:0 1 auto}
 @media (max-width:719px){
