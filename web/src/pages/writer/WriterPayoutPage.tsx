@@ -583,6 +583,22 @@ export function WriterPayoutPage() {
             </p>
           </div>
         </div>
+        <div className="wp-rate-strip wp-rate-strip-inline" role="note" aria-label="อัตราการแลกเปลี่ยน">
+          <span className="wp-rate-ic" aria-hidden>
+            <IconExchange size={16} />
+          </span>
+          <span className="wp-rate-label">อัตราการแลกเปลี่ยน</span>
+          <span className="wp-rate-chips">
+            <span className="wp-rate-chip">
+              <IconDiamond size={14} />
+              <span>1 Diamond</span>
+            </span>
+            <span className="wp-rate-sep" aria-hidden>:</span>
+            <span className="wp-rate-chip wp-rate-chip-baht">
+              <span>{DIAMOND_TO_BAHT_RATE} Baht</span>
+            </span>
+          </span>
+        </div>
         <div className="wp-page-actions">
           <button
             type="button"
@@ -604,23 +620,6 @@ export function WriterPayoutPage() {
           </button>
         </div>
       </header>
-
-      <div className="wp-rate-strip" role="note" aria-label="อัตราการแลกเปลี่ยน">
-        <span className="wp-rate-ic" aria-hidden>
-          <IconExchange size={16} />
-        </span>
-        <span className="wp-rate-label">อัตราการแลกเปลี่ยน</span>
-        <span className="wp-rate-chips">
-          <span className="wp-rate-chip">
-            <IconDiamond size={14} />
-            <span>1 Diamond</span>
-          </span>
-          <span className="wp-rate-sep" aria-hidden>:</span>
-          <span className="wp-rate-chip wp-rate-chip-baht">
-            <span>{DIAMOND_TO_BAHT_RATE} Baht</span>
-          </span>
-        </span>
-      </div>
 
       {(isMock || isMockMode) && (
         <MockBanner>mock · บน prod ใช้ my_writer_finance + request_payout</MockBanner>

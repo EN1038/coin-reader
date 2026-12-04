@@ -7145,6 +7145,11 @@ a.ww-ov-buyer:focus-visible{
 }
 .wp-rate-chip-baht{color:var(--primary);border-color:color-mix(in srgb,var(--primary) 40%,var(--line))}
 .wp-rate-sep{font-weight:700;color:var(--text-muted)}
+/* วางกลางแถบหัวหน้า (ระหว่างชื่อหน้ากับปุ่ม) */
+.wp-rate-strip-inline{margin:0;padding:8px 12px;align-self:center;flex:0 1 auto}
+@media (max-width:719px){
+  .wp-rate-strip-inline{align-self:stretch}
+}
 .wp-kpi-row{
   display:grid;gap:12px;grid-template-columns:repeat(3,minmax(0,1fr));
 }
