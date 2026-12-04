@@ -205,6 +205,22 @@ export function buildEmailBindMail(to: string, code: string): BuiltAuthEmail | n
   };
 }
 
+/** รหัสยืนยันการถอนเงิน (ระบบส่งเอง ผ่าน API ถอนเงิน — ไม่ผ่าน Supabase hook) */
+export function buildPayoutOtpMail(to: string, code: string): BuiltAuthEmail | null {
+  const addr = to.trim();
+  const token = code.trim();
+  if (!addr.includes('@') || !/^\d{6}$/.test(token)) return null;
+  const heading = 'รหัสยืนยันการถอนเงิน';
+  const intro = 'กรอกรหัสด้านล่างในหน้าเว็บเพื่อยืนยันการถอนเงิน รหัสใช้ได้ 10 นาที';
+  const inner = `<p style="margin:0 0 20px;text-align:center;font-size:30px;font-weight:700;letter-spacing:8px;">${escapeHtml(token)}</p>`;
+  return {
+    to: addr,
+    subject: `รหัสยืนยันการถอนเงิน - ${APP_NAME}`,
+    html: layout(heading, intro, inner),
+    text: `${heading}\n\n${intro}\n\nรหัส: ${token}\n\n${SECURITY_FOOTER}\n`,
+  };
+}
+
 // ---------------------------------------------------------------------------
 // เมลแจ้งเหตุการณ์ (ถอนเงิน / ใบเสร็จ / Creator / สลิป / เหรียญฟรี)
 // อยู่ไฟล์เดียวกับ layout เพื่อไม่ต้อง import ข้ามไฟล์ (เทสต์รันด้วย node strip-types)

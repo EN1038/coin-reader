@@ -8,9 +8,11 @@
  * ผู้ใช้ที่ล็อกอิน:
  *   bind_email_request  ส่งรหัส 6 หลักไปอีเมลจริง (เฉพาะบัญชีที่สมัครด้วย LINE และยังไม่มีอีเมลจริง)
  *   bind_email_verify   ยืนยันรหัส → เปลี่ยนอีเมลบัญชีเป็นอีเมลจริง
+ *   payout_otp_request  ส่งรหัส 6 หลักเพื่อยืนยันการถอนเงิน ไปอีเมลของบัญชี (ระบบเราเอง ไม่ใช้ Supabase OTP)
+ *   payout_otp_verify   ตรวจรหัสถอนเงิน → ได้สิทธิ์ถอน 15 นาที (ใช้ได้ครั้งเดียวที่ request_payout)
  *
  * Env: LINE_CHANNEL_ACCESS_TOKEN, LINE_CHANNEL_SECRET, LINE_LOGIN_CHANNEL_ID/SECRET, APP_URL,
- *      RESEND_API_KEY + EMAIL_FROM (ผูกอีเมล), EMAIL_BIND_SECRET (ไม่บังคับ — ตกไป LINE_STATE_SECRET / LINE_LOGIN_CHANNEL_SECRET)
+ *      RESEND_API_KEY + EMAIL_FROM (ผูกอีเมล/ถอนเงิน), EMAIL_BIND_SECRET (ไม่บังคับ — ตกไป LINE_STATE_SECRET / LINE_LOGIN_CHANNEL_SECRET)
  */
 // Node runtime: LINE ตอบ "Invalid proxied address" เมื่อเรียกจาก Edge (ดู ADM-034)
 export const config = { runtime: 'nodejs' };
@@ -19,7 +21,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { env } from './_lib/env';
 import { supabaseAuthUserStrict, supabaseRpc } from './_lib/supabaseAdmin';
 import { adminSetUserEmail } from './_lib/supabaseAuthAdmin';
-import { buildEmailBindMail, sendViaResend } from './_lib/authEmail';
+import { buildEmailBindMail, buildPayoutOtpMail, sendViaResend } from './_lib/authEmail';
 import { buildRichMenuPayload, sha256Hex, type MenuButton } from './_lib/line';
 
 const MAX_IMAGE_BYTES = 1_000_000; // LINE จำกัด 1 MB
@@ -43,6 +45,7 @@ const RPC_TOKENS = [
   'EMAIL_TAKEN',
   'TOO_FREQUENT',
   'CODE_INVALID',
+  'NO_EMAIL',
 ] as const;
 
 function rpcToken(message: string): string | null {
@@ -365,6 +368,64 @@ async function bindEmailVerify(userId: string, body: { code?: unknown }): Promis
   return json(200, { ok: true, email });
 }
 
+// ── actions: รหัส OTP ถอนเงิน (ระบบเราสร้าง/ส่ง/ตรวจเอง) ─────────────────────
+// hash แยก namespace ('payout') จากรหัสผูกอีเมล เพื่อไม่ให้รหัสชนิดหนึ่งใช้แทนอีกชนิดได้
+async function payoutOtpRequest(userId: string): Promise<Response> {
+  const secret = bindSecret();
+  const apiKey = env('RESEND_API_KEY');
+  if (!secret || !apiKey) return json(503, { error: 'EMAIL_NOT_CONFIGURED' });
+
+  const code = randomCode();
+  const hash = await sha256Hex(`${secret}:payout:${userId}:${code}`);
+  const created = await supabaseRpc('payout_otp_create', { p_user: userId, p_code_hash: hash }, { service: true });
+  if (created.error) {
+    const t = rpcToken(created.error);
+    if (t) return json(statusForToken(t), { error: t });
+    console.error('[line-tools] payout otp create failed', created.error);
+    return json(500, { error: 'SERVER_ERROR' });
+  }
+
+  // RPC คืนอีเมลของบัญชี (เป็นอีเมลจริงเสมอ — อีเมลสำรองของ LINE ถูกปฏิเสธใน RPC)
+  const email = typeof created.data === 'string' ? created.data.trim() : '';
+  const mail = email ? buildPayoutOtpMail(email, code) : null;
+  if (!mail) return json(400, { error: 'NO_EMAIL' });
+
+  const from = env('EMAIL_FROM') || env('AUTH_EMAIL_FROM') || 'Stock Comic <noreply@stockcomic.com>';
+  let ok = true;
+  let err = '';
+  try {
+    await sendViaResend({ apiKey, from, to: mail.to, subject: mail.subject, html: mail.html, text: mail.text });
+  } catch (e) {
+    ok = false;
+    err = e instanceof Error ? e.message.slice(0, 200) : 'SEND_FAILED';
+  }
+  // บันทึกประวัติการส่ง (ไม่เก็บรหัส)
+  await supabaseRpc(
+    'email_record_direct',
+    { p_type: 'auth.payout_otp', p_email: email, p_user: userId, p_subject: mail.subject, p_ok: ok, p_error: err },
+    { service: true },
+  );
+  if (!ok) return json(502, { error: 'EMAIL_SEND_FAILED' });
+  return json(200, { ok: true });
+}
+
+async function payoutOtpVerify(userId: string, body: { code?: unknown }): Promise<Response> {
+  const secret = bindSecret();
+  if (!secret) return json(503, { error: 'EMAIL_NOT_CONFIGURED' });
+  const code = typeof body.code === 'string' ? body.code.trim() : '';
+  if (!/^\d{6}$/.test(code)) return json(400, { error: 'CODE_INVALID' });
+
+  const hash = await sha256Hex(`${secret}:payout:${userId}:${code}`);
+  const v = await supabaseRpc('payout_otp_verify', { p_user: userId, p_code_hash: hash }, { service: true });
+  if (v.error) {
+    const t = rpcToken(v.error);
+    if (t) return json(statusForToken(t), { error: t });
+    console.error('[line-tools] payout otp verify failed', v.error);
+    return json(500, { error: 'SERVER_ERROR' });
+  }
+  return json(200, { ok: true });
+}
+
 // ── entry ───────────────────────────────────────────────────────────────────
 async function webHandler(req: Request): Promise<Response> {
   if (req.method !== 'POST') return json(405, { error: 'METHOD_NOT_ALLOWED' });
@@ -384,6 +445,8 @@ async function webHandler(req: Request): Promise<Response> {
   try {
     if (action === 'bind_email_request') return await bindEmailRequest(user.id, body);
     if (action === 'bind_email_verify') return await bindEmailVerify(user.id, body);
+    if (action === 'payout_otp_request') return await payoutOtpRequest(user.id);
+    if (action === 'payout_otp_verify') return await payoutOtpVerify(user.id, body);
 
     if (action === 'admin_status' || action === 'admin_sync_menu' || action === 'admin_delete_menu') {
       // สิทธิ์: เรียก RPC ด้วย JWT ของผู้ใช้เอง — ไม่ใช่แอดมิน/ไม่ใช่ superadmin ฐานข้อมูลจะปฏิเสธ

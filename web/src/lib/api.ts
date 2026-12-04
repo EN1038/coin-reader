@@ -204,6 +204,10 @@ export interface CoinReaderApi {
   requestEmailOtp?(email: string): Promise<void>;
   /** Verify email OTP and establish session. */
   verifyEmailOtp?(email: string, token: string): Promise<SessionUser>;
+  /** ส่งรหัส 6 หลักยืนยันการถอนเงินไปอีเมลของบัญชี (ระบบเราเอง ไม่ใช้ Supabase Auth) */
+  requestWithdrawOtp?(): Promise<void>;
+  /** ตรวจรหัสยืนยันการถอนเงิน → ได้สิทธิ์ถอน 15 นาที (ใช้ได้ครั้งเดียว) */
+  verifyWithdrawOtp?(code: string): Promise<void>;
   /** Active devices for this account (max 5). */
   listDevices?(): Promise<UserDevice[]>;
   /** สถานะการรีเซ็ตอุปกรณ์ (ได้ 1 ครั้งทุก 90 วัน) */

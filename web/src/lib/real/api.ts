@@ -1659,6 +1659,16 @@ export const realApi: CoinReaderApi = {
     return u;
   },
 
+  async requestWithdrawOtp() {
+    await lineApi('/api/line-tools', { action: 'payout_otp_request' }, 'requestWithdrawOtp');
+  },
+
+  async verifyWithdrawOtp(code) {
+    const token = code.trim();
+    if (!/^\d{6}$/.test(token)) throw appErr('VAL-005', 400);
+    await lineApi('/api/line-tools', { action: 'payout_otp_verify', code: token }, 'verifyWithdrawOtp');
+  },
+
   async adminLineSettings() {
     const { data, error } = await sb().rpc('admin_line_get_settings');
     if (error) throw adminFreeCoinErr(error, 'adminLineSettings');

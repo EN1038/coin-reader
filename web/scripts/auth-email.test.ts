@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { verifyStandardWebhook } from '../../api/_lib/standardWebhooks.ts';
-import { buildAuthEmail, type AuthHookPayload } from '../../api/_lib/authEmail.ts';
+import { buildAuthEmail, buildPayoutOtpMail, type AuthHookPayload } from '../../api/_lib/authEmail.ts';
 
 const RAW_SECRET = Buffer.from('test-secret-bytes-0123456789abcdef').toString('base64');
 const SECRET = `v1,whsec_${RAW_SECRET}`;
@@ -88,6 +88,18 @@ test('magiclink (OTP) → ส่งรหัส 6 หลัก', () => {
   assert.ok(mail);
   assert.match(mail.subject, /รหัสเข้าสู่ระบบ/);
   assert.match(mail.html, />654321</);
+});
+
+test('รหัสถอนเงิน (ระบบเราส่ง) → 6 หลักเท่านั้น หัวข้อตรงกับหน้าถอนเงิน', () => {
+  const mail = buildPayoutOtpMail('a@example.com', '123456');
+  assert.ok(mail);
+  assert.equal(mail.to, 'a@example.com');
+  assert.match(mail.subject, /^รหัสยืนยันการถอนเงิน - /);
+  assert.match(mail.html, />123456</);
+  assert.match(mail.text, /รหัส: 123456/);
+  assert.equal(buildPayoutOtpMail('a@example.com', '12345678'), null);
+  assert.equal(buildPayoutOtpMail('a@example.com', '12345'), null);
+  assert.equal(buildPayoutOtpMail('no-at-sign', '123456'), null);
 });
 
 test('recovery → ลิงก์ verify ใช้ token_hash และ redirect_to ที่ encode แล้ว', () => {

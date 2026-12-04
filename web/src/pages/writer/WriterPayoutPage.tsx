@@ -304,13 +304,13 @@ export function WriterPayoutPage() {
       notifyCode('AUTH-003');
       return;
     }
-    if (!api.requestEmailOtp) {
+    if (!api.requestWithdrawOtp) {
       notifyCode('SYS-015');
       return;
     }
     setBusy(true);
     try {
-      await api.requestEmailOtp(user.email);
+      await api.requestWithdrawOtp();
       setOtpCooldown(OTP_RESEND_SEC);
       if (opts?.toast !== false) toast.ok('ส่งรหัสยืนยันไปที่อีเมลของคุณแล้ว');
     } catch (err) {
@@ -334,13 +334,13 @@ export function WriterPayoutPage() {
       notifyCode('AUTH-003');
       return;
     }
-    if (!api.verifyEmailOtp) {
+    if (!api.verifyWithdrawOtp) {
       notifyCode('SYS-015');
       return;
     }
     setBusy(true);
     try {
-      await api.verifyEmailOtp(user.email, otp);
+      await api.verifyWithdrawOtp(otp);
       setWithdrawStep(3);
     } catch (err) {
       notifyError(err, { scope: 'verify_otp' });
