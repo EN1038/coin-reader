@@ -711,6 +711,7 @@ export interface CoinReaderApi {
     payout_extra_fee?: number;
     hold_days?: number;
     diamond_to_gold_rate?: number;
+    diamond_to_baht_rate?: number;
   }): Promise<PayoutPlatformSettings>;
 
   /** Creator zone ops */
@@ -1176,6 +1177,8 @@ export interface WriterFinanceInfo {
   hold_days?: number;
   /** Gold received per 1 Diamond when converting */
   diamond_to_gold_rate?: number;
+  /** บาทต่อ 1 Diamond (แอดมินตั้งที่ /admin/payouts) */
+  diamond_to_baht_rate?: number;
 }
 
 export interface PayoutPlatformSettings {
@@ -1183,6 +1186,7 @@ export interface PayoutPlatformSettings {
   payout_extra_fee: number;
   hold_days: number;
   diamond_to_gold_rate: number;
+  diamond_to_baht_rate: number;
 }
 
 export interface AdminPayoutRow {

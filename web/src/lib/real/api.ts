@@ -5082,6 +5082,7 @@ export const realApi: CoinReaderApi = {
       payout_extra_fee: Number(row.payout_extra_fee ?? 20),
       hold_days: Number(row.hold_days ?? 0),
       diamond_to_gold_rate: Number(row.diamond_to_gold_rate ?? 1),
+      diamond_to_baht_rate: Number(row.diamond_to_baht_rate ?? 1),
     };
   },
 
@@ -5094,6 +5095,7 @@ export const realApi: CoinReaderApi = {
       payout_extra_fee: Number(r.payout_extra_fee ?? 20),
       hold_days: Number(r.hold_days ?? 0),
       diamond_to_gold_rate: Number(r.diamond_to_gold_rate ?? 1),
+      diamond_to_baht_rate: Number(r.diamond_to_baht_rate ?? 1),
     };
   },
 
@@ -5103,6 +5105,7 @@ export const realApi: CoinReaderApi = {
       p_payout_extra_fee: input.payout_extra_fee ?? null,
       p_hold_days: input.hold_days ?? null,
       p_diamond_to_gold_rate: input.diamond_to_gold_rate ?? null,
+      p_diamond_to_baht_rate: input.diamond_to_baht_rate ?? null,
     });
     if (error) throw toAppError(error, { scope: 'adminUpdatePayoutPlatformSettings' });
     const r = (data ?? {}) as Record<string, unknown>;
@@ -5111,6 +5114,7 @@ export const realApi: CoinReaderApi = {
       payout_extra_fee: Number(r.payout_extra_fee ?? input.payout_extra_fee ?? 20),
       hold_days: Number(r.hold_days ?? input.hold_days ?? 0),
       diamond_to_gold_rate: Number(r.diamond_to_gold_rate ?? input.diamond_to_gold_rate ?? 1),
+      diamond_to_baht_rate: Number(r.diamond_to_baht_rate ?? input.diamond_to_baht_rate ?? 1),
     };
   },
 
