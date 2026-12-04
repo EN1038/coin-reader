@@ -2,7 +2,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { verifyStandardWebhook } from '../../api/_lib/standardWebhooks.ts';
-import { buildAuthEmail, buildPayoutOtpMail, type AuthHookPayload } from '../../api/_lib/authEmail.ts';
+import {
+  buildAuthEmail,
+  buildEmailBindMail,
+  buildPayoutOtpMail,
+  renderEventEmail,
+  type AuthHookPayload,
+} from '../../api/_lib/authEmail.ts';
 
 const RAW_SECRET = Buffer.from('test-secret-bytes-0123456789abcdef').toString('base64');
 const SECRET = `v1,whsec_${RAW_SECRET}`;
@@ -139,4 +145,63 @@ test('payload ไม่ถูกต้อง → null', () => {
   assert.equal(buildAuthEmail({ user: {}, email_data: { token: '123456', email_action_type: 'signup' } }, SUPABASE_URL), null);
   assert.equal(buildAuthEmail({ user: { email: 'a@example.com' }, email_data: { token: 'abc', email_action_type: 'signup' } }, SUPABASE_URL), null);
   assert.equal(buildAuthEmail({ user: { email: 'a@example.com' }, email_data: { email_action_type: 'recovery' } }, SUPABASE_URL), null);
+});
+
+// ── หัวข้อ (subject) ต้องตรงกับหัวข้อในเนื้อเมล (ไม่นับส่วน " - Stock Comic") ──
+const APP_SUFFIX = ' - Stock Comic';
+function assertSubjectMatchesHeading(subject: string, heading: string, label: string) {
+  assert.equal(subject.replace(new RegExp(`${APP_SUFFIX}$`), ''), heading, `${label}: subject "${subject}" ไม่ตรงกับหัวข้อ "${heading}"`);
+  assert.ok(heading.length > 0, `${label}: หัวข้อว่าง`);
+}
+
+test('ทุกประเภทของ Supabase Auth: subject ตรงกับหัวข้อในเมล', () => {
+  const codeTypes = ['signup', 'magiclink', 'email_change', 'reauthentication'];
+  const linkTypes = ['recovery', 'invite'];
+  for (const t of codeTypes) {
+    const mail = buildAuthEmail(
+      { user: { email: 'a@example.com' }, email_data: { token: '123456', email_action_type: t } },
+      SUPABASE_URL,
+    );
+    assert.ok(mail, t);
+    assertSubjectMatchesHeading(mail.subject, mail.heading, t);
+    assert.ok(mail.html.includes(mail.heading), `${t}: หัวข้อไม่อยู่ในเนื้อเมล`);
+  }
+  for (const t of linkTypes) {
+    const mail = buildAuthEmail(
+      { user: { email: 'a@example.com' }, email_data: { token_hash: 'abc', email_action_type: t } },
+      SUPABASE_URL,
+    );
+    assert.ok(mail, t);
+    assertSubjectMatchesHeading(mail.subject, mail.heading, t);
+    assert.ok(mail.html.includes(mail.heading), `${t}: หัวข้อไม่อยู่ในเนื้อเมล`);
+  }
+});
+
+test('เมลผูกอีเมล LINE และเมลรหัสถอนเงิน: subject ตรงกับหัวข้อ', () => {
+  const bind = buildEmailBindMail('a@example.com', '123456');
+  assert.ok(bind);
+  assertSubjectMatchesHeading(bind.subject, bind.heading, 'bind');
+  const payout = buildPayoutOtpMail('a@example.com', '123456');
+  assert.ok(payout);
+  assertSubjectMatchesHeading(payout.subject, payout.heading, 'payout_otp');
+});
+
+test('เมลแจ้งเหตุการณ์ทุกประเภท: subject ตรงกับหัวข้อในเมล', () => {
+  const samples: Array<[string, Record<string, unknown>]> = [
+    ['payout.requested', { amount: 100 }],
+    ['payout.approved', { amount: 100 }],
+    ['payout.rejected', { amount: 100, note: 'เอกสารไม่ชัด' }],
+    ['payout.paid', { amount: 100, paid_at: '2026-12-04T02:00:00Z' }],
+    ['topup.receipt', { amount_thb: 100, coins: 100, completed_at: '2026-12-04T02:00:00Z' }],
+    ['topup.slip_reviewed', {}],
+    ['creator.approved', { display_name: 'นักเขียน' }],
+    ['creator.rejected', {}],
+    ['free_coin.expiring', { amount: 50, expires_at: '2026-12-10T02:00:00Z' }],
+  ];
+  for (const [type, payload] of samples) {
+    const mail = renderEventEmail(type, payload, { name: '', appUrl: 'https://stockcomic.com' });
+    assert.ok(mail, type);
+    assertSubjectMatchesHeading(mail.subject, mail.heading, type);
+    assert.ok(mail.html.includes(mail.heading), `${type}: หัวข้อไม่อยู่ในเนื้อเมล`);
+  }
 });

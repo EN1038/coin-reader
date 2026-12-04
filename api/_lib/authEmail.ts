@@ -26,6 +26,8 @@ export interface AuthHookPayload {
 export interface BuiltAuthEmail {
   to: string;
   subject: string;
+  /** หัวข้อในเนื้อเมล — ต้องตรงกับ subject (ไม่นับส่วน " - Stock Comic") */
+  heading: string;
   html: string;
   text: string;
 }
@@ -41,13 +43,13 @@ const COPY: Record<AuthEmailType, { subject: string; heading: string; intro: str
   },
   magiclink: {
     subject: `รหัสเข้าสู่ระบบ - ${APP_NAME}`,
-    heading: 'รหัสเข้าสู่ระบบของคุณ',
+    heading: 'รหัสเข้าสู่ระบบ',
     intro: 'กรอกรหัสด้านล่างในหน้าเว็บเพื่อดำเนินการต่อ',
     mode: 'code',
   },
   email_change: {
     subject: `ยืนยันการเปลี่ยนอีเมล - ${APP_NAME}`,
-    heading: 'ยืนยันอีเมลใหม่ของคุณ',
+    heading: 'ยืนยันการเปลี่ยนอีเมล',
     intro: 'กรอกรหัสด้านล่างในหน้าเว็บเพื่อยืนยันการเปลี่ยนอีเมลบัญชี',
     mode: 'code',
   },
@@ -64,7 +66,7 @@ const COPY: Record<AuthEmailType, { subject: string; heading: string; intro: str
     mode: 'link',
   },
   invite: {
-    subject: `คำเชิญเข้าใช้งาน ${APP_NAME}`,
+    subject: `คุณได้รับเชิญเข้าใช้งาน ${APP_NAME}`,
     heading: `คุณได้รับเชิญเข้าใช้งาน ${APP_NAME}`,
     intro: 'กดปุ่มด้านล่างเพื่อตั้งรหัสผ่านและเข้าใช้งาน',
     mode: 'link',
@@ -155,6 +157,7 @@ export function buildAuthEmail(
   return {
     to,
     subject: copy.subject,
+    heading: copy.heading,
     html: layout(copy.heading, copy.intro, inner),
     text,
   };
@@ -199,7 +202,8 @@ export function buildEmailBindMail(to: string, code: string): BuiltAuthEmail | n
   const inner = `<p style="margin:0 0 20px;text-align:center;font-size:30px;font-weight:700;letter-spacing:8px;">${escapeHtml(token)}</p>`;
   return {
     to: addr,
-    subject: `ยืนยันอีเมลของคุณ - ${APP_NAME}`,
+    subject: `${heading} - ${APP_NAME}`,
+    heading,
     html: layout(heading, intro, inner),
     text: `${heading}\n\n${intro}\n\nรหัส: ${token}\n`,
   };
@@ -215,7 +219,8 @@ export function buildPayoutOtpMail(to: string, code: string): BuiltAuthEmail | n
   const inner = `<p style="margin:0 0 20px;text-align:center;font-size:30px;font-weight:700;letter-spacing:8px;">${escapeHtml(token)}</p>`;
   return {
     to: addr,
-    subject: `รหัสยืนยันการถอนเงิน - ${APP_NAME}`,
+    subject: `${heading} - ${APP_NAME}`,
+    heading,
     html: layout(heading, intro, inner),
     text: `${heading}\n\n${intro}\n\nรหัส: ${token}\n\n${SECURITY_FOOTER}\n`,
   };
@@ -235,6 +240,8 @@ export interface EventEmailContext {
 
 export interface BuiltEventEmail {
   subject: string;
+  /** หัวข้อในเนื้อเมล — ต้องตรงกับ subject (ไม่นับส่วน " - Stock Comic") */
+  heading: string;
   html: string;
   text: string;
 }
@@ -275,7 +282,7 @@ function specFor(type: string, p: Payload): Spec | null {
   switch (type) {
     case 'payout.requested':
       return {
-        subject: `ได้รับคำขอถอน Diamond แล้ว - ${APP_NAME}`,
+        subject: `ได้รับคำขอถอนของคุณแล้ว - ${APP_NAME}`,
         heading: 'ได้รับคำขอถอนของคุณแล้ว',
         body: 'ทีมงานได้รับคำขอถอนของคุณแล้ว และจะตรวจสอบตามขั้นตอน เมื่อมีผลจะแจ้งให้ทราบอีกครั้ง',
         rows: [['จำนวนที่ขอถอน', `${fmtNum(p.amount)} Diamond`]],
@@ -317,7 +324,7 @@ function specFor(type: string, p: Payload): Spec | null {
       const bonus = num(p.bonus_coins);
       const charge = str(p.charge_id);
       return {
-        subject: `ใบเสร็จเติม Gold - ${APP_NAME}`,
+        subject: `เติม Gold สำเร็จ - ${APP_NAME}`,
         heading: 'เติม Gold สำเร็จ',
         body: 'ขอบคุณที่เติม Gold กับเรา นี่คือสรุปรายการของคุณ',
         rows: [
@@ -341,14 +348,14 @@ function specFor(type: string, p: Payload): Spec | null {
     case 'creator.approved':
       return {
         subject: `คุณได้รับอนุมัติเป็น Creator - ${APP_NAME}`,
-        heading: 'ยินดีด้วย คุณได้รับอนุมัติเป็น Creator',
-        body: `ใบสมัครของคุณ${str(p.display_name) ? ` (${str(p.display_name)})` : ''} ผ่านการอนุมัติแล้ว เริ่มสร้างผลงานได้เลย`,
+        heading: 'คุณได้รับอนุมัติเป็น Creator',
+        body: `ยินดีด้วย ใบสมัครของคุณ${str(p.display_name) ? ` (${str(p.display_name)})` : ''} ผ่านการอนุมัติแล้ว เริ่มสร้างผลงานได้เลย`,
         rows: [],
         cta: { label: 'ไปที่หน้า Creator', path: '/writer' },
       };
     case 'creator.rejected':
       return {
-        subject: `ผลการสมัคร Creator - ${APP_NAME}`,
+        subject: `ใบสมัคร Creator ยังไม่ผ่านการอนุมัติ - ${APP_NAME}`,
         heading: 'ใบสมัคร Creator ยังไม่ผ่านการอนุมัติ',
         body: 'ขออภัย ใบสมัครของคุณยังไม่ผ่านการอนุมัติในครั้งนี้ หากต้องการข้อมูลเพิ่มเติม กรุณาติดต่อฝ่ายสนับสนุน',
         rows: [],
@@ -414,6 +421,7 @@ export function renderEventEmail(
 
   return {
     subject: spec.subject,
+    heading: spec.heading,
     html: layout(spec.heading, intro, inner, FOOTER),
     text,
   };
