@@ -5,7 +5,7 @@ import { AdminPageHeader } from '../../components/AdminModal';
 import { PillMenu } from '../../components/PillMenu';
 import { MockBanner } from '../../components/MockBanner';
 import { useApp } from '../../context/AppContext';
-import type { AdminPayoutIdentityRow, AdminPayoutRow, PayoutPlatformSettings } from '../../lib/api';
+import type { AdminPayoutAccountReveal, AdminPayoutIdentityRow, AdminPayoutRow, PayoutPlatformSettings } from '../../lib/api';
 import { api, isMockMode } from '../../lib/supabase';
 import { formatBaht, payoutBaht } from '../../lib/payoutMoney';
 import { TextInput } from '../../components/TextInput';
@@ -146,6 +146,48 @@ export function AdminPayoutsPage() {
       notifyError(e);
     } finally {
       setSettingsBusy(false);
+    }
+  }
+
+  /** ข้อมูลโอนเต็มที่แอดมินเปิดดูแล้ว (เก็บในหน่วยความจำหน้านี้เท่านั้น) */
+  const [revealed, setRevealed] = useState<Record<string, AdminPayoutAccountReveal>>({});
+  const [revealBusy, setRevealBusy] = useState('');
+
+  async function reveal(id: string) {
+    if (!api.adminRevealPayoutAccount) {
+      notifyCode('SYS-015');
+      return;
+    }
+    setRevealBusy(id);
+    try {
+      const r = await api.adminRevealPayoutAccount(id);
+      setRevealed((prev) => ({ ...prev, [id]: r }));
+    } catch (e) {
+      notifyError(e);
+    } finally {
+      setRevealBusy('');
+    }
+  }
+
+  async function copyText(text: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast.ok('คัดลอกแล้ว');
+    } catch {
+      toast.info('คัดลอกไม่สำเร็จ — เลือกข้อความแล้วคัดลอกเอง');
+    }
+  }
+
+  async function openBankBook(path: string) {
+    if (!api.adminPayoutDocUrl) {
+      notifyCode('SYS-015');
+      return;
+    }
+    try {
+      const url = await api.adminPayoutDocUrl(path);
+      if (url) window.open(url, '_blank', 'noopener,noreferrer');
+    } catch (e) {
+      notifyError(e);
     }
   }
 
@@ -336,62 +378,144 @@ export function AdminPayoutsPage() {
         <button type="button" className="btn btn-ghost btn-sm" onClick={() => void load()}>รีเฟรช</button>
         <span className="muted" style={{ fontSize: 12 }}>{filtered.length} รายการ</span>
       </div>
-      <div className="admin-list">
-        {filtered.map((p) => (
-          <div key={p.id} className="admin-list-item">
-            <div className="row-between">
-              <div>
-                <div style={{ fontWeight: 700 }}>{p.amount.toLocaleString()} Diamond</div>
-                <div style={{ fontSize: 13, marginTop: 2 }}>
-                  ยอดที่ต้องโอน <strong>{formatBaht(payoutBaht(p.amount, p.baht_rate))}</strong>
-                  {p.baht_rate != null
-                    ? <span className="muted"> (อัตราตอนแจ้งถอน 1 D = {p.baht_rate.toLocaleString('en-US', { maximumFractionDigits: 6 })} บาท)</span>
-                    : null}
-                  {Number(p.fee_amount ?? 0) > 0
-                    ? <span className="muted"> · ค่าธรรมเนียม {Number(p.fee_amount).toLocaleString()} D (หักจากยอดคงเหลือเพิ่ม)</span>
-                    : null}
-                </div>
-                <div className="muted" style={{ fontSize: 12 }}>
-                  {p.author_name || p.author_id}
-                  {p.bank_document_id
-                    ? ` · doc ${p.bank_document_id.slice(0, 8)}…`
-                    : ' · ไม่มีเอกสารบัญชี'}
-                  {p.bank_document_id
-                    ? (p.bank_verified ? ' · บัญชียืนยันแล้ว' : ' · บัญชียังไม่ยืนยัน')
-                    : ''}
-                </div>
-                {p.admin_notes && <div className="muted" style={{ fontSize: 12 }}>{p.admin_notes}</div>}
-                <div className="muted" style={{ fontSize: 11 }}>{new Date(p.created_at).toLocaleString('th-TH')}</div>
-              </div>
-              <Badge kind={p.status === 'paid' ? 'ok' : p.status === 'rejected' ? 'danger' : 'note'}>{p.status}</Badge>
-            </div>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
-              {p.bank_document_id && !p.bank_verified && (
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  disabled={!!busy}
-                  onClick={() => void act(p.id, 'verify', p.bank_document_id ?? undefined)}
-                >
-                  ยืนยันเอกสารบัญชี
-                </button>
-              )}
-              {p.status === 'pending' && (
-                <>
-                  <button type="button" className="btn btn-primary btn-sm" disabled={!!busy} onClick={() => void act(p.id, 'approve')}>อนุมัติ</button>
-                  <button type="button" className="btn btn-danger btn-sm" disabled={!!busy} onClick={() => void act(p.id, 'reject')}>ปฏิเสธ</button>
-                  <button type="button" className="btn btn-ghost btn-sm" disabled={!!busy} onClick={() => void act(p.id, 'pay')}>บันทึกจ่ายเลย</button>
-                </>
-              )}
-              {p.status === 'approved' && (
-                <button type="button" className="btn btn-primary btn-sm" disabled={!!busy} onClick={() => void act(p.id, 'pay')}>
-                  ทำเครื่องหมายจ่ายแล้ว
-                </button>
-              )}
-            </div>
-          </div>
-        ))}
-        {!filtered.length && <div className="admin-list-item muted">ยังไม่มีคำขอถอน</div>}
+      <div className="card admin-table-card">
+        <table className="admin-table wp-payout-admin-table">
+          <thead>
+            <tr>
+              <th>เมื่อ</th>
+              <th>Creator</th>
+              <th>จำนวน (D)</th>
+              <th>ค่าธรรมเนียม</th>
+              <th>ยอดที่ต้องโอน</th>
+              <th>ช่องทาง / บัญชีรับเงิน</th>
+              <th>สถานะ</th>
+              <th>การจัดการ</th>
+            </tr>
+          </thead>
+          <tbody>
+            {filtered.map((p) => {
+              const rev = revealed[p.id];
+              const isCrypto = p.payout_method === 'crypto';
+              const fee = Number(p.fee_amount ?? 0);
+              return (
+                <tr key={p.id}>
+                  <td className="muted" style={{ whiteSpace: 'nowrap', fontSize: 12 }}>
+                    {new Date(p.created_at).toLocaleString('th-TH')}
+                  </td>
+                  <td>
+                    <div style={{ fontWeight: 600 }}>{p.author_name || p.author_id}</div>
+                    {p.bank_document_id
+                      ? (
+                        <div className="muted" style={{ fontSize: 11 }}>
+                          {p.bank_verified ? 'เอกสารบัญชียืนยันแล้ว' : 'เอกสารบัญชียังไม่ยืนยัน'}
+                        </div>
+                      )
+                      : <div className="muted" style={{ fontSize: 11 }}>ไม่มีเอกสารบัญชี</div>}
+                  </td>
+                  <td style={{ fontWeight: 700, whiteSpace: 'nowrap' }}>{p.amount.toLocaleString()}</td>
+                  <td style={{ whiteSpace: 'nowrap' }}>
+                    {fee > 0 ? `${fee.toLocaleString()} D` : <span className="muted">ฟรี</span>}
+                  </td>
+                  <td style={{ whiteSpace: 'nowrap' }}>
+                    <div style={{ fontWeight: 700 }}>{formatBaht(payoutBaht(p.amount, p.baht_rate))}</div>
+                    {p.baht_rate != null && (
+                      <div className="muted" style={{ fontSize: 11 }}>
+                        อัตรา 1 D = {p.baht_rate.toLocaleString('en-US', { maximumFractionDigits: 6 })} บาท
+                      </div>
+                    )}
+                  </td>
+                  <td style={{ minWidth: 240 }}>
+                    {isCrypto ? (
+                      <div style={{ fontSize: 13 }}>
+                        USDT · {p.crypto_network ?? '—'}
+                      </div>
+                    ) : (
+                      <div style={{ fontSize: 13 }}>
+                        {p.bank_name || '—'} · ***{p.account_last4 ?? '—'}
+                        {p.account_name ? <div className="muted" style={{ fontSize: 12 }}>{p.account_name}</div> : null}
+                      </div>
+                    )}
+                    {!rev ? (
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        style={{ marginTop: 6 }}
+                        disabled={revealBusy === p.id}
+                        onClick={() => void reveal(p.id)}
+                      >
+                        {revealBusy === p.id ? 'กำลังเปิด…' : (isCrypto ? 'ดูที่อยู่ USDT' : 'ดูเลขบัญชีเต็ม')}
+                      </button>
+                    ) : (
+                      <div style={{ marginTop: 6, display: 'grid', gap: 6 }}>
+                        {rev.payout_method === 'crypto' ? (
+                          <>
+                            <code className="wp-payout-acct-full">{rev.crypto_address || '—'}</code>
+                            <div className="muted" style={{ fontSize: 12 }}>เครือข่าย {rev.crypto_network || '—'}</div>
+                            {rev.crypto_address && (
+                              <button type="button" className="btn btn-ghost btn-sm" onClick={() => void copyText(rev.crypto_address ?? '')}>
+                                คัดลอกที่อยู่
+                              </button>
+                            )}
+                          </>
+                        ) : (
+                          <>
+                            <code className="wp-payout-acct-full">{rev.bank_account_number || '—'}</code>
+                            {rev.bank_account_number && (
+                              <button type="button" className="btn btn-ghost btn-sm" onClick={() => void copyText(rev.bank_account_number ?? '')}>
+                                คัดลอกเลขบัญชี
+                              </button>
+                            )}
+                          </>
+                        )}
+                        {rev.bank_book_paths.length > 0 && (
+                          <button type="button" className="btn btn-ghost btn-sm" onClick={() => void openBankBook(rev.bank_book_paths[0])}>
+                            ดูสำเนาสมุดบัญชี
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </td>
+                  <td>
+                    <Badge kind={p.status === 'paid' ? 'ok' : p.status === 'rejected' ? 'danger' : 'note'}>{p.status}</Badge>
+                    {p.paid_at && <div className="muted" style={{ fontSize: 11, marginTop: 4 }}>จ่าย {new Date(p.paid_at).toLocaleString('th-TH')}</div>}
+                    {p.admin_notes && <div className="muted" style={{ fontSize: 11, marginTop: 4 }}>{p.admin_notes}</div>}
+                  </td>
+                  <td>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6, alignItems: 'flex-start' }}>
+                      {p.bank_document_id && !p.bank_verified && (
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          disabled={!!busy}
+                          onClick={() => void act(p.id, 'verify', p.bank_document_id ?? undefined)}
+                        >
+                          ยืนยันเอกสารบัญชี
+                        </button>
+                      )}
+                      {p.status === 'pending' && (
+                        <>
+                          <button type="button" className="btn btn-primary btn-sm" disabled={!!busy} onClick={() => void act(p.id, 'approve')}>อนุมัติ</button>
+                          <button type="button" className="btn btn-danger btn-sm" disabled={!!busy} onClick={() => void act(p.id, 'reject')}>ปฏิเสธ</button>
+                          <button type="button" className="btn btn-ghost btn-sm" disabled={!!busy} onClick={() => void act(p.id, 'pay')}>บันทึกจ่ายเลย</button>
+                        </>
+                      )}
+                      {p.status === 'approved' && (
+                        <button type="button" className="btn btn-primary btn-sm" disabled={!!busy} onClick={() => void act(p.id, 'pay')}>
+                          ทำเครื่องหมายจ่ายแล้ว
+                        </button>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+            {!filtered.length && (
+              <tr>
+                <td colSpan={8} className="muted">ยังไม่มีคำขอถอน</td>
+              </tr>
+            )}
+          </tbody>
+        </table>
       </div>
     </div>
   );

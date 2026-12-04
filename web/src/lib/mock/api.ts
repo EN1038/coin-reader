@@ -2396,20 +2396,45 @@ export const mockApi: CoinReaderApi = {
     const list = mockDb.listPayouts();
     return list
       .filter((p) => status === 'all' || p.status === status)
-      .map((p) => ({
-        id: p.id,
-        author_id: p.author_id,
-        author_name: mockDb.listAuthorsRegistry().find((a) => a.id === p.author_id)?.display_name ?? p.author_id,
-        amount: p.amount,
-        fee_amount: p.fee_amount ?? 0,
-        baht_rate: p.baht_rate ?? null,
-        status: p.status,
-        bank_document_id: p.bank_document_id,
-        bank_verified: true,
-        created_at: p.created_at,
-        paid_at: p.status === 'paid' ? (p.reviewed_at ?? null) : null,
-        admin_notes: p.note ?? null,
-      }));
+      .map((p) => {
+        const prof = mockDb.getPayoutProfile(p.author_id);
+        const acct = prof?.bank_account_number ?? null;
+        return {
+          id: p.id,
+          author_id: p.author_id,
+          author_name: mockDb.listAuthorsRegistry().find((a) => a.id === p.author_id)?.display_name ?? p.author_id,
+          amount: p.amount,
+          fee_amount: p.fee_amount ?? 0,
+          baht_rate: p.baht_rate ?? null,
+          status: p.status,
+          bank_document_id: p.bank_document_id,
+          bank_verified: true,
+          created_at: p.created_at,
+          paid_at: p.status === 'paid' ? (p.reviewed_at ?? null) : null,
+          admin_notes: p.note ?? null,
+          payout_method: prof?.method ?? null,
+          bank_name: prof?.bank_name ?? null,
+          account_name: prof?.account_name ?? null,
+          account_last4: acct ? acct.slice(-4) : null,
+          crypto_network: prof?.crypto_network ?? null,
+          has_bank_book: Boolean(prof?.method === 'bank'),
+        };
+      });
+  },
+
+  async adminRevealPayoutAccount(payoutId) {
+    requireUser();
+    const p = mockDb.listPayouts().find((x) => x.id === payoutId);
+    const prof = p ? mockDb.getPayoutProfile(p.author_id) : undefined;
+    return {
+      payout_method: prof?.method ?? null,
+      bank_name: prof?.bank_name ?? null,
+      account_name: prof?.account_name ?? null,
+      bank_account_number: prof?.bank_account_number ?? null,
+      crypto_network: prof?.crypto_network ?? null,
+      crypto_address: prof?.crypto_address ?? null,
+      bank_book_paths: [],
+    };
   },
 
   async reviewPayout(payoutId, status, _note) {
