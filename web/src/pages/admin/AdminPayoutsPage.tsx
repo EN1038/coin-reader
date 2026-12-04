@@ -310,12 +310,12 @@ export function AdminPayoutsPage() {
               <Badge kind={p.status === 'paid' ? 'ok' : p.status === 'rejected' ? 'danger' : 'note'}>{p.status}</Badge>
             </div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
-              {!p.bank_verified && (
+              {p.bank_document_id && !p.bank_verified && (
                 <button
                   type="button"
                   className="btn btn-ghost btn-sm"
                   disabled={!!busy}
-                  onClick={() => void act(p.id, 'verify', p.bank_document_id)}
+                  onClick={() => void act(p.id, 'verify', p.bank_document_id ?? undefined)}
                 >
                   ยืนยันเอกสารบัญชี
                 </button>

@@ -1193,7 +1193,8 @@ export interface AdminPayoutRow {
   /** Extra Diamond fee when over free monthly quota (0 = free slot). */
   fee_amount?: number;
   status: string;
-  bank_document_id: string;
+  /** null = ยังไม่มีเอกสารบัญชีแนบกับคำขอนี้ */
+  bank_document_id: string | null;
   bank_verified: boolean;
   created_at: string;
   paid_at?: string | null;
