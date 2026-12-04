@@ -86,7 +86,8 @@ test('magiclink (OTP) → ส่งรหัส 6 หลัก', () => {
     SUPABASE_URL,
   );
   assert.ok(mail);
-  assert.match(mail.subject, /รหัสเข้าสู่ระบบ/);
+  assert.match(mail.subject, /รหัสยืนยัน OTP/);
+  assert.match(mail.html, /ยืนยันการถอนเงิน/);
   assert.match(mail.html, />654321</);
 });
 

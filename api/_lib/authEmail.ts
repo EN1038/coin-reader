@@ -40,9 +40,10 @@ const COPY: Record<AuthEmailType, { subject: string; heading: string; intro: str
     mode: 'code',
   },
   magiclink: {
-    subject: `รหัสเข้าสู่ระบบ - ${APP_NAME}`,
-    heading: 'รหัสเข้าสู่ระบบของคุณ',
-    intro: 'กรอกรหัสด้านล่างในหน้าเว็บเพื่อดำเนินการต่อ',
+    // ใช้ทั้งยืนยันอีเมลตอนสมัคร/ส่งซ้ำ และยืนยันตัวตนก่อนถอนเงิน (signInWithOtp)
+    subject: `รหัสยืนยัน OTP - ${APP_NAME}`,
+    heading: 'รหัสยืนยันของคุณ',
+    intro: 'กรอกรหัสด้านล่างในหน้าเว็บเพื่อยืนยันตัวตนและดำเนินการต่อ เช่น ยืนยันการถอนเงิน',
     mode: 'code',
   },
   email_change: {
