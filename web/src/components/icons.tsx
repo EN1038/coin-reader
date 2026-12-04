@@ -237,6 +237,20 @@ export function IconFacebook({ size = 18, className }: IconProps) {
   );
 }
 
+/** โลโก้ X (Twitter เดิม) — ไม่ใช่ IconX ซึ่งเป็นปุ่มปิด */
+export function IconSocialX({ size = 18, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" className={className} aria-hidden>
+      <rect x="2" y="2" width="20" height="20" rx="5" fill="#0F1419" stroke="rgba(255,255,255,0.22)" strokeWidth="0.8" />
+      <path
+        fill="#fff"
+        transform="translate(5.4 5.4) scale(0.55)"
+        d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"
+      />
+    </svg>
+  );
+}
+
 export function IconHome({ size = 22, className }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" className={className} {...base}>

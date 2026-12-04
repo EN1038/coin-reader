@@ -53,6 +53,7 @@ const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
       { to: '/admin/banners', label: 'แบนเนอร์', icon: <IconThumbsUp size={16} /> },
       { to: '/admin/assets', label: 'ภาพเริ่มต้น', icon: <IconSearch size={16} /> },
       { to: '/admin/legal', label: 'นโยบาย / Legal', icon: <IconScales size={16} /> },
+      { to: '/admin/contact', label: 'ช่องทางติดต่อ', icon: <IconMail size={16} /> },
       // TWILIGHT_COLLECTION_HIDDEN — Twilight Collection suite not ready for ops use
       // { to: '/admin/collection', label: 'Twilight Collection', icon: <IconFolder size={16} /> },
       // { to: '/admin/achievements', label: 'ความสำเร็จ', icon: <IconTrophy size={16} /> },

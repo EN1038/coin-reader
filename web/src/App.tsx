@@ -84,6 +84,7 @@ import { AdminTiersPage } from './pages/admin/AdminTiersPage';
 import { AdminReaderRanksPage } from './pages/admin/AdminReaderRanksPage';
 import { AdminTopupCyclePage } from './pages/admin/AdminTopupCyclePage';
 import { AdminLegalPagesPage } from './pages/admin/AdminLegalPagesPage';
+import { AdminContactLinksPage } from './pages/admin/AdminContactLinksPage';
 // TWILIGHT_COLLECTION_HIDDEN — restore these page imports when un-hiding routes below
 // import { MyCollectionPage } from './pages/collection/MyCollectionPage';
 // import { ProfileCollectionPickerPage } from './pages/collection/ProfileCollectionPickerPage';
@@ -241,6 +242,7 @@ export default function App() {
               <Route path="emails" element={<AdminEmailsPage />} />
               <Route path="line" element={<AdminLinePage />} />
               <Route path="legal" element={<AdminLegalPagesPage />} />
+              <Route path="contact" element={<AdminContactLinksPage />} />
               {/* TWILIGHT_COLLECTION_HIDDEN — admin suite redirects (see 9520060) */}
               <Route path="collection" element={<Navigate to="/admin" replace />} />
               <Route path="achievements" element={<Navigate to="/admin" replace />} />
