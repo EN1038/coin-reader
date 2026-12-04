@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useOutletContext, useParams } from 'react-router-dom';
 import type {
   AuthorRecord,
@@ -19,20 +19,38 @@ import {
 } from '../../lib/chapterUpload';
 import {
   IconBook,
+  IconCalendar,
   IconChevronDown,
+  IconChevronLeft,
+  IconChevronRight,
   IconChevronUp,
+  IconClock,
   IconFolder,
   IconPlus,
   IconTrash,
 } from '../../components/icons';
 import { Select } from '../../components/Select';
 import { Switch } from '../../components/Switch';
+import { TextInput } from '../../components/TextInput';
+import { contentStatusBadgeKind, contentStatusLabel } from '../../lib/mock/store';
 import { toast } from '../../components/Toast';
 import { PageLoading } from '../../components/PageLoading';
 import { requireApprovedAuthor } from './WriterLayout';
 import { notifyError, notifyCode } from '../../lib/errors';
 
 const ARCHIVE_MAX = 100 * 1024 * 1024;
+const LOG_PAGE_SIZE = 10;
+
+type ChapterPageTab = 'edit' | 'log';
+
+function logDayKey(iso: string): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Bangkok',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date(iso));
+}
 
 type PageItem =
   | { kind: 'existing'; key: string; storage_path: string; preview_url: string | null; name: string }
@@ -76,6 +94,9 @@ export function WriterChapterForm() {
   const [loading, setLoading] = useState(true);
   const [dragOver, setDragOver] = useState(false);
   const [uploadMode, setUploadMode] = useState<UploadMode>('single');
+  const [pageTab, setPageTab] = useState<ChapterPageTab>('edit');
+  const [logDay, setLogDay] = useState('');
+  const [logPage, setLogPage] = useState(0);
   const [multiDrafts, setMultiDrafts] = useState<MultiDraft[]>([]);
   const [multiZipName, setMultiZipName] = useState('');
   const [multiOpenKeys, setMultiOpenKeys] = useState<string[]>([]);
@@ -139,6 +160,14 @@ export function WriterChapterForm() {
     })();
     return () => { cancelled = true; };
   }, [workId, chapterId, isNew, author]);
+
+  const filteredLog = useMemo(
+    () => (logDay ? editLog.filter((row) => logDayKey(row.created_at) === logDay) : editLog),
+    [editLog, logDay],
+  );
+  const logPageCount = Math.max(1, Math.ceil(filteredLog.length / LOG_PAGE_SIZE));
+  const logPageSafe = Math.min(logPage, logPageCount - 1);
+  const logSlice = filteredLog.slice(logPageSafe * LOG_PAGE_SIZE, (logPageSafe + 1) * LOG_PAGE_SIZE);
 
   if (gate) return gate;
   if (loading) return <PageLoading label="กำลังโหลดตอน…" />;
@@ -508,8 +537,6 @@ export function WriterChapterForm() {
             {work.title}
             {existing && (
               <>
-                {' · '}
-                <BadgeStatus status={existing.status} />
                 {' · '}ดู {existing.views.toLocaleString()}
                 {' · '}ความเห็น {existing.comment_count ?? 0}
               </>
@@ -519,7 +546,98 @@ export function WriterChapterForm() {
         <Link to={workId ? `/writer/works/${workId}` : '/writer/works'} className="btn btn-ghost">กลับจัดการตอน</Link>
       </header>
 
-      {showModeToggle && (
+      {!isNew && (
+        <div className="ww-studio-tabs wf-chapter-tabs" role="tablist" aria-label="แก้ไขตอน">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={pageTab === 'edit'}
+            className={`ww-studio-tab${pageTab === 'edit' ? ' on' : ''}`}
+            onClick={() => setPageTab('edit')}
+          >
+            แก้ไขตอน
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={pageTab === 'log'}
+            className={`ww-studio-tab${pageTab === 'log' ? ' on' : ''}`}
+            onClick={() => setPageTab('log')}
+          >
+            <IconClock size={16} />
+            ประวัติแก้ไข
+            {editLog.length > 0 ? ` (${editLog.length})` : ''}
+          </button>
+        </div>
+      )}
+
+      {pageTab === 'log' && !isNew ? (
+        <section className="wf-card">
+          <div className="wf-log-head">
+            <h2 className="wf-card-h">ประวัติแก้ไข</h2>
+            <div className="wf-log-filter">
+              <IconCalendar size={16} />
+              <TextInput
+                type="date"
+                size="sm"
+                leadingIcon={false}
+                value={logDay}
+                aria-label="กรองประวัติตามวัน"
+                onChange={(e) => {
+                  setLogDay(e.target.value);
+                  setLogPage(0);
+                }}
+              />
+              {logDay ? (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => { setLogDay(''); setLogPage(0); }}
+                >
+                  ทั้งหมด
+                </button>
+              ) : null}
+            </div>
+          </div>
+          {filteredLog.length === 0 ? (
+            <p className="muted">{logDay ? 'ไม่มีประวัติในวันที่เลือก' : 'ยังไม่มีประวัติแก้ไข'}</p>
+          ) : (
+            <ul className="wf-edit-log">
+              {logSlice.map((row) => (
+                <li key={row.id}>
+                  <span>{row.summary}</span>
+                  <span className="muted">{new Date(row.created_at).toLocaleString('th-TH', { timeZone: 'Asia/Bangkok' })}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {filteredLog.length > LOG_PAGE_SIZE && (
+            <div className="wf-log-pager">
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                disabled={logPageSafe === 0}
+                onClick={() => setLogPage(logPageSafe - 1)}
+                aria-label="หน้าก่อน"
+              >
+                <IconChevronLeft size={16} />
+              </button>
+              <span>{logPageSafe + 1} / {logPageCount}</span>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                disabled={logPageSafe >= logPageCount - 1}
+                onClick={() => setLogPage(logPageSafe + 1)}
+                aria-label="หน้าถัดไป"
+              >
+                <IconChevronRight size={16} />
+              </button>
+            </div>
+          )}
+        </section>
+      ) : null}
+
+      {pageTab === 'edit' && showModeToggle && (
         <div className="wf-mode-toggle" role="tablist" aria-label="โหมดอัปโหลด">
           <button
             type="button"
@@ -544,6 +662,7 @@ export function WriterChapterForm() {
         </div>
       )}
 
+      {pageTab === 'edit' && (
       <form onSubmit={(e) => { void onSubmit(e); }} className="wf-stack">
         <div className="wf-split">
           <section className="wf-card">
@@ -623,35 +742,6 @@ export function WriterChapterForm() {
                 )}
               </div>
             </div>
-          </section>
-
-          <section className="wf-card">
-            <h2 className="wf-card-h">การเผยแพร่</h2>
-            <div className="field">
-              <label>สถานะ</label>
-              <Select
-                value={publishMode}
-                onChange={(v) => setPublishMode(v)}
-                aria-label="สถานะตอน"
-                options={publishOptions}
-              />
-              <div className="hint">
-                {work.status === 'published'
-                  ? 'เรื่องอนุมัติแล้ว — เผยแพร่ตอนเองได้ทันที โดยไม่ต้องรอตรวจทีละตอน'
-                  : 'แอดมินอนุมัติเป็นรายเรื่องครั้งเดียว · ตอนที่รอตรวจจะขึ้นพร้อมเรื่อง'}
-              </div>
-            </div>
-            {publishMode === 'schedule' && (
-              <div className="field">
-                <label>วันเวลาเผยแพร่</label>
-                <input
-                  type="datetime-local"
-                  value={scheduleAt}
-                  onChange={(e) => setScheduleAt(e.target.value)}
-                  required
-                />
-              </div>
-            )}
           </section>
         </div>
 
@@ -936,19 +1026,37 @@ export function WriterChapterForm() {
 
         {progress ? <p className="muted wf-progress">{progress}</p> : null}
 
-        {editLog.length > 0 && (
-          <section className="wf-card">
-            <h2 className="wf-card-h">ประวัติแก้ไข</h2>
-            <ul className="wf-edit-log">
-              {editLog.map((row) => (
-                <li key={row.id}>
-                  <span>{row.summary}</span>
-                  <span className="muted">{new Date(row.created_at).toLocaleString('th-TH')}</span>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
+        <section className="wf-card wf-publish-card">
+          <div className="wf-log-head">
+            <h2 className="wf-card-h">การเผยแพร่</h2>
+            {existing ? <ChapterStatusMark status={existing.status} /> : null}
+          </div>
+          <div className="field">
+            <label>เมื่อกดบันทึก</label>
+            <Select
+              value={publishMode}
+              onChange={(v) => setPublishMode(v)}
+              aria-label="การเผยแพร่เมื่อบันทึก"
+              options={publishOptions}
+            />
+            <div className="hint">
+              {work.status === 'published'
+                ? 'เรื่องอนุมัติแล้ว — เผยแพร่ตอนเองได้ทันที โดยไม่ต้องรอตรวจทีละตอน'
+                : 'แอดมินอนุมัติเป็นรายเรื่องครั้งเดียว · ตอนที่รอตรวจจะขึ้นพร้อมเรื่อง'}
+            </div>
+          </div>
+          {publishMode === 'schedule' && (
+            <div className="field">
+              <label>วันเวลาเผยแพร่</label>
+              <input
+                type="datetime-local"
+                value={scheduleAt}
+                onChange={(e) => setScheduleAt(e.target.value)}
+                required
+              />
+            </div>
+          )}
+        </section>
 
         <div className="wf-actions">
           <button
@@ -974,16 +1082,17 @@ export function WriterChapterForm() {
           )}
         </div>
       </form>
+      )}
     </div>
   );
 }
 
-function BadgeStatus({ status }: { status: string }) {
-  const label =
-    status === 'published' ? 'เผยแพร่'
-      : status === 'pending_review' ? 'รอการตรวจสอบ'
-        : status === 'suspended' ? 'ระงับ'
-          : status === 'takedown' ? 'ถอด'
-            : 'ยังไม่เผยแพร่';
-  return <span style={{ fontWeight: 600 }}>{label}</span>;
+function ChapterStatusMark({ status }: { status: string }) {
+  const kind = contentStatusBadgeKind(status);
+  return (
+    <span className={`wf-status wf-status-${kind}`}>
+      <span className="wf-status-dot" aria-hidden />
+      {contentStatusLabel(status)}
+    </span>
+  );
 }
