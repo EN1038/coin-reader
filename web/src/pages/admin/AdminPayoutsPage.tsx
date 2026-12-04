@@ -7,6 +7,7 @@ import { MockBanner } from '../../components/MockBanner';
 import { useApp } from '../../context/AppContext';
 import type { AdminPayoutIdentityRow, AdminPayoutRow, PayoutPlatformSettings } from '../../lib/api';
 import { api, isMockMode } from '../../lib/supabase';
+import { formatBaht, payoutBaht } from '../../lib/payoutMoney';
 import { TextInput } from '../../components/TextInput';
 import { toast } from '../../components/Toast';
 import { appErr, notifyError, notifyCode } from '../../lib/errors';
@@ -28,11 +29,13 @@ export function AdminPayoutsPage() {
   const [note, setNote] = useState('แอดมินตรวจและดำเนินการถอน (soft-launch · ไม่โอนธนาคารจริง)');
   const [busy, setBusy] = useState('');
   const [plat, setPlat] = useState<PayoutPlatformSettings | null>(null);
-  const [minText, setMinText] = useState('200');
-  const [feeText, setFeeText] = useState('20');
-  const [holdText, setHoldText] = useState('0');
-  const [rateText, setRateText] = useState('1');
-  const [bahtText, setBahtText] = useState('1');
+  // ค่าเริ่มต้นว่างทั้งหมด — เติมจากฐานข้อมูลตอนโหลด (กันบันทึกทับด้วยค่าเดาก่อนโหลดเสร็จ)
+  const [minText, setMinText] = useState('');
+  const [feeText, setFeeText] = useState('');
+  const [holdText, setHoldText] = useState('');
+  const [rateText, setRateText] = useState('');
+  const [bahtText, setBahtText] = useState('');
+  const [cryptoMinText, setCryptoMinText] = useState('');
   const [settingsBusy, setSettingsBusy] = useState(false);
   const [identityQueue, setIdentityQueue] = useState<AdminPayoutIdentityRow[]>([]);
 
@@ -53,8 +56,9 @@ export function AdminPayoutsPage() {
       setMinText(String(s.minimum_payout));
       setFeeText(String(s.payout_extra_fee));
       setHoldText(String(s.hold_days ?? 0));
-      setRateText(String(s.diamond_to_gold_rate ?? 1));
-      setBahtText(String(s.diamond_to_baht_rate ?? 1));
+      setRateText(String(s.diamond_to_gold_rate));
+      setBahtText(String(s.diamond_to_baht_rate));
+      setCryptoMinText(String(s.crypto_minimum_payout));
     } catch (e) {
       notifyError(e);
     }
@@ -113,6 +117,11 @@ export function AdminPayoutsPage() {
       notifyCode('VAL-209');
       return;
     }
+    const crypto_minimum_payout = Math.round(Number(cryptoMinText) * 100) / 100;
+    if (!(crypto_minimum_payout >= 0.01) || !Number.isFinite(crypto_minimum_payout)) {
+      notifyCode('VAL-210');
+      return;
+    }
     setSettingsBusy(true);
     try {
       const saved = await api.adminUpdatePayoutPlatformSettings({
@@ -121,6 +130,7 @@ export function AdminPayoutsPage() {
         hold_days,
         diamond_to_gold_rate,
         diamond_to_baht_rate,
+        crypto_minimum_payout,
       });
       setPlat(saved);
       setMinText(String(saved.minimum_payout));
@@ -128,8 +138,9 @@ export function AdminPayoutsPage() {
       setHoldText(String(saved.hold_days));
       setRateText(String(saved.diamond_to_gold_rate));
       setBahtText(String(saved.diamond_to_baht_rate));
+      setCryptoMinText(String(saved.crypto_minimum_payout));
       toast.ok(
-        `บันทึก · ขั้นต่ำ ${saved.minimum_payout} · fee ${saved.payout_extra_fee} · hold ${saved.hold_days} วัน · D→G ${saved.diamond_to_gold_rate} · D→฿ ${saved.diamond_to_baht_rate}`,
+        `บันทึก · ขั้นต่ำ ${saved.minimum_payout} · คริปโต ${saved.crypto_minimum_payout} · fee ${saved.payout_extra_fee} · hold ${saved.hold_days} วัน · D→G ${saved.diamond_to_gold_rate} · D→฿ ${saved.diamond_to_baht_rate}`,
       );
     } catch (e) {
       notifyError(e);
@@ -199,6 +210,18 @@ export function AdminPayoutsPage() {
             />
           </div>
           <div style={{ flex: '1 1 140px', maxWidth: 200 }}>
+            <div className="muted" style={{ fontSize: 12, marginBottom: 4 }}>ขั้นต่ำถอนคริปโต (D)</div>
+            <TextInput
+              type="number"
+              min={0.01}
+              step={0.01}
+              inputMode="decimal"
+              value={cryptoMinText}
+              onChange={(e) => setCryptoMinText(e.target.value)}
+              aria-label="ขั้นต่ำถอนช่องทางคริปโต"
+            />
+          </div>
+          <div style={{ flex: '1 1 140px', maxWidth: 200 }}>
             <div className="muted" style={{ fontSize: 12, marginBottom: 4 }}>ค่าธรรมเนียมเกินโควต้า (D)</div>
             <TextInput
               type="number"
@@ -252,7 +275,7 @@ export function AdminPayoutsPage() {
           <button
             type="button"
             className="btn btn-primary btn-sm"
-            disabled={settingsBusy}
+            disabled={settingsBusy || !plat}
             onClick={() => void saveSettings()}
           >
             {settingsBusy ? 'กำลังบันทึก…' : 'บันทึกตั้งค่า'}
@@ -260,6 +283,7 @@ export function AdminPayoutsPage() {
           {plat && (
             <span className="muted" style={{ fontSize: 12 }}>
               ปัจจุบัน · ขั้นต่ำ {plat.minimum_payout.toLocaleString()}
+              {' · คริปโต '}{plat.crypto_minimum_payout.toLocaleString()}
               {' · fee '}{plat.payout_extra_fee.toLocaleString()} D
               {' · hold '}{plat.hold_days} วัน
               {' · D→G '}{plat.diamond_to_gold_rate}
@@ -318,6 +342,15 @@ export function AdminPayoutsPage() {
             <div className="row-between">
               <div>
                 <div style={{ fontWeight: 700 }}>{p.amount.toLocaleString()} Diamond</div>
+                <div style={{ fontSize: 13, marginTop: 2 }}>
+                  ยอดที่ต้องโอน <strong>{formatBaht(payoutBaht(p.amount, p.baht_rate))}</strong>
+                  {p.baht_rate != null
+                    ? <span className="muted"> (อัตราตอนแจ้งถอน 1 D = {p.baht_rate.toLocaleString('en-US', { maximumFractionDigits: 6 })} บาท)</span>
+                    : null}
+                  {Number(p.fee_amount ?? 0) > 0
+                    ? <span className="muted"> · ค่าธรรมเนียม {Number(p.fee_amount).toLocaleString()} D (หักจากยอดคงเหลือเพิ่ม)</span>
+                    : null}
+                </div>
                 <div className="muted" style={{ fontSize: 12 }}>
                   {p.author_name || p.author_id}
                   {p.bank_document_id

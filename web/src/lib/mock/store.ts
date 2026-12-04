@@ -325,6 +325,8 @@ export interface PayoutRequest {
   amount: number;
   /** Extra fee when over free monthly quota (Diamond) */
   fee_amount?: number;
+  /** บาทต่อ 1 Diamond ตอนสร้างคำขอ (snapshot จากตั้งค่าแพลตฟอร์ม) */
+  baht_rate?: number;
   bank_document_id: string;
   status: PayoutStatus;
   created_at: string;
@@ -1666,6 +1668,8 @@ export const mockDb = {
     diamond_to_gold_rate: 1,
     /** บาทต่อ 1 Diamond (admin-editable) */
     diamond_to_baht_rate: 1,
+    /** ขั้นต่ำถอนคริปโต (admin-editable) */
+    crypto_minimum_payout: 3000,
     placeholder: true as const,
   },
   BANK_DOC_FIXTURE: 'bank-doc-a001-verified',
@@ -2298,13 +2302,16 @@ export const mockDb = {
     const profile = state.payoutProfiles[authorId];
     if (!profile?.method || !profile.terms_accepted_at) throw new Error('PAYOUT_PROFILE_REQUIRED');
     const ach = mockDb.writerAchievement(author.user_id);
-    const platformMin = Number(mockDb.WRITER_POLICY.minimum_payout ?? 200);
+    const platformMin = Number(mockDb.WRITER_POLICY.minimum_payout);
     const minP = Math.max(ach.payout_min ?? platformMin, platformMin);
-    const maxP = ach.payout_max ?? 20_000;
+    const maxP = ach.payout_max;
     if (amount < minP || amount > maxP) throw new Error('PAYOUT_UNAVAILABLE');
+    if (profile.method === 'crypto' && amount < Number(mockDb.WRITER_POLICY.crypto_minimum_payout)) {
+      throw new Error('PAYOUT_UNAVAILABLE');
+    }
     let fee = 0;
     if (ach.payouts_per_month != null && (ach.payouts_used_this_month ?? 0) >= ach.payouts_per_month) {
-      fee = Math.max(0, Number(mockDb.WRITER_POLICY.payout_extra_fee ?? 20));
+      fee = Math.max(0, Number(mockDb.WRITER_POLICY.payout_extra_fee));
     }
     const total = amount + fee;
     const earnings = state.writerEarnings[authorId];
@@ -2321,6 +2328,7 @@ export const mockDb = {
       created_at: nowIso(),
       transaction_id: tx,
       fee_amount: fee,
+      baht_rate: Number(mockDb.WRITER_POLICY.diamond_to_baht_rate),
     };
     state.payoutRequests = [row, ...state.payoutRequests];
     earnings.available -= total;
@@ -4012,11 +4020,12 @@ export const mockDb = {
 
   adminGetPayoutPlatformSettings() {
     return {
-      minimum_payout: Number(mockDb.WRITER_POLICY.minimum_payout ?? 200),
-      payout_extra_fee: Number(mockDb.WRITER_POLICY.payout_extra_fee ?? 20),
-      hold_days: Number(mockDb.WRITER_POLICY.hold_days ?? 0),
-      diamond_to_gold_rate: Number(mockDb.WRITER_POLICY.diamond_to_gold_rate ?? 1),
-      diamond_to_baht_rate: Number(mockDb.WRITER_POLICY.diamond_to_baht_rate ?? 1),
+      minimum_payout: Number(mockDb.WRITER_POLICY.minimum_payout),
+      crypto_minimum_payout: Number(mockDb.WRITER_POLICY.crypto_minimum_payout),
+      payout_extra_fee: Number(mockDb.WRITER_POLICY.payout_extra_fee),
+      hold_days: Number(mockDb.WRITER_POLICY.hold_days),
+      diamond_to_gold_rate: Number(mockDb.WRITER_POLICY.diamond_to_gold_rate),
+      diamond_to_baht_rate: Number(mockDb.WRITER_POLICY.diamond_to_baht_rate),
     };
   },
 
@@ -4026,7 +4035,9 @@ export const mockDb = {
     hold_days?: number;
     diamond_to_gold_rate?: number;
     diamond_to_baht_rate?: number;
+    crypto_minimum_payout?: number;
   }) {
+    const cryptoMin = input.crypto_minimum_payout ?? mockDb.WRITER_POLICY.crypto_minimum_payout;
     const baht = input.diamond_to_baht_rate ?? mockDb.WRITER_POLICY.diamond_to_baht_rate;
     const minP = input.minimum_payout ?? mockDb.WRITER_POLICY.minimum_payout;
     const fee = input.payout_extra_fee ?? mockDb.WRITER_POLICY.payout_extra_fee;
@@ -4037,6 +4048,8 @@ export const mockDb = {
     if (!Number.isInteger(hold) || hold < 0 || hold > 365) throw new Error('INVALID_HOLD_DAYS');
     if (!(rate > 0) || rate > 1000 || !Number.isFinite(rate)) throw new Error('INVALID_DIAMOND_TO_GOLD_RATE');
     if (!(baht > 0) || baht > 100000 || !Number.isFinite(baht)) throw new Error('INVALID_DIAMOND_TO_BAHT_RATE');
+    if (!(cryptoMin >= 0.01) || !Number.isFinite(cryptoMin)) throw new Error('INVALID_CRYPTO_MINIMUM_PAYOUT');
+    mockDb.WRITER_POLICY.crypto_minimum_payout = Math.round(Number(cryptoMin) * 100) / 100;
     mockDb.WRITER_POLICY.diamond_to_baht_rate = Math.round(Number(baht) * 1e6) / 1e6;
     mockDb.WRITER_POLICY.minimum_payout = Math.round(Number(minP) * 100) / 100;
     mockDb.WRITER_POLICY.payout_extra_fee = Math.round(Number(fee) * 100) / 100;

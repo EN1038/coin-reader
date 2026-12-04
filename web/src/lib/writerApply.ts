@@ -17,13 +17,8 @@ export const CRYPTO_NETWORKS = ['TRX', 'Polygon', 'Ethereum'] as const;
 
 export const WRITER_CONTRACT_VERSION = 'writer-tos-v1';
 
-/**
- * Bank: floor comes from platform_settings.minimum_payout and writer tier payout_min
- * (admin-editable) — this is only a fallback UI hint.
- * Crypto (USDT): fixed floor 3,000 D, enforced in request_payout (DB) as well.
- */
-export const PAYOUT_BANK_MIN = 200;
-export const PAYOUT_CRYPTO_MIN = 3000;
+// ขั้นต่ำ/ค่าธรรมเนียม/อัตราแลกเปลี่ยนการถอนทั้งหมดมาจาก platform_settings (แอดมินตั้งที่ /admin/payouts)
+// และ payout_min/payout_max ของระดับ Creator — ห้ามฝังตัวเลขในโค้ด (ฐานข้อมูลบังคับซ้ำใน request_payout)
 
 /** ข้อตกลงสั้น ๆ ก่อนบันทึกช่องทางถอน */
 export const PAYOUT_TERMS_TEXT =
@@ -104,9 +99,12 @@ export function validateLightApply(input: ApplyAuthorInput): ErrorCode | null {
   return null;
 }
 
-/** ขั้นต่ำเฉพาะช่องทาง: คริปโต 3,000 D · บัญชีธนาคารใช้ค่าจากแพลตฟอร์ม/ระดับ Creator */
-export function payoutMinForMethod(method: PayoutMethod): number {
-  return method === 'crypto' ? PAYOUT_CRYPTO_MIN : 0;
+/**
+ * ขั้นต่ำเฉพาะช่องทาง: คริปโตใช้ platform_settings.crypto_minimum_payout (แอดมินตั้งที่ /admin/payouts)
+ * · บัญชีธนาคารใช้ค่าจากแพลตฟอร์ม/ระดับ Creator
+ */
+export function payoutMinForMethod(method: PayoutMethod, cryptoMin: number): number {
+  return method === 'crypto' ? cryptoMin : 0;
 }
 
 /** คืนรหัสข้อผิดพลาดจาก catalog (ใช้ notifyCode) หรือ null ถ้าผ่าน */

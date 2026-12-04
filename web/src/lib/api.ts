@@ -718,6 +718,7 @@ export interface CoinReaderApi {
     hold_days?: number;
     diamond_to_gold_rate?: number;
     diamond_to_baht_rate?: number;
+    crypto_minimum_payout?: number;
   }): Promise<PayoutPlatformSettings>;
 
   /** Creator zone ops */
@@ -1185,10 +1186,13 @@ export interface WriterFinanceInfo {
   diamond_to_gold_rate?: number;
   /** บาทต่อ 1 Diamond (แอดมินตั้งที่ /admin/payouts) */
   diamond_to_baht_rate?: number;
+  /** ขั้นต่ำถอนช่องทางคริปโต (Diamond) — แอดมินตั้งที่ /admin/payouts */
+  crypto_minimum_payout?: number;
 }
 
 export interface PayoutPlatformSettings {
   minimum_payout: number;
+  crypto_minimum_payout: number;
   payout_extra_fee: number;
   hold_days: number;
   diamond_to_gold_rate: number;
@@ -1202,6 +1206,8 @@ export interface AdminPayoutRow {
   amount: number;
   /** Extra Diamond fee when over free monthly quota (0 = free slot). */
   fee_amount?: number;
+  /** บาทต่อ 1 Diamond ที่บันทึกไว้ตอนสร้างคำขอ (ยอดโอน = amount × baht_rate) */
+  baht_rate?: number | null;
   status: string;
   /** null = ยังไม่มีเอกสารบัญชีแนบกับคำขอนี้ */
   bank_document_id: string | null;
