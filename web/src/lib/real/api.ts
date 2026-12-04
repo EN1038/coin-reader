@@ -5159,7 +5159,8 @@ export const realApi: CoinReaderApi = {
       author_name: String(r.author_name ?? ''),
       amount: Number(r.amount ?? 0),
       status: String(r.status),
-      bank_document_id: String(r.bank_document_id),
+      // null ต้องคงเป็น null — String(null) กลายเป็น "null" แล้วส่งเข้า RPC (uuid) จนเกิด VAL-001
+      bank_document_id: r.bank_document_id ? String(r.bank_document_id) : null,
       bank_verified: Boolean(r.bank_verified),
       created_at: String(r.created_at),
       paid_at: r.paid_at ? String(r.paid_at) : null,
