@@ -69,6 +69,12 @@ export const WRITER_TIERS: WriterTier[] = [
 /** ค่าเริ่มต้นเมื่อยังโหลด settings ไม่ได้ — ค่าจริงอยู่ที่ platform_settings.payout_extra_fee */
 export const PAYOUT_EXTRA_FEE_DIAMOND = 20;
 
+/**
+ * อัตราแสดงผล: 1 Diamond = 1 บาท (ใช้แสดงในหน้าคำขอถอนเงิน)
+ * ยังไม่มีคอลัมน์ในฐานข้อมูลสำหรับอัตราเป็นบาท — ค่า diamond_to_gold_rate เป็นอัตรา Gold ไม่ใช่บาท
+ */
+export const DIAMOND_TO_BAHT_RATE = 1;
+
 const LEGACY_WRITER_TIER: Record<string, WriterTierId> = {
   base: 't1',
   plus: 't2',

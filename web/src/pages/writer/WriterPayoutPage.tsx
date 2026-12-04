@@ -17,7 +17,7 @@ import { relativeTime } from '../../lib/format';
 import { api, isMockMode, newIdempotencyKey } from '../../lib/supabase';
 import type { AuthorRecord } from '../../lib/types';
 import { mockDb } from '../../lib/mock/store';
-import { PAYOUT_EXTRA_FEE_DIAMOND } from '../../lib/economy/achievements';
+import { DIAMOND_TO_BAHT_RATE, PAYOUT_EXTRA_FEE_DIAMOND } from '../../lib/economy/achievements';
 import {
   CRYPTO_NETWORKS,
   PAYOUT_BANK_MIN,
@@ -37,6 +37,7 @@ import {
   IconClock,
   IconCoin,
   IconDiamond,
+  IconExchange,
   IconRefresh,
   IconSettings,
   IconTrend,
@@ -603,6 +604,23 @@ export function WriterPayoutPage() {
           </button>
         </div>
       </header>
+
+      <div className="wp-rate-strip" role="note" aria-label="อัตราการแลกเปลี่ยน">
+        <span className="wp-rate-ic" aria-hidden>
+          <IconExchange size={16} />
+        </span>
+        <span className="wp-rate-label">อัตราการแลกเปลี่ยน</span>
+        <span className="wp-rate-chips">
+          <span className="wp-rate-chip">
+            <IconDiamond size={14} />
+            <span>1 Diamond</span>
+          </span>
+          <span className="wp-rate-sep" aria-hidden>:</span>
+          <span className="wp-rate-chip wp-rate-chip-baht">
+            <span>{DIAMOND_TO_BAHT_RATE} Baht</span>
+          </span>
+        </span>
+      </div>
 
       {(isMock || isMockMode) && (
         <MockBanner>mock · บน prod ใช้ my_writer_finance + request_payout</MockBanner>
