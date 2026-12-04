@@ -245,6 +245,10 @@ export function WriterPayoutPage() {
   const settingsMin = Math.max(ach?.payout_min ?? platformMin, platformMin, payoutMinForMethod(profile.method));
   const saved = finance?.payout_profile ?? null;
   const savedCrypto = saved?.method === 'crypto';
+  /** พร้อมถอน: บันทึกข้อมูลรับเงินแล้ว และแอดมินอนุมัติการยืนยันตัวตนแล้ว */
+  const setupReady = profileReady && identityApproved;
+  /** ยังไม่พร้อมและไม่ได้รอแอดมินตรวจ → ทำให้ปุ่มตั้งค่าเป็นปุ่มหลัก */
+  const settingsNeeded = !setupReady && identityStatus !== 'pending';
 
   const pendingRows = useMemo(
     () => list.filter((p) => p.status === 'pending' || p.status === 'approved'),
@@ -579,11 +583,21 @@ export function WriterPayoutPage() {
           </div>
         </div>
         <div className="wp-page-actions">
-          <button type="button" className="btn btn-ghost" onClick={openSettings}>
+          <button
+            type="button"
+            className={`btn ${settingsNeeded ? 'btn-primary' : 'btn-ghost'}`}
+            onClick={openSettings}
+          >
             <IconSettings size={16} />
             <span>ตั้งค่าข้อมูลการถอน</span>
           </button>
-          <button type="button" className="btn btn-primary" onClick={openWithdraw}>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={openWithdraw}
+            disabled={!setupReady}
+            title={setupReady ? undefined : 'ต้องตั้งค่าข้อมูลการถอนและรอแอดมินอนุมัติก่อน'}
+          >
             <IconDiamond size={16} />
             <span>ถอนเงิน</span>
           </button>
@@ -594,7 +608,7 @@ export function WriterPayoutPage() {
         <MockBanner>mock · บน prod ใช้ my_writer_finance + request_payout</MockBanner>
       )}
 
-      {identity && !identityApproved ? (
+      {finance && !setupReady ? (
         <div className="wp-limit-warn" role="status">
           <span className="wp-limit-warn-ic" aria-hidden>
             <IconWarning size={20} />
@@ -611,7 +625,7 @@ export function WriterPayoutPage() {
               {identityStatus === 'pending'
                 ? 'ส่งข้อมูลแล้ว · จะแจ้งถอนได้หลังแอดมินอนุมัติ'
                 : identityStatus === 'rejected'
-                  ? `${identity.review_note ? `${identity.review_note} · ` : ''}แก้ไขที่ “ตั้งค่าข้อมูลการถอน” แล้วบันทึกใหม่`
+                  ? `${identity?.review_note ? `${identity.review_note} · ` : ''}แก้ไขที่ “ตั้งค่าข้อมูลการถอน” แล้วบันทึกใหม่`
                   : 'กรอกที่ “ตั้งค่าข้อมูลการถอน” (ข้อมูลรับเงิน + ยืนยันตัวตน บันทึกครั้งเดียว) แอดมินต้องอนุมัติก่อนจึงจะแจ้งถอนได้'}
             </p>
           </div>
