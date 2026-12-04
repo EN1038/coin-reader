@@ -814,11 +814,6 @@ export function TopupPage() {
                   )}
                   {omisePath && live && (
                     <div className="slip-evidence">
-                      <h3>โอนแล้วแต่ Gold ยังไม่เข้า?</h3>
-                      <p className="muted">
-                        แนบสลิปไว้เป็นหลักฐาน ทีมงานจะตรวจสอบย้อนหลังให้ ·
-                        หากระบบตรวจพบการชำระ Gold จะเข้าอัตโนมัติอยู่แล้ว
-                      </p>
                       <label className="slip-drop">
                         <span className="slip-drop-label">
                           <IconUpload size={18} />
@@ -851,6 +846,11 @@ export function TopupPage() {
                       {evSent > 0 && (
                         <p className="muted">ส่งสลิปแล้ว {evSent} ใบ · รหัสอ้างอิง {live.chargeId || live.paymentId.slice(0, 8)}</p>
                       )}
+                      <h3>โอนแล้วแต่ Gold ยังไม่เข้า?</h3>
+                      <p className="muted">
+                        แนบสลิปไว้เป็นหลักฐาน ทีมงานจะตรวจสอบย้อนหลังให้ ·
+                        หากระบบตรวจพบการชำระ Gold จะเข้าอัตโนมัติอยู่แล้ว
+                      </p>
                     </div>
                   )}
                 </section>
