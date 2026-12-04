@@ -2349,9 +2349,11 @@ export const mockApi: CoinReaderApi = {
         : null,
       payout_profile_complete: Boolean(profile?.method && profile.terms_accepted_at),
       platform_minimum_payout: plat.minimum_payout,
+      crypto_minimum_payout: plat.crypto_minimum_payout,
       payout_extra_fee: plat.payout_extra_fee,
       hold_days: plat.hold_days,
       diamond_to_gold_rate: plat.diamond_to_gold_rate,
+      diamond_to_baht_rate: plat.diamond_to_baht_rate,
     };
   },
 
@@ -2400,6 +2402,7 @@ export const mockApi: CoinReaderApi = {
         author_name: mockDb.listAuthorsRegistry().find((a) => a.id === p.author_id)?.display_name ?? p.author_id,
         amount: p.amount,
         fee_amount: p.fee_amount ?? 0,
+        baht_rate: p.baht_rate ?? null,
         status: p.status,
         bank_document_id: p.bank_document_id,
         bank_verified: true,
@@ -2433,6 +2436,7 @@ export const mockApi: CoinReaderApi = {
       author_name: author.display_name,
       amount: p.amount,
       fee_amount: p.fee_amount ?? 0,
+      baht_rate: p.baht_rate ?? null,
       status: p.status,
       bank_document_id: p.bank_document_id,
       bank_verified: true,

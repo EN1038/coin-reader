@@ -17,10 +17,9 @@ import { relativeTime } from '../../lib/format';
 import { api, isMockMode, newIdempotencyKey } from '../../lib/supabase';
 import type { AuthorRecord } from '../../lib/types';
 import { mockDb } from '../../lib/mock/store';
-import { PAYOUT_EXTRA_FEE_DIAMOND } from '../../lib/economy/achievements';
+import { formatBaht, payoutBaht } from '../../lib/payoutMoney';
 import {
   CRYPTO_NETWORKS,
-  PAYOUT_BANK_MIN,
   PAYOUT_TERMS_TEXT,
   THAI_BANKS,
   digitsOnly,
@@ -78,8 +77,6 @@ function shortAddress(a: string | null | undefined) {
   if (!s) return '—';
   return s.length <= 14 ? s : `${s.slice(0, 6)}…${s.slice(-4)}`;
 }
-
-const DEFAULT_MAX_PAYOUT = 20000;
 
 type WithdrawStep = 1 | 2 | 3;
 type WithdrawKind = 'bank' | 'coins';
@@ -158,7 +155,8 @@ export function WriterPayoutPage() {
   /** ผลตรวจยืนยันตัวตนโดยแอดมิน (none / pending / approved / rejected) */
   const [identity, setIdentity] = useState<WriterPayoutIdentity | null>(null);
   const [idForm, setIdForm] = useState<PayoutIdentityForm>(emptyIdentityForm());
-  const [amount, setAmount] = useState(PAYOUT_BANK_MIN);
+  // ตั้งค่าจริง (ขั้นต่ำ) ถูกกำหนดตอนเปิดฟอร์มถอน (openWithdraw) จากข้อมูลตั้งค่าแพลตฟอร์ม
+  const [amount, setAmount] = useState(0);
   const [busy, setBusy] = useState(false);
   const [statusFilter, setStatusFilter] = useState('all');
   const [typeFilter, setTypeFilter] = useState('all');
@@ -214,14 +212,16 @@ export function WriterPayoutPage() {
   }, [author?.id]);
 
   const ach = finance?.achievement;
-  const feePct = ach ? (ach.fee_bps / 100).toFixed(0) : '15';
-  const methodMin = payoutMinForMethod(finance?.payout_profile?.method ?? profile.method);
-  const platformMin = finance?.platform_minimum_payout ?? PAYOUT_BANK_MIN;
+  // ทุกตัวเลขการเงินมาจากตั้งค่าแพลตฟอร์ม (/admin/payouts) และระดับ Creator — ไม่ฝังค่าในโค้ด
+  // ยังโหลดไม่เสร็จ = 0/—  (ปุ่มถอนถูกปิดอยู่แล้วจนกว่าข้อมูลการเงินจะโหลด)
+  const feePct = ach ? (ach.fee_bps / 100).toFixed(0) : '—';
+  const platformMin = finance?.platform_minimum_payout ?? 0;
+  const methodMin = payoutMinForMethod(finance?.payout_profile?.method ?? profile.method, finance?.crypto_minimum_payout ?? 0);
   const minPayout = Math.max(ach?.payout_min ?? platformMin, platformMin, methodMin);
-  const d2gRate = finance?.diamond_to_gold_rate ?? 1;
+  const d2gRate = finance?.diamond_to_gold_rate ?? 0;
   /** บาทต่อ 1 Diamond — แอดมินตั้งที่ /admin/payouts · ยังไม่โหลด = ไม่แสดงแถบ (กันโชว์ค่าเดาผิด) */
   const d2bRate = finance?.diamond_to_baht_rate;
-  const maxPayout = ach?.payout_max ?? DEFAULT_MAX_PAYOUT;
+  const maxPayout = ach?.payout_max ?? 0;
   const payoutsLeft = ach?.payouts_per_month == null
     ? null
     : Math.max(0, ach.payouts_per_month - (ach.payouts_used_this_month ?? 0));
@@ -230,7 +230,7 @@ export function WriterPayoutPage() {
   /** Free slots filled this month (clamped to cap so UI never shows 2/1). */
   const freeSlotsUsed = payoutsCap == null ? payoutsUsed : Math.min(payoutsUsed, payoutsCap);
   const overFreeQuota = payoutsCap != null && payoutsLeft === 0;
-  const extraFee = finance?.payout_extra_fee ?? PAYOUT_EXTRA_FEE_DIAMOND;
+  const extraFee = finance?.payout_extra_fee ?? 0;
   const payoutFee = overFreeQuota ? extraFee : 0;
   const available = finance?.available ?? 0;
   /** Max requestable amount after reserving fee (e.g. 500 avail → withdrawable 480 when fee 20). */
@@ -244,8 +244,12 @@ export function WriterPayoutPage() {
   /** ต้องให้แอดมินอนุมัติการยืนยันตัวตนก่อนจึงแจ้งถอนได้ (ฐานข้อมูลบังคับซ้ำ) */
   const identityStatus = identity?.status ?? 'none';
   const identityApproved = identityStatus === 'approved';
-  /** ขั้นต่ำที่แสดงในฟอร์มตั้งค่า ตามช่องทางที่เลือกอยู่ (คริปโต 3,000 D) */
-  const settingsMin = Math.max(ach?.payout_min ?? platformMin, platformMin, payoutMinForMethod(profile.method));
+  /** ขั้นต่ำที่แสดงในฟอร์มตั้งค่า ตามช่องทางที่เลือกอยู่ (คริปโตใช้ขั้นต่ำที่แอดมินตั้ง) */
+  const settingsMin = Math.max(
+    ach?.payout_min ?? platformMin,
+    platformMin,
+    payoutMinForMethod(profile.method, finance?.crypto_minimum_payout ?? 0),
+  );
   const saved = finance?.payout_profile ?? null;
   const savedCrypto = saved?.method === 'crypto';
   /** พร้อมถอน: บันทึกข้อมูลรับเงินแล้ว และแอดมินอนุมัติการยืนยันตัวตนแล้ว */
@@ -769,7 +773,7 @@ export function WriterPayoutPage() {
                         ? <CoinAmount value={fee} currency="diamond" size={14} />
                         : <span className="muted">ฟรี</span>}
                     </td>
-                    <td><CoinAmount value={p.amount} currency="diamond" size={14} /></td>
+                    <td>{formatBaht(payoutBaht(p.amount, p.baht_rate))}</td>
                     <td>
                       <Badge kind={statusBadgeKind(p.status)}>{statusLabel(p.status)}</Badge>
                     </td>
@@ -922,6 +926,12 @@ export function WriterPayoutPage() {
                       ? ` · หักเพิ่มค่าธรรมเนียม ${payoutFee} D จาก AVAILABLE`
                       : ''}
                   </p>
+                  {d2bRate != null && (
+                    <p className="hint" style={{ marginTop: 6 }}>
+                      ยอดที่จะโอน ≈ <strong>{formatBaht(payoutBaht(Number(amount) || 0, d2bRate))}</strong>
+                      {' '}(อัตรา 1 Diamond : {d2bRate.toLocaleString('en-US', { maximumFractionDigits: 6 })} บาท)
+                    </p>
+                  )}
                   {overFreeQuota && amount >= minPayout && amount + payoutFee <= available && (
                     <p className="hint" style={{ marginTop: 6 }}>
                       แจ้งถอน {amount.toLocaleString('th-TH')} D + ค่าธรรมเนียม {payoutFee} D

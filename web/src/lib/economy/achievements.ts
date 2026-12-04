@@ -66,9 +66,6 @@ export const WRITER_TIERS: WriterTier[] = [
   },
 ];
 
-/** ค่าเริ่มต้นเมื่อยังโหลด settings ไม่ได้ — ค่าจริงอยู่ที่ platform_settings.payout_extra_fee */
-export const PAYOUT_EXTRA_FEE_DIAMOND = 20;
-
 const LEGACY_WRITER_TIER: Record<string, WriterTierId> = {
   base: 't1',
   plus: 't2',

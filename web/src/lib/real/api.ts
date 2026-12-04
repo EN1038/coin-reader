@@ -12,6 +12,7 @@ import type {
   AdminPayoutIdentityRow,
   PayoutDocKind,
   PayoutIdentityStatus,
+  PayoutPlatformSettings,
   WriterPayoutIdentity,
   WriterPayoutSettingsInput,
 } from '../api';
@@ -4747,8 +4748,8 @@ export const realApi: CoinReaderApi = {
       tier_locked_until: row.tier_locked_until ? String(row.tier_locked_until) : null,
       tier_locked: Boolean(row.tier_locked),
       payouts_per_month: row.payouts_per_month == null ? null : Number(row.payouts_per_month),
-      payout_min: Number(row.payout_min ?? 200),
-      payout_max: Number(row.payout_max ?? 20000),
+      payout_min: Number(row.payout_min),
+      payout_max: Number(row.payout_max),
       payouts_used_this_month: Number(row.payouts_used_this_month ?? 0),
       can_promo_banner: Boolean(row.can_promo_banner),
     };
@@ -4911,8 +4912,8 @@ export const realApi: CoinReaderApi = {
       maintain_need: Number(r.maintain_need),
       fee_bps: Number(r.fee_bps),
       payouts_per_month: r.payouts_per_month == null ? null : Number(r.payouts_per_month),
-      payout_min: Number(r.payout_min ?? 200),
-      payout_max: Number(r.payout_max ?? 20000),
+      payout_min: Number(r.payout_min),
+      payout_max: Number(r.payout_max),
       can_promo_banner: Boolean(r.can_promo_banner),
     }));
   },
@@ -4939,8 +4940,8 @@ export const realApi: CoinReaderApi = {
       maintain_need: Number(r.maintain_need ?? input.maintain_need),
       fee_bps: Number(r.fee_bps ?? input.fee_bps),
       payouts_per_month: r.payouts_per_month == null ? null : Number(r.payouts_per_month),
-      payout_min: Number(r.payout_min ?? input.payout_min ?? 200),
-      payout_max: Number(r.payout_max ?? input.payout_max ?? 20000),
+      payout_min: Number(r.payout_min ?? input.payout_min),
+      payout_max: Number(r.payout_max ?? input.payout_max),
       can_promo_banner: Boolean(r.can_promo_banner ?? input.can_promo_banner),
     };
   },
@@ -4966,8 +4967,8 @@ export const realApi: CoinReaderApi = {
       maintain_need: Number(r.maintain_need ?? 0),
       fee_bps: Number(r.fee_bps ?? 1000),
       payouts_per_month: r.payouts_per_month == null ? null : Number(r.payouts_per_month),
-      payout_min: Number(r.payout_min ?? 200),
-      payout_max: Number(r.payout_max ?? 20000),
+      payout_min: Number(r.payout_min),
+      payout_max: Number(r.payout_max),
       can_promo_banner: Boolean(r.can_promo_banner),
     };
   },
@@ -5081,7 +5082,7 @@ export const realApi: CoinReaderApi = {
           month_key: String(ach.month_key ?? ''),
           tier_id: String(ach.tier_id ?? 't1'),
           tier_label: String(ach.tier_label ?? 'ระดับ 1'),
-          fee_bps: Number(ach.fee_bps ?? 1500),
+          fee_bps: Number(ach.fee_bps),
           maintain_need: Number(ach.maintain_need ?? 0),
           promote_target: ach.promote_target == null ? null : Number(ach.promote_target),
           grace_until_month: ach.grace_until_month ? String(ach.grace_until_month) : null,
@@ -5089,17 +5090,19 @@ export const realApi: CoinReaderApi = {
           tier_locked_until: ach.tier_locked_until ? String(ach.tier_locked_until) : null,
           tier_locked: Boolean(ach.tier_locked),
           payouts_per_month: ach.payouts_per_month == null ? null : Number(ach.payouts_per_month),
-          payout_min: Number(ach.payout_min ?? 200),
-          payout_max: Number(ach.payout_max ?? 20000),
+          payout_min: Number(ach.payout_min),
+          payout_max: Number(ach.payout_max),
           payouts_used_this_month: Number(ach.payouts_used_this_month ?? 0),
           can_promo_banner: Boolean(ach.can_promo_banner),
         }
         : null,
-      platform_minimum_payout: Number(row.platform_minimum_payout ?? 200),
-      payout_extra_fee: Number(row.payout_extra_fee ?? 20),
-      hold_days: Number(row.hold_days ?? 0),
-      diamond_to_gold_rate: Number(row.diamond_to_gold_rate ?? 1),
-      diamond_to_baht_rate: Number(row.diamond_to_baht_rate ?? 1),
+      // ค่าตั้งค่าแพลตฟอร์มมาจากฐานข้อมูลเท่านั้น — ไม่มีค่า = undefined (UI ไม่เดา/ไม่คำนวณ)
+      platform_minimum_payout: numOrUndef(row.platform_minimum_payout),
+      crypto_minimum_payout: numOrUndef(row.crypto_minimum_payout),
+      payout_extra_fee: numOrUndef(row.payout_extra_fee),
+      hold_days: numOrUndef(row.hold_days),
+      diamond_to_gold_rate: numOrUndef(row.diamond_to_gold_rate),
+      diamond_to_baht_rate: numOrUndef(row.diamond_to_baht_rate),
     };
   },
 
@@ -5107,13 +5110,7 @@ export const realApi: CoinReaderApi = {
     const { data, error } = await sb().rpc('admin_get_payout_platform_settings');
     if (error) throw toAppError(error, { scope: 'adminGetPayoutPlatformSettings' });
     const r = (data ?? {}) as Record<string, unknown>;
-    return {
-      minimum_payout: Number(r.minimum_payout ?? 200),
-      payout_extra_fee: Number(r.payout_extra_fee ?? 20),
-      hold_days: Number(r.hold_days ?? 0),
-      diamond_to_gold_rate: Number(r.diamond_to_gold_rate ?? 1),
-      diamond_to_baht_rate: Number(r.diamond_to_baht_rate ?? 1),
-    };
+    return mapPayoutPlatformSettings(r);
   },
 
   async adminUpdatePayoutPlatformSettings(input) {
@@ -5123,16 +5120,10 @@ export const realApi: CoinReaderApi = {
       p_hold_days: input.hold_days ?? null,
       p_diamond_to_gold_rate: input.diamond_to_gold_rate ?? null,
       p_diamond_to_baht_rate: input.diamond_to_baht_rate ?? null,
+      p_crypto_minimum_payout: input.crypto_minimum_payout ?? null,
     });
     if (error) throw toAppError(error, { scope: 'adminUpdatePayoutPlatformSettings' });
-    const r = (data ?? {}) as Record<string, unknown>;
-    return {
-      minimum_payout: Number(r.minimum_payout ?? input.minimum_payout ?? 200),
-      payout_extra_fee: Number(r.payout_extra_fee ?? input.payout_extra_fee ?? 20),
-      hold_days: Number(r.hold_days ?? input.hold_days ?? 0),
-      diamond_to_gold_rate: Number(r.diamond_to_gold_rate ?? input.diamond_to_gold_rate ?? 1),
-      diamond_to_baht_rate: Number(r.diamond_to_baht_rate ?? input.diamond_to_baht_rate ?? 1),
-    };
+    return mapPayoutPlatformSettings((data ?? {}) as Record<string, unknown>);
   },
 
   async requestPayout(amount, bankDocumentId, requestId) {
@@ -5179,6 +5170,8 @@ export const realApi: CoinReaderApi = {
       author_id: String(r.author_id),
       author_name: String(r.author_name ?? ''),
       amount: Number(r.amount ?? 0),
+      fee_amount: Number(r.fee_amount ?? 0),
+      baht_rate: numOrUndef(r.baht_rate) ?? null,
       status: String(r.status),
       // null ต้องคงเป็น null — String(null) กลายเป็น "null" แล้วส่งเข้า RPC (uuid) จนเกิด VAL-001
       bank_document_id: r.bank_document_id ? String(r.bank_document_id) : null,
@@ -5231,7 +5224,7 @@ export const realApi: CoinReaderApi = {
     if (!author) return [];
     const { data, error } = await sb()
       .from('payout_requests')
-      .select('id,author_id,amount,fee_amount,status,bank_document_id,created_at,paid_at,admin_notes')
+      .select('id,author_id,amount,fee_amount,baht_rate,status,bank_document_id,created_at,paid_at,admin_notes')
       .eq('author_id', author.id)
       .order('created_at', { ascending: false })
       .limit(100);
@@ -5242,6 +5235,7 @@ export const realApi: CoinReaderApi = {
       author_name: author.display_name,
       amount: Number(r.amount ?? 0),
       fee_amount: Number(r.fee_amount ?? 0),
+      baht_rate: numOrUndef(r.baht_rate) ?? null,
       status: String(r.status),
       bank_document_id: String(r.bank_document_id ?? ''),
       bank_verified: false,
@@ -5750,6 +5744,24 @@ function mapLegalPage(row: Record<string, unknown>): LegalPageDoc {
     effective_label: String(row.effective_label ?? ''),
     body_html: String(row.body_html ?? ''),
     updated_at: row.updated_at ? String(row.updated_at) : undefined,
+  };
+}
+
+function numOrUndef(v: unknown): number | undefined {
+  if (v == null || v === '') return undefined;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : undefined;
+}
+
+/** ตั้งค่าถอนของแพลตฟอร์ม: ค่าทั้งหมดมาจากฐานข้อมูล (ไม่ใส่ค่าสำรองฝังในโค้ด) */
+function mapPayoutPlatformSettings(r: Record<string, unknown>): PayoutPlatformSettings {
+  return {
+    minimum_payout: Number(r.minimum_payout),
+    crypto_minimum_payout: Number(r.crypto_minimum_payout),
+    payout_extra_fee: Number(r.payout_extra_fee),
+    hold_days: Number(r.hold_days),
+    diamond_to_gold_rate: Number(r.diamond_to_gold_rate),
+    diamond_to_baht_rate: Number(r.diamond_to_baht_rate),
   };
 }
 
