@@ -17,12 +17,38 @@
   ],
   "rewrites": [
     {
+      "source": "/",
+      "destination": "/index.html"
+    },
+    {
       "source": "/works/:slug",
       "has": [
         {
           "type": "header",
           "key": "user-agent",
-          "value": ".*(facebookexternalhit|Facebot|Twitterbot|LinkedInBot|Slackbot|Discordbot|TelegramBot|LineBot|Linespider|WhatsApp|Pinterest|vkShare|redditbot|Applebot|Googlebot|bingbot|Baiduspider|DuckDuckBot|Slurp|Embedly|Iframely|OpenGraph|meta-externalagent|SkypeUriPreview).*"
+          "value": ".*(Googlebot|bingbot|Baiduspider|DuckDuckBot|Slurp|Applebot|OAI-SearchBot|ChatGPT-User|Claude-SearchBot|PerplexityBot).*"
+        }
+      ],
+      "destination": "/api/public-search?slug=:slug"
+    },
+    {
+      "source": "/authors/:authorId",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(Googlebot|bingbot|Baiduspider|DuckDuckBot|Slurp|Applebot|OAI-SearchBot|ChatGPT-User|Claude-SearchBot|PerplexityBot).*"
+        }
+      ],
+      "destination": "/api/public-search?author=:authorId"
+    },
+    {
+      "source": "/works/:slug",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(facebookexternalhit|Facebot|Twitterbot|LinkedInBot|Slackbot|Discordbot|TelegramBot|LineBot|Linespider|WhatsApp|Pinterest|vkShare|redditbot|Embedly|Iframely|OpenGraph|meta-externalagent|SkypeUriPreview).*"
         }
       ],
       "destination": "/api/og-work?slug=:slug"
@@ -33,7 +59,7 @@
         {
           "type": "header",
           "key": "user-agent",
-          "value": ".*(facebookexternalhit|Facebot|Twitterbot|LinkedInBot|Slackbot|Discordbot|TelegramBot|LineBot|Linespider|WhatsApp|Pinterest|vkShare|redditbot|Applebot|Googlebot|bingbot|Baiduspider|DuckDuckBot|Slurp|Embedly|Iframely|OpenGraph|meta-externalagent|SkypeUriPreview).*"
+          "value": ".*(facebookexternalhit|Facebot|Twitterbot|LinkedInBot|Slackbot|Discordbot|TelegramBot|LineBot|Linespider|WhatsApp|Pinterest|vkShare|redditbot|Embedly|Iframely|OpenGraph|meta-externalagent|SkypeUriPreview).*"
         }
       ],
       "destination": "/api/og-work?workId=:workId"
@@ -44,7 +70,7 @@
         {
           "type": "header",
           "key": "user-agent",
-          "value": ".*(facebookexternalhit|Facebot|Twitterbot|LinkedInBot|Slackbot|Discordbot|TelegramBot|LineBot|Linespider|WhatsApp|Pinterest|vkShare|redditbot|Applebot|Googlebot|bingbot|Baiduspider|DuckDuckBot|Slurp|Embedly|Iframely|OpenGraph|meta-externalagent|SkypeUriPreview).*"
+          "value": ".*(facebookexternalhit|Facebot|Twitterbot|LinkedInBot|Slackbot|Discordbot|TelegramBot|LineBot|Linespider|WhatsApp|Pinterest|vkShare|redditbot|Embedly|Iframely|OpenGraph|meta-externalagent|SkypeUriPreview).*"
         }
       ],
       "destination": "/api/og-work?workId=:workId"
@@ -54,8 +80,68 @@
       "destination": "/api/sitemap"
     },
     {
-      "source": "/((?!api/|assets/|robots\\.txt$|sitemap\\.xml$|favicon\\.|manifest\\.).*)",
-      "destination": "/index.html"
+      "source": "/discover",
+      "destination": "/seo-pages/discover.html"
+    },
+    {
+      "source": "/ranking",
+      "destination": "/seo-pages/ranking.html"
+    },
+    {
+      "source": "/help",
+      "destination": "/seo-pages/help.html"
+    },
+    {
+      "source": "/guide",
+      "destination": "/seo-pages/guide.html"
+    },
+    {
+      "source": "/legal/tos",
+      "destination": "/seo-pages/legal-tos.html"
+    },
+    {
+      "source": "/legal/privacy",
+      "destination": "/seo-pages/legal-privacy.html"
+    },
+    {
+      "source": "/legal/coins",
+      "destination": "/seo-pages/legal-coins.html"
+    },
+    {
+      "source": "/legal/takedown",
+      "destination": "/seo-pages/legal-takedown.html"
+    },
+    {
+      "source": "/works/:slug",
+      "destination": "/seo-pages/dynamic.html"
+    },
+    {
+      "source": "/authors/:authorId",
+      "destination": "/seo-pages/dynamic.html"
+    },
+    {
+      "source": "/((?!index\\.html$|api/|assets/|seo-pages/|brand/|banks/|data/|docs/|icons\\.svg$|robots\\.txt$|sitemap\\.xml$|favicon\\.|manifest\\.).*)",
+      "destination": "/seo-pages/spa.html"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/:scope(auth|admin|writer|me|wallet|library|history|notifications|read|share|u|events)/:path*",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, follow"
+        }
+      ]
+    },
+    {
+      "source": "/help/report",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, follow"
+        }
+      ]
     }
   ]
 }

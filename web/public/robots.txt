@@ -1,4 +1,6 @@
 # Stock Comic — public crawl rules
+# OAI-SearchBot and other search crawlers use these public routes too.
+# This does not change training-crawler policy.
 User-agent: *
 Allow: /
 Allow: /works/
@@ -23,5 +25,9 @@ Disallow: /library
 Disallow: /history
 Disallow: /notifications
 Disallow: /api/
+Disallow: /seo-pages/
+Disallow: /share/
+Disallow: /u/
+Disallow: /help/report
 
-Sitemap: https://stockcomic.vercel.app/sitemap.xml
+Sitemap: https://stockcomic.com/sitemap.xml

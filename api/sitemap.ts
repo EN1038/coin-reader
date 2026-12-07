@@ -1,91 +1,56 @@
-/**
- * Dynamic sitemap including published works from Supabase.
- * Served at /api/sitemap — optional; static /sitemap.xml covers core pages.
- */
+import { escapeSeo, PUBLIC_PAGES, publicUrl } from '../web/src/lib/publicSeo.ts';
+import { isSearchableWork, SEARCH_WORK_FILTERS, searchCatalogConfig, searchCatalogHeaders, UUID_PATTERN, type SearchWork } from './_lib/searchCatalog.ts';
+
 export const config = { runtime: 'edge' };
+const PAGE_SIZE = 500;
+const MAX_PAGES = 10;
+const SELECT = 'id,slug,status,rating,age_rating,tags,country_access_mode,category,author_id,updated_at,latest_at';
 
-const SITE = 'https://stockcomic.vercel.app';
-
-function env(name: string): string | undefined {
-  return process.env[name] || undefined;
+type SitemapRow = { path: string; lastmod?: string };
+function dateOnly(value: string | null | undefined): string | undefined {
+  const date = value?.slice(0, 10);
+  return date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : undefined;
 }
-
-function supabaseConfig(): { url: string; key: string } | null {
-  const url = env('SUPABASE_URL') || env('VITE_SUPABASE_URL');
-  const key = env('SUPABASE_ANON_KEY') || env('VITE_SUPABASE_ANON_KEY');
-  if (!url || !key) return null;
-  return { url: url.replace(/\/$/, ''), key };
-}
-
-function escapeXml(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&apos;');
-}
-
-const STATIC_PATHS: Array<{ path: string; changefreq: string; priority: string }> = [
-  { path: '/', changefreq: 'daily', priority: '1.0' },
-  { path: '/discover', changefreq: 'daily', priority: '0.9' },
-  { path: '/ranking', changefreq: 'daily', priority: '0.8' },
-  // TWILIGHT_COLLECTION_HIDDEN
-  // { path: '/events', changefreq: 'weekly', priority: '0.6' },
-  { path: '/help', changefreq: 'monthly', priority: '0.4' },
-  { path: '/guide', changefreq: 'monthly', priority: '0.4' },
-  { path: '/legal/tos', changefreq: 'monthly', priority: '0.3' },
-  { path: '/legal/privacy', changefreq: 'monthly', priority: '0.3' },
-  { path: '/legal/coins', changefreq: 'monthly', priority: '0.3' },
-  { path: '/legal/takedown', changefreq: 'monthly', priority: '0.3' },
-];
 
 export default async function handler(): Promise<Response> {
-  const urls: string[] = [];
-
-  for (const row of STATIC_PATHS) {
-    urls.push(
-      `  <url>\n    <loc>${escapeXml(`${SITE}${row.path}`)}</loc>\n    <changefreq>${row.changefreq}</changefreq>\n    <priority>${row.priority}</priority>\n  </url>`,
-    );
-  }
-
-  const cfg = supabaseConfig();
+  const rows: SitemapRow[] = Object.keys(PUBLIC_PAGES).map((path) => ({ path }));
+  const authorIds = new Set<string>();
+  const seenPaths = new Set(rows.map((row) => row.path));
+  const cfg = searchCatalogConfig();
+  let catalogHealthy = false;
   if (cfg) {
     try {
-      const res = await fetch(
-        `${cfg.url}/rest/v1/works?status=eq.published&select=slug,updated_at,latest_at&order=latest_at.desc.nullslast&limit=5000`,
-        {
-          headers: {
-            apikey: cfg.key,
-            Authorization: `Bearer ${cfg.key}`,
-            Accept: 'application/json',
-          },
-        },
-      );
-      if (res.ok) {
-        const rows = (await res.json()) as Array<{ slug?: string; updated_at?: string; latest_at?: string }>;
-        for (const w of rows) {
-          const slug = (w.slug || '').trim();
-          if (!slug) continue;
-          const lastmod = (w.latest_at || w.updated_at || '').slice(0, 10);
-          urls.push(
-            `  <url>\n    <loc>${escapeXml(`${SITE}/works/${encodeURIComponent(slug)}`)}</loc>${
-              lastmod ? `\n    <lastmod>${escapeXml(lastmod)}</lastmod>` : ''
-            }\n    <changefreq>weekly</changefreq>\n    <priority>0.7</priority>\n  </url>`,
-          );
+      const signal = AbortSignal.timeout(8000);
+      for (let page = 0; page < MAX_PAGES; page++) {
+        const query = new URLSearchParams({
+          ...SEARCH_WORK_FILTERS, select: SELECT, order: 'id.asc',
+          limit: String(PAGE_SIZE), offset: String(page * PAGE_SIZE),
+        });
+        const result = await fetch(`${cfg.url}/rest/v1/works?${query}`, { headers: searchCatalogHeaders(cfg), signal });
+        if (!result.ok) throw new Error('catalog temporarily unavailable');
+        const works = await result.json() as SearchWork[];
+        for (const work of works.filter(isSearchableWork)) {
+          const path = '/works/' + encodeURIComponent(work.slug);
+          if (!seenPaths.has(path)) {
+            rows.push({ path, lastmod: dateOnly(work.latest_at || work.updated_at) });
+            seenPaths.add(path);
+          }
+          if (work.author_id && UUID_PATTERN.test(work.author_id)) authorIds.add(work.author_id);
         }
+        if (works.length < PAGE_SIZE) break;
       }
+      catalogHealthy = true;
     } catch {
-      /* keep static urls */
+      // Core pages remain available. Use a short cache TTL to recover catalog entries promptly.
     }
   }
-
-  const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>\n`;
-  return new Response(xml, {
-    status: 200,
-    headers: {
-      'Content-Type': 'application/xml; charset=utf-8',
-      'Cache-Control': 'public, s-maxage=3600, stale-while-revalidate=86400',
-    },
-  });
+  for (const id of authorIds) rows.push({ path: '/authors/' + id });
+  const xml = '<?xml version="1.0" encoding="UTF-8"?>\n' +
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
+    rows.map(({ path, lastmod }) => `  <url><loc>${escapeSeo(publicUrl(path))}</loc>${lastmod ? `<lastmod>${lastmod}</lastmod>` : ''}</url>`).join('\n') +
+    '\n</urlset>\n';
+  return new Response(xml, { headers: {
+    'Content-Type': 'application/xml; charset=utf-8',
+    'Cache-Control': catalogHealthy ? 'public, s-maxage=900, stale-while-revalidate=3600' : 'public, s-maxage=60',
+  } });
 }

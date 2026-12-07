@@ -1,3 +1,7 @@
+import { useEffect as useSeoEffect } from 'react';
+import { useLocation as useSeoLocation } from 'react-router-dom';
+import { applyClientSeo } from './lib/clientSeo';
+import { BRAND_TITLE, publicPage } from './lib/publicSeo';
 import type { ReactNode } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { PageLoading } from './components/PageLoading';
@@ -126,6 +130,18 @@ setErrorReporter(createErrorReporter({
 }));
 window.addEventListener('unhandledrejection', (ev) => { notifyError(ev.reason, { scope: 'unhandled' }); });
 
+function RouteSeo() {
+  const { pathname } = useSeoLocation();
+  useSeoEffect(() => {
+    const p = pathname.replace(/\/+$/, '') || '/';
+    const page = publicPage(p === '/search' ? '/discover' : p);
+    if (page) applyClientSeo(page[0], page[1], p === '/search' ? '/discover' : p);
+    else if (!/^\/(?:works|authors)\/[^/]+$/.test(p)) applyClientSeo(BRAND_TITLE, '', undefined, true);
+    else applyClientSeo(BRAND_TITLE, '', undefined);
+  }, [pathname]);
+  return null;
+}
+
 export default function App() {
   return (
     <ThemeProvider>
@@ -134,6 +150,7 @@ export default function App() {
     <ToastProvider>
       <ErrorBoundary>
       <BrowserRouter>
+        <RouteSeo />
         <AuthHydrationGate>
         <AdultCatalogProvider>
         <Routes>
