@@ -1,901 +1,118 @@
-import { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { api, getSupabase, isMockMode, newIdempotencyKey } from '../lib/supabase';
-import type { CoinPack, TopupCycleStatusInfo } from '../lib/types';
-import { CoinAmount } from '../components/CoinAmount';
-import { MockBanner } from '../components/MockBanner';
-import { PageLoading } from '../components/PageLoading';
-import { Topbar } from '../components/Topbar';
-import { TopupCycleBar } from '../components/TopupCycleBar';
-import { useApp } from '../context/AppContext';
-import { useSiteAsset } from '../context/SiteAssetsContext';
-import { toast } from '../components/Toast';
-import { IconDownload, IconUpload, IconX } from '../components/icons';
-import { TextInput } from '../components/TextInput';
-import { downloadQrImage, qrFilename } from '../lib/qrImage';
-import { prepareSlipImage } from '../lib/slipImage';
-import {
-  CUSTOM_TOPUP_MAX_THB,
-  CUSTOM_TOPUP_MIN_THB,
-  CUSTOM_TOPUP_PACK_ID,
-  clearPendingOmiseTopup,
-  createOmisePromptPayCharge,
-  loadPendingOmiseTopup,
-  restoreOmisePromptPayCharge,
-  savePendingOmiseTopup,
-  syncOmisePayment,
-} from '../lib/omiseTopup';
-import { mapOmiseFailure, notifyCode, notifyError } from '../lib/errors';
-import {
-  effectiveQrDeadlineMs,
-  formatCountdown,
-  QR_TTL_MS,
-} from '../lib/omiseQrExpiry';
+YªçŠx-®éÜj×¢ëiºÚ+Š§j[h‘éÜ¢éí×~=ñ:-jZ.¶›­–)Þ³V–×÷'B²W6TVffV7BÂW6U&VbÂW6U7FFRÒg&öÒw&V7Bs°Ð¦–×÷'B²Æ–æ²ÂW6Tæf–vFRÒg&öÒw&V7B×&÷WFW"ÖFöÒs°Ð¦–×÷'B²’ÂvWE7W&6RÂ—4Öö6´ÖöFRÂæWt–FV×÷FVæ7”¶W’Òg&öÒrââöÆ–"÷7W&6Rs°Ð¦–×÷'BG—R²6ö–å6²ÂF÷W7–6ÆU7FGW4–æfòÒg&öÒrââöÆ–"÷G—W2s°Ð¦–×÷'B²6ö–äÖ÷VçBÒg&öÒrââö6ö×öæVçG2ô6ö–äÖ÷VçBs°Ð¦–×÷'B²Öö6´&ææW"Òg&öÒrââö6ö×öæVçG2ôÖö6´&ææW"s°Ð¦–×÷'B²vTÆöF–ærÒg&öÒrââö6ö×öæVçG2õvTÆöF–ærs°Ð¦–×÷'B²F÷&"Òg&öÒrââö6ö×öæVçG2õF÷&"s°Ð¦–×÷'B²F÷W7–6ÆT&"Òg&öÒrââö6ö×öæVçG2õF÷W7–6ÆT&"s°Ð¦–×÷'B²W6TÒg&öÒrââö6öçFW‡Bô6öçFW‡Bs°Ð¦–×÷'B²W6U6—FT76WBÒg&öÒrââö6öçFW‡Bõ6—FT76WG46öçFW‡Bs°Ð¦–×÷'B²Fö7BÒg&öÒrââö6ö×öæVçG2õFö7Bs°Ð¦–×÷'B²–6öäF÷væÆöBÂ–6öåWÆöBÂ–6öå‚Òg&öÒrââö6ö×öæVçG2ö–6öç2s°Ð¦–×÷'B²FW‡D–çWBÒg&öÒrââö6ö×öæVçG2õFW‡D–çWBs°Ð¦–×÷'B²F÷væÆöE$–ÖvRÂ$f–ÆVæÖRÒg&öÒrââöÆ–"÷$–ÖvRs°Ð¦–×÷'B²&W&U6Æ—–ÖvRÒg&öÒrââöÆ–"÷6Æ—–ÖvRs°Ð¦–×÷'B°Ð¢5U5DôÕõDõUôÔ…õD„"ÀÐ¢5U5DôÕõDõUôÔ”åõD„"ÀÐ¢5U5DôÕõDõUõ4µô”BÀÐ¢6ÆV%VæF–ætöÖ—6UF÷WÀÐ¢7&VFTöÖ—6U&ö×E”6†&vRÀÐ¢ÆöEVæF–ætöÖ—6UF÷WÀÐ¢&W7F÷&TöÖ—6U&ö×E”6†&vRÀÐ¢6fUVæF–ætöÖ—6UF÷WÀÐ¢7–æ4öÖ—6U–ÖVçBÀÐ§Òg&öÒrââöÆ–"ööÖ—6UF÷Ws°Ð¦–×÷'B²ÖöÖ—6Tf–ÇW&RÂæ÷F–g”6öFRÂæ÷F–g”W'&÷"Òg&öÒrââöÆ–"öW'&÷'2s°Ð¦–×÷'B°Ð¢VffV7F—fU$FVFÆ–æT×2ÀÐ¢f÷&ÖD6÷VçFF÷vâÀÐ¢%õEDÅôÕ2ÀÐ§Òg&öÒrââöÆ–"ööÖ—6U$W‡—'’s°Ð Ð¦gVæ7F–öâf¶U"‡6VVC¢7G&–ær“¢7G&–ær°Ð¢6öç7B6VÆÇ2Ò#°Ð¢6öç7B&—G3¢&ööÆVåµÒÒµÓ°Ð¢ÆWB‚Ò°Ð¢f÷"†ÆWB’Ò²’Â6VVBæÆVæwFƒ²’³Ò’‚Ò†‚¢32²6VVBæ6†$6öFTB†’’’ããâ°Ð¢f÷"†ÆWB’Ò²’Â6VÆÇ2¢6VÆÇ3²’³Ò’°Ð¢‚Ò†‚¢ccCS#R²3“C##2’ããâ°Ð¢6öç7BVFvRÒ’Â6VÆÇ2ÇÂ’ãÒ6VÆÇ2¢†6VÆÇ2Ò’ÇÂ’R6VÆÇ2ÓÓÒÇÂ’R6VÆÇ2ÓÓÒ6VÆÇ2Ò°Ð¢6öç7Bf–æFW"Ò†’R6VÆÇ2ÂbbbÖF‚æfÆö÷"†’ò6VÆÇ2’ÂbÐ¢ÇÂ†’R6VÆÇ2â6VÆÇ2ÒrbbÖF‚æfÆö÷"†’ò6VÆÇ2’ÂbÐ¢ÇÂ†’R6VÆÇ2ÂbbbÖF‚æfÆö÷"†’ò6VÆÇ2’â6VÆÇ2Òr“°Ð¢&—G2çW6‚†VFvRÇÂf–æFW"ÇÂ‚R2ÓÓÒ“°Ð¢ÐÐ¢6öç7B&V7G2Ò&—G2æÖ‚†öâÂ’’Óâ°Ð¢–b‚öâ’&WGW&ârs°Ð¢6öç7B‚Ò’R6VÆÇ3°Ð¢6öç7B’ÒÖF‚æfÆö÷"†’ò6VÆÇ2“°Ð¢&WGW&âÇ&V7BƒÒ"G·‡Ò"“Ò"G·—Ò"v–GFƒÒ#"†V–v‡CÒ#"óæ°Ð¢Ò’æ¦ö–â‚rr“°Ð¢6öç7B7frÒÇ7fr†ÖÆç3Ò&‡GG¢ò÷wwrçs2æ÷&ró#÷7fr"f–Wt&÷ƒÒ#G¶6VÆÇ7ÒG¶6VÆÇ7Ò"6†R×&VæFW&–æsÒ&7&—7VFvW2#ãÇ&V7Bv–GFƒÒ"G¶6VÆÇ7Ò"†V–v‡CÒ"G¶6VÆÇ7Ò"f–ÆÃÒ"6ffb"óâG·&V7G2ç&WÆ6TÆÂ‚sÇ&V7BrÂsÇ&V7Bf–ÆÃÒ"3"r—ÓÂ÷7fsæ°Ð¢&WGW&âFF¦–ÖvR÷7fr·†ÖÃ¶6†'6WC×WFbÓ‚ÂG¶Væ6öFUU$”6ö×öæVçB‡7fr—Ö°Ð§ÐÐ Ð¢ò¢¢ˆN˜Ž‹"6VÆV7FVBˆ.ŠÞˆ~ˆ‹.Š>˜Î‰B.ˆ‹>Š¾‰ž‰NŠ.ŠÞ‰N˜ŠÞˆr"Ž˜NŠ˜Ž˜>ˆ®˜‚–B˜>‰ž‰‹.‰žˆ.˜žŠÞŠ‹žŠR’¢ðÐ¦6öç7B5U5DôÕõ4TÄT5BÒuõö7W7FöÕõòs°Ð Ð¢ò¢¢ˆN‹~‰žˆŽ‹>‰žŠ~‰ž‰®‹.‰~˜‰^˜~Š‰~‹^˜ŽŠÞŠ.‹ž˜Ž˜>‰žˆ®˜ŽŠ~ˆ~‰~‹^˜Ž˜‰^‹NŠ˜N‰N˜’˜NŠ˜Žˆ˜rçVÆÂ¢ðÐ¦gVæ7F–öâ'6T7W7FöÔÖ÷VçB‡&s¢7G&–ær“¢çVÖ&W"ÂçVÆÂ°Ð¢–b‚õåÆB²BòçFW7B‡&r’’&WGW&âçVÆÃ°Ð¢6öç7BâÒçVÖ&W"‡&r“°Ð¢&WGW&ââãÒ5U5DôÕõDõUôÔ”åõD„"bbâÃÒ5U5DôÕõDõUôÔ…õD„"òâ¢çVÆÃ°Ð§ÐÐ Ð§G—RÆ—fT6†&vRÒ°Ð¢–ÖVçD–C¢7G&–æs°Ð¢6†&vT–C¢7G&–æs°Ð¢$–ÖvS¢7G&–ærÂçVÆÃ°Ð¢Ö÷VçEF†#¢çVÖ&W#°Ð¢6ö–ç3¢çVÖ&W#°Ð¢&öçW46ö–ç3¢çVÖ&W#°Ð¢6Æ–VçE&WVW7D–C¢7G&–æs°Ð¢6´–C¢7G&–æs°Ð¢W‡—&W4C¢7G&–ærÂçVÆÃ°Ð¢ò¢¢Æö6Â7&VFR÷&W7F÷&RF–ÖR(	BW6VBFò66÷VçFF÷vâ–böÖ—6R7F–ÆÂ&WGW&ç2#F‚¢ðÐ¢7&VFVDC¢7G&–æs°Ð§Ó°Ð Ð¦W‡÷'BgVæ7F–öâF÷WvR‚’°Ð¢6öç7B²W6W"Â&Ææ6RÂ6WD&Ææ6RÂ—4Öö6²ÂÆöF–æs¢WF„ÆöF–ærÒÒW6T‚“°Ð¢6öç7BvöÆD–6öâÒW6U6—FT76WB‚v7W'&Væ7•övöÆBr“°Ð¢6öç7BæbÒW6Tæf–vFR‚“°Ð¢6öç7B·6·2Â6WE6·5ÒÒW6U7FFSÄ6ö–å6µµÓâ…µÒ“°Ð¢6öç7B·6·4ÆöFVBÂ6WE6·4ÆöFVEÒÒW6U7FFR†fÇ6R“°Ð¢6öç7B·6VÆV7FVBÂ6WE6VÆV7FVEÒÒW6U7FFR‚rr“°Ð¢ò¢¢Š.ŠÞ‰N‰®‹.‰~‰~‹^˜Ž‰Î‹ž˜ž˜>ˆ®˜žˆŠ>ŠÞˆ˜ŠÞˆrŽ˜ˆž‰î‹.‹‰^ŠÞ‰’6VÆV7FVBÓÓÒ5U5DôÕõ4TÄT5B’¢ðÐ¢6öç7B¶7W7FöÔÖ÷VçBÂ6WD7W7FöÔÖ÷VçEÒÒW6U7FFR‚rr“°Ð¢6öç7B·6Æ—æÖRÂ6WE6Æ—æÖUÒÒW6U7FFR‚rr“°Ð¢6öç7B·6Æ—W&ÂÂ6WE6Æ—W&ÅÒÒW6U7FFR‚rr“°Ð¢6öç7B¶'W7’Â6WD'W7•ÒÒW6U7FFR†fÇ6R“°Ð¢6öç7B·v—F–æu’Â6WEv—F–æu•ÒÒW6U7FFR†fÇ6R“°Ð¢6öç7B¶Æ—fRÂ6WDÆ—fUÒÒW6U7FFSÄÆ—fT6†&vRÂçVÆÃâ†çVÆÂ“°Ð¢6öç7B·$W‡—&VBÂ6WE$W‡—&VEÒÒW6U7FFR†fÇ6R“°Ð¢6öç7B¶6÷VçFF÷vâÂ6WD6÷VçFF÷våÒÒW6U7FFSÇ7G&–ærÂçVÆÃâ†çVÆÂ“°Ð¢6öç7B·&W7F÷&–ærÂ6WE&W7F÷&–æuÒÒW6U7FFR†fÇ6R“°Ð¢6öç7B¶7–6ÆRÂ6WD7–6ÆUÒÒW6U7FFSÅF÷W7–6ÆU7FGW4–æfòÂçVÆÃâ†çVÆÂ“°Ð¢6öç7B·6f–æu"Â6WE6f–æu%ÒÒW6U7FFR†fÇ6R“°Ð¢òòŠ®Š^‹N‰¾Š¾Š^‹ˆ‰‹.‰’Ž˜.Š¾Š‰NˆŽŠ>‹Nˆr“¢˜‰ž‰®˜‰Î‹~˜ŽŠÞˆŽ˜Ž‹.Š.˜Š^˜žŠ~˜Š¾Š>‹^Š.ˆÞ˜NŠ˜Ž˜ˆ.˜ž‹"˜>Š¾˜ž‰~‹^Šˆ~‹.‰ž‰^Š>Š~ˆŽŠ.˜žŠÞ‰žŠ¾Š^‹ˆpÐ¢6öç7B¶Wdf–ÆRÂ6WDWdf–ÆUÒÒW6U7FFSÄf–ÆRÂçVÆÃâ†çVÆÂ“°Ð¢6öç7B¶We&Wf–WrÂ6WDWe&Wf–WuÒÒW6U7FFR‚rr“°Ð¢6öç7B¶Wdæ÷FRÂ6WDWdæ÷FUÒÒW6U7FFR‚rr“°Ð¢6öç7B¶Wd'W7’Â6WDWd'W7•ÒÒW6U7FFR†fÇ6R“°Ð¢6öç7B¶We6VçBÂ6WDWe6VçEÒÒW6U7FFRƒ“°Ð¢6öç7B¶Wd–çWD¶W’Â6WDWd–çWD¶W•ÒÒW6U7FFRƒ“°Ð¢6öç7B·&VeÒÒW6U7FFR‚‚’Óâ4ÒG´FFRææ÷r‚’çFõ7G&–ær‚’ç6Æ–6R‚Ó‚—Ö“°Ð¢6öç7BöÆÅF–ÖW%&VbÒW6U&VcÆçVÖ&W"ÂçVÆÃâ†çVÆÂ“°Ð¢6öç7BöÆÄf–Å&VbÒW6U&Vbƒ“°Ð¢6öç7B&W7F÷&VE&VbÒW6U&Vb†fÇ6R“°Ð Ð¢6öç7BÖö6µF‚Ò—4Öö6²ÇÂ—4Öö6´ÖöFS°Ð¢6öç7BöÖ—6UF‚ÒÖö6µFƒ°Ð Ð¢7–æ2gVæ7F–öâ&VÆöD7–6ÆR‚’°Ð¢–b‚’ç&VFW%F÷W7–6ÆU7FGW2’°Ð¢6WD7–6ÆR†çVÆÂ“°Ð¢&WGW&ã°Ð¢ÐÐ¢G'’°Ð¢6WD7–6ÆR†v—B’ç&VFW%F÷W7–6ÆU7FGW2‚’“°Ð¢Ò6F6‚°Ð¢6WD7–6ÆR†çVÆÂ“°Ð¢ÐÐ¢ÐÐ Ð¢gVæ7F–öâ7F÷öÆÂ‚’°Ð¢–b‡öÆÅF–ÖW%&Vbæ7W'&VçBÒçVÆÂ’°Ð¢v–æF÷ræ6ÆV%F–ÖV÷WB‡öÆÅF–ÖW%&Vbæ7W'&VçB“°Ð¢öÆÅF–ÖW%&Vbæ7W'&VçBÒçVÆÃ°Ð¢ÐÐ¢6WEv—F–æu’†fÇ6R“°Ð¢öÆÄf–Å&Vbæ7W'&VçBÒ°Ð¢ÐÐ Ð¢W6TVffV7B‚‚’Óâ‚’Óâ7F÷öÆÂ‚’ÂµÒ“°Ð Ð¢ò¢¢Š^˜ž‹.ˆr"˜‰N‹NŠ˜Š‹~˜ŽŠÞ˜‰¾Š^‹^˜ŽŠ.‰žŠ.ŠÞ‰Bþ˜‰î˜~ˆŽ‰~‹>˜Š¾Š‹~ŠÞ‰žˆ‹.Š>ˆ‰N˜Š^‹~ŠÞˆ˜‰î˜~ˆ’¢ðÐ¢gVæ7F–öâ&W6WDÆ—fTf÷%6VÆV7F–öâ‚’°Ð¢7F÷öÆÂ‚“°Ð¢6WDÆ—fR†çVÆÂ“°Ð¢6WE$W‡—&VB†fÇ6R“°Ð¢6ÆV%VæF–ætöÖ—6UF÷W‚“°Ð¢ÐÐ Ð¢ò¢¢ˆ‹ž˜žˆ‹.Š>˜Š^‹~ŠÞˆˆŽ‹.ˆ"‰~‹^˜ŽˆN˜ž‹.ˆ~ŠÞŠ.‹ž˜‚(	B‰n˜ž‹.˜‰¾˜~‰žŠ.ŠÞ‰NŠÞ‹NŠ®Š>‹˜>Š¾˜žˆŠ>ŠÞˆŠ.ŠÞ‰N˜‰N‹NŠˆŠ^‹‰®˜ˆ.˜ž‹.ˆ®˜ŽŠÞˆr¢ðÐ¢gVæ7F–öâ&W7F÷&U6VÆV7F–öâ‡6´–C¢7G&–ærÂÖ÷VçEF†#¢çVÖ&W"’°Ð¢–b‡6´–BÓÓÒ5U5DôÕõDõUõ4µô”B’°Ð¢6WD7W7FöÔÖ÷VçB…7G&–ær†Ö÷VçEF†"’“°Ð¢6WE6VÆV7FVB„5U5DôÕõ4TÄT5B“°Ð¢ÒVÇ6R°Ð¢6WE6VÆV7FVB‡6´–B“°Ð¢ÐÐ¢ÐÐ Ð¢òò6÷VçFF÷vã¢Ö–â„öÖ—6RW‡—&W5öBÂ7&VFVDB²VÒ’(	BæWfW"6†÷rã#F‚ÆVgF÷fW'0Ð¢W6TVffV7B‚‚’Óâ°Ð¢–b‚Æ—fR’°Ð¢6WD6÷VçFF÷vâ†çVÆÂ“°Ð¢&WGW&ã°Ð¢ÐÐ¢6öç7BFVFÆ–æRÒVffV7F—fU$FVFÆ–æT×2†Æ—fRæW‡—&W4BÂÆ—fRæ7&VFVDB“°Ð¢6öç7BF–6²Ò‚’Óâ°Ð¢6öç7BÆVgBÒFVFÆ–æRÒFFRææ÷r‚“°Ð¢–b†ÆVgBÃÒ’°Ð¢6WD6÷VçFF÷vâ‚s£r“°Ð¢6WE$W‡—&VB‡G'VR“°Ð¢7F÷öÆÂ‚“°Ð¢&WGW&ã°Ð¢ÐÐ¢6WE$W‡—&VB†fÇ6R“°Ð¢6WD6÷VçFF÷vâ†f÷&ÖD6÷VçFF÷vâ†ÆVgB’“°Ð¢Ó°Ð¢F–6²‚“°Ð¢6öç7B–BÒv–æF÷rç6WD–çFW'fÂ‡F–6²Â“°Ð¢&WGW&â‚’Óâv–æF÷ræ6ÆV$–çFW'fÂ†–B“°Ð¢ÒÂ¶Æ—fSòæW‡—&W4BÂÆ—fSòæ7&VFVDBÂÆ—fSòç–ÖVçD–EÒ“°Ð Ð¢W6TVffV7B‚‚’Óâ°Ð¢–b†WF„ÆöF–ær’&WGW&ã°Ð¢–b‚W6W"’°Ð¢æb‚röWF‚öÆöv–ãöæW‡CÒ÷vÆÆWB÷F÷Wr“°Ð¢&WGW&ã°Ð¢ÐÐ¢ÆWB6æ6VÆÆVBÒfÇ6S°Ð¢fö–B&VÆöD7–6ÆR‚“°Ð Ð¢†7–æ2‚’Óâ°Ð¢6öç7BÆ—7BÒv—B’æÆ—7E6·2‚’æ6F6‚‚‚’ÓâµÒ26ö–å6µµÒ“°Ð¢–b†6æ6VÆÆVB’&WGW&ã°Ð¢6öç7B7F—fRÒÆ—7Bæf–ÇFW"‚‡’Óâæ7F—fRÓÒfÇ6R“°Ð¢6WE6·2†7F—fR“°Ð¢6WE6·4ÆöFVB‡G'VR“°Ð¢6WE6VÆV7FVB‚‡&Wb’Óâ°Ð¢–b‡&WbÓÓÒ5U5DôÕõ4TÄT5B’&WGW&â&Wc°Ð¢–b‡&Wbbb7F—fRç6öÖR‚‡’Óâæ–BÓÓÒ&Wb’’&WGW&â&Wc°Ð¢&WGW&â7F—fRæf–æB‚‡’Óâæ6ö–ç2ÓÓÒ3“òæ–Bóò7F—fU³Óòæ–Bóòrs°Ð¢Ò“°Ð¢Ò’‚“°Ð Ð¢&WGW&â‚’Óâ²6æ6VÆÆVBÒG'VS²Ó°Ð¢ÒÂ·W6W"ÂæbÂÖö6µF‚ÂWF„ÆöF–æuÒ“°Ð Ð¢òò&W7F÷&RVæF–ær6†&vRg&öÒ6W76–öå7F÷&vR†æWfW"WFòÖ7&VFRæWr6†&vRÐ¢W6TVffV7B‚‚’Óâ°Ð¢–b†WF„ÆöF–ærÇÂW6W"ÇÂöÖ—6UF‚ÇÂ&W7F÷&VE&Vbæ7W'&VçB’&WGW&ã°Ð¢&W7F÷&VE&Vbæ7W'&VçBÒG'VS°Ð¢6öç7BVæF–ærÒÆöEVæF–ætöÖ—6UF÷W‚“°Ð¢–b‚VæF–æsòç–ÖVçD–B’&WGW&ã°Ð Ð¢ÆWB6æ6VÆÆVBÒfÇ6S°Ð¢6WE&W7F÷&–ær‡G'VR“°Ð¢fö–B†7–æ2‚’Óâ°Ð¢G'’°Ð¢6öç7B7BÒv—B7–æ4öÖ—6U–ÖVçB‡VæF–ærç–ÖVçD–BÂ²Ö„GFV×G3¢"Ò’æ6F6‚‚‚’ÓâçVÆÂ“°Ð¢–b†6æ6VÆÆVB’&WGW&ã°Ð¢–b‡7Còç7FGW2ÓÓÒw7V66W76gVÂr’°Ð¢6ÆV%VæF–ætöÖ—6UF÷W‚“°Ð¢6WD&Ææ6R‡7Bæ&Ææ6R“°Ð¢v—B&VÆöD7–6ÆR‚“°Ð¢Fö7Bæö²‚~Š>‹.Š.ˆ‹.Š>‰ž‹^˜žˆ®‹>Š>‹˜Š^˜žŠrr“°Ð¢6öç7BÒVæ6öFUU$”6ö×öæVçB‡VæF–æræ6†&vT–BÇÂ7Bç&÷f–FW%ö6†&vUö–BÇÂrr“°Ð¢æb†÷vÆÆWB÷’÷7V66W73ö6†&vSÒG·ÖÂ°Ð¢7FFS¢°Ð¢6ö–ç3¢‡7Bæ6ö–ç2ÇÂVæF–æræ6ö–ç2’²‡7Bæ&öçW5ö6ö–ç2ÇÂVæF–æræ&öçW46ö–ç2’ÀÐ¢&Ææ6S¢7Bæ&Ææ6RÀÐ¢&WÆ–VC¢G'VRÀÐ¢ÒÀÐ¢Ò“°Ð¢&WGW&ã°Ð¢ÐÐ¢–b‡7Còç7FGW2ÓÓÒvf–ÆVBrÇÂ7Còç7FGW2ÓÓÒvW‡—&VBr’°Ð¢6ÆV%VæF–ætöÖ—6UF÷W‚“°Ð¢6WE$W‡—&VB‡G'VR“°Ð¢&WGW&ã°Ð¢ÐÐ Ð¢6öç7BVæF–æt7&VFVBÒVæF–æræ7&VFVDBÇÂVæF–ærç6fVDBÇÂæWrFFR‚’çFô•4õ7G&–ær‚“°Ð¢–b†VffV7F—fU$FVFÆ–æT×2‡VæF–æræW‡—&W4BÂVæF–æt7&VFVB’ÃÒFFRææ÷r‚’’°Ð¢&W7F÷&U6VÆV7F–öâ‡VæF–ærç6´–BÂVæF–æræÖ÷VçEF†"“°Ð¢6WDÆ—fR‡°Ð¢–ÖVçD–C¢VæF–ærç–ÖVçD–BÀÐ¢6†&vT–C¢VæF–æræ6†&vT–BÀÐ¢$–ÖvS¢çVÆÂÀÐ¢Ö÷VçEF†#¢VæF–æræÖ÷VçEF†"ÀÐ¢6ö–ç3¢VæF–æræ6ö–ç2ÀÐ¢&öçW46ö–ç3¢VæF–æræ&öçW46ö–ç2ÀÐ¢6Æ–VçE&WVW7D–C¢VæF–æræ6Æ–VçE&WVW7D–BÀÐ¢6´–C¢VæF–ærç6´–BÀÐ¢W‡—&W4C¢VæF–æræW‡—&W4BÀÐ¢7&VFVDC¢VæF–æt7&VFVBÀÐ¢Ò“°Ð¢6WE$W‡—&VB‡G'VR“°Ð¢&WGW&ã°Ð¢ÐÐ Ð¢6öç7B&W7F÷&VBÒv—B&W7F÷&TöÖ—6U&ö×E”6†&vR‡°Ð¢–ÖVçD–C¢VæF–ærç–ÖVçD–BÀÐ¢6´–C¢VæF–ærç6´–BÀÐ¢6Æ–VçE&WVW7D–C¢VæF–æræ6Æ–VçE&WVW7D–BÀÐ¢Ò“°Ð¢–b†6æ6VÆÆVB’&WGW&ã°Ð¢–b‡&W7F÷&VBæÇ&VG•÷–B’°Ð¢6ÆV%VæF–ætöÖ—6UF÷W‚“°Ð¢Fö7Bæö²‚~Š>‹.Š.ˆ‹.Š>‰ž‹^˜žˆ®‹>Š>‹˜Š^˜žŠrr“°Ð¢6öç7BÒ&W7F÷&VBæ6†&vUö–Bòö6†&vSÒG¶Væ6öFUU$”6ö×öæVçB‡&W7F÷&VBæ6†&vUö–B—Ö¢rs°Ð¢æb†÷vÆÆWB÷’÷7V66W72G·ÖÂ°Ð¢7FFS¢°Ð¢6ö–ç3¢&W7F÷&VBæ6ö–ç2²&W7F÷&VBæ&öçW5ö6ö–ç2ÀÐ¢&Ææ6RÀÐ¢&WÆ–VC¢G'VRÀÐ¢ÒÀÐ¢Ò“°Ð¢&WGW&ã°Ð¢ÐÐ¢&W7F÷&U6VÆV7F–öâ‡VæF–ærç6´–BÂVæF–æræÖ÷VçEF†"“°Ð¢6öç7BæW‡C¢Æ—fT6†&vRÒ°Ð¢–ÖVçD–C¢&W7F÷&VBç–ÖVçEö–BÀÐ¢6†&vT–C¢&W7F÷&VBæ6†&vUö–BÇÂVæF–æræ6†&vT–BÀÐ¢$–ÖvS¢&W7F÷&VBç%ö–ÖvRÀÐ¢Ö÷VçEF†#¢&W7F÷&VBæÖ÷VçE÷F†"ÇÂVæF–æræÖ÷VçEF†"ÀÐ¢6ö–ç3¢&W7F÷&VBæ6ö–ç2ÇÂVæF–æræ6ö–ç2ÀÐ¢&öçW46ö–ç3¢&W7F÷&VBæ&öçW5ö6ö–ç2ÇÂVæF–æræ&öçW46ö–ç2ÀÐ¢6Æ–VçE&WVW7D–C¢VæF–æræ6Æ–VçE&WVW7D–BÀÐ¢6´–C¢VæF–ærç6´–BÀÐ¢W‡—&W4C¢&W7F÷&VBæW‡—&W5öBÇÂVæF–æræW‡—&W4BÀÐ¢7&VFVDC¢VæF–æt7&VFVBÀÐ¢Ó°Ð¢6WDÆ—fR†æW‡B“°Ð¢6fUVæF–ætöÖ—6UF÷W‡°Ð¢–ÖVçD–C¢æW‡Bç–ÖVçD–BÀÐ¢6†&vT–C¢æW‡Bæ6†&vT–BÀÐ¢6´–C¢æW‡Bç6´–BÀÐ¢Ö÷VçEF†#¢æW‡BæÖ÷VçEF†"ÀÐ¢6ö–ç3¢æW‡Bæ6ö–ç2ÀÐ¢&öçW46ö–ç3¢æW‡Bæ&öçW46ö–ç2ÀÐ¢6Æ–VçE&WVW7D–C¢æW‡Bæ6Æ–VçE&WVW7D–BÀÐ¢W‡—&W4C¢æW‡BæW‡—&W4BÀÐ¢7&VFVDC¢æW‡Bæ7&VFVDBÀÐ¢6fVDC¢æWrFFR‚’çFô•4õ7G&–ær‚’ÀÐ¢Ò“°Ð¢–b†VffV7F—fU$FVFÆ–æT×2†æW‡BæW‡—&W4BÂæW‡Bæ7&VFVDB’ÃÒFFRææ÷r‚’’°Ð¢6WE$W‡—&VB‡G'VR“°Ð¢ÒVÇ6R°Ð¢7F'EöÆÂ†æW‡Bç–ÖVçD–BÂæW‡Bæ6†&vT–BÂæW‡Bæ6ö–ç2ÂæW‡Bæ&öçW46ö–ç2“°Ð¢ÐÐ¢Ò6F6‚°Ð¢ò¢¶VWVæF–æs²W6W"6â7&VFRæWr"¢ðÐ¢Òf–æÆÇ’°Ð¢–b‚6æ6VÆÆVB’6WE&W7F÷&–ær†fÇ6R“°Ð¢ÐÐ¢Ò’‚“°Ð Ð¢&WGW&â‚’Óâ²6æ6VÆÆVBÒG'VS²Ó°Ð¢òòW6Æ–çBÖF—6&ÆRÖæW‡BÖÆ–æR&V7BÖ†öö·2öW††W7F—fRÖFW2ÒÒ&W7F÷&Röæ6RW"6W76–öâW6W Ð¢ÒÂ¶WF„ÆöF–ærÂW6W"ÂöÖ—6UF…Ò“°Ð Ð¢6öç7B7W7FöÕF†"Ò'6T7W7FöÔÖ÷VçB†7W7FöÔÖ÷VçB“°Ð¢6öç7B7W7FöÕ6³¢6ö–å6²ÂçVÆÂÒ7W7FöÕF†"ÓÒçVÆÂòçVÆÂ¢‡°Ð¢–C¢5U5DôÕõDõUõ4µô”BÀÐ¢æÖS¢~˜‰^‹NŠ‰^‹.ŠˆŽ‹>‰žŠ~‰’rÀÐ¢6ö–ç3¢7W7FöÕF†"ÀÐ¢&öçW5ö6ö–ç3¢ÀÐ¢&öçW5ö6Æ–ÕöÆ–Ö—C¢ÀÐ¢&öçW5öVÆ–v–&ÆS¢fÇ6RÀÐ¢Ö÷VçE÷F†#¢7W7FöÕF†"ÀÐ¢7F—fS¢G'VRÀÐ¢Ò26ö–å6²“°Ð¢òò˜‰î˜~ˆ‰~‹^˜Ž˜>ˆ®˜žˆ~‹.‰žˆŽŠ>‹Nˆs¢˜‰î˜~ˆˆŽ‹.ˆ4Õ2Š¾Š>‹~ŠÞŠ.ŠÞ‰NŠÞ‹NŠ®Š>‹‰~‹^˜ŽˆŠ>ŠÞˆˆNŠ>‰®ˆ®˜ŽŠ~ˆ~˜Š^˜žŠpÐ¢6öç7B6²Ò6VÆV7FVBÓÓÒ5U5DôÕõ4TÄT5@Ð¢ò†7W7FöÕ6²óòVæFVf–æVBÐ¢¢6·2æf–æB‚‡’Óâæ–BÓÓÒ6VÆV7FVB“°Ð¢6öç7BÖö6µ"Ò6²bbÖö6µF‚òf¶U"†G·&VgÒÒG·6²æÖ÷VçE÷F†'Ö’¢rs°Ð Ð¢gVæ7F–öâöå6Æ—†f–ÆS¢f–ÆRÂVæFVf–æVB’°Ð¢6WE6Æ—æÖR†f–ÆSòææÖRóòrr“°Ð¢–b‡6Æ—W&Â’U$Âç&Wfö¶Tö&¦V7EU$Â‡6Æ—W&Â“°Ð¢6WE6Æ—W&Â†f–ÆRòU$Âæ7&VFTö&¦V7EU$Â†f–ÆR’¢rr“°Ð¢ÐÐ Ð¢gVæ7F–öâ–6´Wf–FVæ6R†f–ÆS¢f–ÆRÂVæFVf–æVB’°Ð¢6WDWe&Wf–Wr‚‡&Wb’Óâ°Ð¢–b‡&Wb’U$Âç&Wfö¶Tö&¦V7EU$Â‡&Wb“°Ð¢&WGW&âf–ÆRòU$Âæ7&VFTö&¦V7EU$Â†f–ÆR’¢rs°Ð¢Ò“°Ð¢6WDWdf–ÆR†f–ÆRóòçVÆÂ“°Ð¢ÐÐ Ð¢7–æ2gVæ7F–öâ6VæDWf–FVæ6R‚’°Ð¢–b‚Æ—fRÇÂWd'W7’’&WGW&ã°Ð¢–b‚Wdf–ÆR’°Ð¢æ÷F–g”6öFR‚u’Óbr“°Ð¢&WGW&ã°Ð¢ÐÐ¢–b‚’ç7V&Ö—EF÷W6Æ—’°Ð¢æ÷F–g”6öFR‚u5•2ÓRr“°Ð¢&WGW&ã°Ð¢ÐÐ¢6WDWd'W7’‡G'VR“°Ð¢G'’°Ð¢6öç7B&Æö"Òv—B&W&U6Æ—–ÖvR†Wdf–ÆR“°Ð¢v—B’ç7V&Ö—EF÷W6Æ—‡²–ÖVçEö–C¢Æ—fRç–ÖVçD–BÂf–ÆS¢&Æö"Âæ÷FS¢Wdæ÷FRÒ“°Ð¢6WDWe6VçB‚†â’Óââ²“°Ð¢–6´Wf–FVæ6R‡VæFVf–æVB“°Ð¢6WDWdæ÷FR‚rr“°Ð¢6WDWd–çWD¶W’‚†²’Óâ²²“°Ð¢Fö7Bæö²‚~Š®˜Žˆ~Š®Š^‹N‰¾˜Š^˜žŠr‰~‹^Šˆ~‹.‰žˆŽ‹‰^Š>Š~ˆŽŠ®ŠÞ‰®˜>Š¾˜’Š¾‹.ˆˆ®‹>Š>‹Š®‹>˜Š>˜~ˆ‚vöÆBˆŽ‹˜ˆ.˜ž‹.ŠÞ‹‰^˜.‰žŠ‹‰^‹Br“°Ð¢Ò6F6‚†R’°Ð¢æ÷F–g”W'&÷"†RÂ²66÷S¢wF÷WrÒ“°Ð¢Òf–æÆÇ’°Ð¢6WDWd'W7’†fÇ6R“°Ð¢ÐÐ¢ÐÐ Ð¢7–æ2gVæ7F–öâ6fU"‡7&3¢7G&–ærÂÖ÷VçEF†#¢çVÖ&W"Â&Vd6öFS¢7G&–ær’°Ð¢–b‚7&2ÇÂ6f–æu"’&WGW&ã°Ð¢6WE6f–æu"‡G'VR“°Ð¢G'’°Ð¢6öç7B5ærÒv—BF÷væÆöE$–ÖvR‡7&2Â$f–ÆVæÖR‡²Ö÷VçEF†"Â&Vc¢&Vd6öFRÒ’“°Ð¢Fö7Bæö²†5æpÐ¢ò~‰®‹‰ž‰~‹nˆŠ‹.‰â"˜Š^˜žŠr˜‰¾‹N‰N˜ŠÞ‰¾‰Ž‰ž‹.ˆN‹.Š>˜Š^˜žŠ~˜Š^‹~ŠÞˆŠ®˜ˆ‰žˆŽ‹.ˆŠ>‹ž‰¾Š‹.‰î˜N‰N˜ž˜Š^Š"pÐ¢¢~‰®‹‰ž‰~‹nˆ˜N‰þŠ^˜Â"˜Š^˜žŠrr“°Ð¢Ò6F6‚°Ð¢æ÷F–g”6öFR‚u’Órr“°Ð¢Òf–æÆÇ’°Ð¢6WE6f–æu"†fÇ6R“°Ð¢ÐÐ¢ÐÐ Ð¢gVæ7F–öâ7F'EöÆÂ‡–ÖVçD–C¢7G&–ærÂ6†&vT–C¢7G&–ærÂ–D6ö–ç3¢çVÖ&W"Â6´&öçW3¢çVÖ&W"’°Ð¢7F÷öÆÂ‚“°Ð¢6WEv—F–æu’‡G'VR“°Ð¢6öç7B7F'FVBÒFFRææ÷r‚“°Ð Ð¢6öç7B66†VGVÆRÒ†FVÆ”×3¢çVÖ&W"’Óâ°Ð¢öÆÅF–ÖW%&Vbæ7W'&VçBÒv–æF÷rç6WEF–ÖV÷WB‚‚’Óâ°Ð¢fö–B†7–æ2‚’Óâ°Ð¢G'’°Ð¢–b„FFRææ÷r‚’Ò7F'FVBâ%õEDÅôÕ2’°Ð¢7F÷öÆÂ‚“°Ð¢6WE$W‡—&VB‡G'VR“°Ð¢æ÷F–g”6öFR‚u’Ó‚r“°Ð¢&WGW&ã°Ð¢ÐÐ¢6öç7B7BÒv—B7–æ4öÖ—6U–ÖVçB‡–ÖVçD–BÂ²Ö„GFV×G3¢2Ò“°Ð¢öÆÄf–Å&Vbæ7W'&VçBÒ°Ð¢6öç7B6†&vRÒVæ6öFUU$”6ö×öæVçB†6†&vT–BÇÂ7Bç&÷f–FW%ö6†&vUö–BÇÂrr“°Ð¢–b‡7Bç7FGW2ÓÓÒw7V66W76gVÂr’°Ð¢7F÷öÆÂ‚“°Ð¢6ÆV%VæF–ætöÖ—6UF÷W‚“°Ð¢6WD&Ææ6R‡7Bæ&Ææ6R“°Ð¢v—B&VÆöD7–6ÆR‚“°Ð¢6öç7B6ö–ç4FFVBÒ–D6ö–ç2²6´&öçW3°Ð¢Fö7Bæö²‚~˜‰^‹NŠvöÆBŠ®‹>˜Š>˜~ˆ‚r“°Ð¢æb†÷vÆÆWB÷’÷7V66W73ö6†&vSÒG·6†&vWÖÂ°Ð¢7FFS¢²6ö–ç3¢6ö–ç4FFVBÂ&Ææ6S¢7Bæ&Ææ6RÂ&WÆ–VC¢fÇ6RÒÀÐ¢Ò“°Ð¢&WGW&ã°Ð¢ÐÐ¢–b‡7Bç7FGW2ÓÓÒvf–ÆVBrÇÂ7Bç7FGW2ÓÓÒvW‡—&VBr’°Ð¢7F÷öÆÂ‚“°Ð¢6ÆV%VæF–ætöÖ—6UF÷W‚“°Ð¢–b‡7Bç7FGW2ÓÓÒvW‡—&VBr’°Ð¢6WE$W‡—&VB‡G'VR“°Ð¢æ÷F–g”6öFR‚u’Ó‚r“°Ð¢&WGW&ã°Ð¢ÐÐ¢6öç7Bf–ÆVBÒæ÷F–g”6öFR†ÖöÖ—6Tf–ÇW&R‡7Bç7FGW2’“°Ð¢æb†÷vÆÆWB÷’öf–Ãö6†&vSÒG·6†&vWÖÂ°Ð¢7FFS¢²6öFS¢f–ÆVBæ6öFRÂf–ÇW&Uö6öFS¢7Bç7FGW2ÒÀÐ¢Ò“°Ð¢&WGW&ã°Ð¢ÐÐ¢66†VGVÆRƒ3“°Ð¢Ò6F6‚°Ð¢òòæWGv÷&²&Æ—2„U%%ô4ôääT5D”ôåô4Äõ4TB“¢&6¶öfbÂFöâwB7ÐÐ¢öÆÄf–Å&Vbæ7W'&VçB³Ò°Ð¢6öç7B&6¶öfbÒÖF‚æÖ–âƒ#óÂ3¢ƒ"¢¢ÖF‚æÖ–â‡öÆÄf–Å&Vbæ7W'&VçBÂ2’’“°Ð¢66†VGVÆR†&6¶öfb“°Ð¢ÐÐ¢Ò’‚“°Ð¢ÒÂFVÆ”×2“°Ð¢Ó°Ð Ð¢66†VGVÆRƒS“°Ð¢ÐÐ Ð¢7–æ2gVæ7F–öâ7F'DöÖ—6R‚’°Ð¢–b‚6²ÇÂöÖ—6UF‚’&WGW&ã°Ð¢–b‚vWE7W&6R‚’’°Ð¢æ÷F–g”6öFR‚u5•2Ór“°Ð¢&WGW&ã°Ð¢ÐÐ¢6WD'W7’‡G'VR“°Ð¢7F÷öÆÂ‚“°Ð¢6WE$W‡—&VB†fÇ6R“°Ð¢6WDÆ—fR†çVÆÂ“°Ð¢6ÆV%VæF–ætöÖ—6UF÷W‚“°Ð¢6öç7B6Æ–VçE&WVW7D–BÒæWt–FV×÷FVæ7”¶W’‚“°Ð¢G'’°Ð¢6öç7B7&VFVBÒv—B7&VFTöÖ—6U&ö×E”6†&vR‡°Ð¢6´–C¢6²æ–BÀÐ¢7W7FöÔÖ÷VçEF†#¢6VÆV7FVBÓÓÒ5U5DôÕõ4TÄT5Bò6²æÖ÷VçE÷F†"¢VæFVf–æVBÀÐ¢6Æ–VçE&WVW7D–BÀÐ¢Ò“°Ð¢–b†7&VFVBæÇ&VG•÷–B’°Ð¢6ÆV%VæF–ætöÖ—6UF÷W‚“°Ð¢6öç7BvÆÆWBÒv—B’æ×•vÆÆWB‚’æ6F6‚‚‚’ÓâçVÆÂ“°Ð¢–b‡vÆÆWB’6WD&Ææ6R‡vÆÆWBæ&Ææ6R“°Ð¢v—Bx÷Ëh‘éì¶»§q«^tÜ\XÚ[›™[ˆ\šXK[X™[H¸."¸.b8.+x.!ø.%ø.,¸.!ø.`8.%x.-8.(x.`8.!ø.-8.&H›Û\^HƒBˆ[YÈÜ˜ÏH‹Øœ˜[™Ü›Û\^K[X\šËœÝ™Èˆ[H¸.'¸.(ø.bx.+x.(x.`8.'¸.(¸.c›Û\^HˆÚY^ÌMMŸHZYÚ^ÍHÏƒBˆ]ƒBˆÝ›Û™Ï¸."¸.b8.+x.!ø.%ø.,¸.!ø.`8.%x.-8.(x.`8.!ø.-8.&Nˆ8.'¸.(ø.bx.+x.(x.`8.'¸.(¸.cÜÝ›Û™ÏƒBˆžÛÛZ\ÙT]È	ø."¸.,ø.(ø.,8.'8.b8.,¸.&HTˆ8.%8.bx.)ø.(¸.`x.+x.&ø.&8.&x.,¸.!8.,¸.(ÉÈˆ	ø.%x.,x.)ø.+x.(¸.b8.,¸.!ø."¸.b8.+x.!ø.%ø.,¸.!È0­È8.`¸.*ø.(x.%8.&x.-x.bx.(¸.,x.!ø.a8.(x.b8.%x.,x.%8.`8.!ø.-8.&x."8.(ø.-8.!ÉßOÜƒBˆÙ]ƒBˆÙ]ƒBˆÛÛZ\ÙT]È
+Bˆ[ØÚÐ˜[›™\ƒBˆ8.*¸.`x. x.&HTˆ›Û\^H8.%8.bx.)ø.(¸.`x.+x.&ø.&8.&x.,¸.!8.,¸.(È0­È8.(ø.,8.&¸.&¸.`8. ¸.bx.,ˆÛÛ8.+x.,x.%x.`¸.&x.(x.,x.%x.-8.*ø.)x.,x.!ø."¸.,ø.(ø.,8.*¸.,ø.`8.(ø.aø."0­ÞÉÈ	ßCBˆ[šÈÏH‹ÛYØ[ØÛÚ[œÈ¸.&x.`¸.(¸.&¸.,¸.(¸.`8.*ø.(ø.-x.(¸.#OÓ[šÏƒBˆÓ[ØÚÐ˜[›™\ƒBˆ
+Hˆ
+Bˆ[ØÚÐ˜[›™\ƒBˆ›Û\^Kø.*¸.)x.-8.&ø.`8.&ø.aø.&x. x.,¸.(ø."8.,ø.)x.+x.!È0­È8.`x.'¸.aø. x.`8. x."8.(x.,¸."8.,¸. HÓTÈ8.`8.%8.-x.(¸.)ø. x.,x.&¸.*ø.&x.bx.,¸."8.,x.%8. x.,¸.(ø.`x.'¸.aø. CBˆÓ[ØÚÐ˜[›™\ƒBˆ
+_CBˆØÞXÛH	‰ˆ
+Bˆ]ˆÝ[O^ÞÈX\™Ú[•ÜˆLˆ_OƒBˆÜ\ÞXÛP˜\ˆÝ]\Ï^ØÞXÛ_HÏƒBˆÙ]ƒBˆ
+_CBˆÙ]ƒBƒBˆÜXÚÜÓØYY	‰ˆXÚÜË›[™ÝOOHÈ
+Bˆ]ˆÛ\ÜÓ˜[YOHœYƒBˆ]ˆÛ\ÜÓ˜[YOH˜Ø\™ˆÝ[O^ÞÈX^ÚYˆLŒX\™Ú[Žˆ	Ì]]ÉËY[™ÎˆŒ_OƒBˆˆÝ[O^ÞÈ›ÛÚ^™NˆNX\™Ú[›ÝÛNˆ_O¸.(¸.,x.!ø.a8.(x.b8.(x.-x.`x.'¸.aø. x.`8. x."8.`8.%x.-8.(OÚƒBˆÛ\ÜÓ˜[YOH›]]YˆÝ[O^ÞÈ›ÛÚ^™NˆMX\™Ú[›ÝÛNˆ_OƒBˆ8.%x.,x.bx.!ø."¸.-ø.b8.+H0­È8.(¸.+x.%8.$8.,¸.&H0­È8.`¸.&¸.&x.,x.*¸.`x.'¸.aø. H0­È8."8.,ø.&x.)ø.&x.!8.(ø.,x.bx.!ø.`¸.&¸.&x.,x.*ˆ0­È8.(ø.,¸.!8.,¸.&¸.,¸.%È8.%ø.-x.b8.*ø.&x.bx.,ˆÓTÈ8.`x.'¸.aø. x.`8. x."BˆÜƒBˆÙ]ƒBˆÙ]ƒBˆ
+Hˆ
+BˆƒBˆ]ˆÛ\ÜÓ˜[YOHœXÚËYÜšYƒBˆÜXÚÜË›X\
 
-function fakeQr(seed: string): string {
-  const cells = 21;
-  const bits: boolean[] = [];
-  let h = 0;
-  for (let i = 0; i < seed.length; i += 1) h = (h * 33 + seed.charCodeAt(i)) >>> 0;
-  for (let i = 0; i < cells * cells; i += 1) {
-    h = (h * 1664525 + 1013904223) >>> 0;
-    const edge = i < cells || i >= cells * (cells - 1) || i % cells === 0 || i % cells === cells - 1;
-    const finder = (i % cells < 6 && Math.floor(i / cells) < 6)
-      || (i % cells > cells - 7 && Math.floor(i / cells) < 6)
-      || (i % cells < 6 && Math.floor(i / cells) > cells - 7);
-    bits.push(edge || finder || h % 3 === 0);
-  }
-  const rects = bits.map((on, i) => {
-    if (!on) return '';
-    const x = i % cells;
-    const y = Math.floor(i / cells);
-    return `<rect x="${x}" y="${y}" width="1" height="1"/>`;
-  }).join('');
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${cells} ${cells}" shape-rendering="crispEdges"><rect width="${cells}" height="${cells}" fill="#fff"/>${rects.replaceAll('<rect', '<rect fill="#0A0A0A"')}</svg>`;
-  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-}
+ÊHOˆ
+Bˆ]ÛƒBˆÙ^O^ÜËšYCBˆ\OH˜]ÛˆƒBˆÛ\ÜÓ˜[YO^ØXÚÉÜÙ[XÝYOOHËšYÈ	ÈÛ‰Èˆ	ÉßXCBˆ\ØX›Y^ÊØZ][™Ô^H	‰ˆ\\‘^\™Y
+H\Þ_CBˆÛÛXÚÏ^Ê
+HOˆÃBˆYˆ
 
-/** à¸„à¹ˆà¸² selected à¸‚à¸­à¸‡à¸à¸²à¸£à¹Œà¸” "à¸à¸³à¸«à¸™à¸”à¸¢à¸­à¸”à¹€à¸­à¸‡" (à¹„à¸¡à¹ˆà¹ƒà¸Šà¹ˆ id à¹ƒà¸™à¸à¸²à¸™à¸‚à¹‰à¸­à¸¡à¸¹à¸¥) */
-const CUSTOM_SELECT = '__custom__';
+ØZ][™Ô^H	‰ˆ\\‘^\™Y
+H\ÞJH™]\›ŽÃBˆÙ]Ù[XÝY
+ËšY
+NÃBˆYˆ
+ÛZ\ÙT]
+HÃBˆÝÜÛ
 
-/** à¸„à¸·à¸™à¸ˆà¸³à¸™à¸§à¸™à¸šà¸²à¸—à¹€à¸•à¹‡à¸¡à¸—à¸µà¹ˆà¸­à¸¢à¸¹à¹ˆà¹ƒà¸™à¸Šà¹ˆà¸§à¸‡à¸—à¸µà¹ˆà¹€à¸•à¸´à¸¡à¹„à¸”à¹‰ à¹„à¸¡à¹ˆà¸à¹‡ null */
-function parseCustomAmount(raw: string): number | null {
-  if (!/^\d+$/.test(raw)) return null;
-  const n = Number(raw);
-  return n >= CUSTOM_TOPUP_MIN_THB && n <= CUSTOM_TOPUP_MAX_THB ? n : null;
-}
+NÃBˆÙ]]™J[
+NÃBˆÙ]\‘^\™Y
+˜[ÙJNÃBˆÛX\”[™[™ÓÛZ\ÙUÜ\
 
-type LiveCharge = {
-  paymentId: string;
-  chargeId: string;
-  qrImage: string | null;
-  amountThb: number;
-  coins: number;
-  bonusCoins: number;
-  clientRequestId: string;
-  packId: string;
-  expiresAt: string | null;
-  /** Local create/restore time â€” used to cap countdown if Omise still returns 24h */
-  createdAt: string;
-};
+NÃBˆCBˆ_CBˆƒBˆ]ˆÛ\ÜÓ˜[YOHœXÚËXÛÜHƒBˆ]ˆÛ\ÜÓ˜[YOHœXÚË[˜[YHžÜË›˜[YH	ø.`x.'¸.aø. x.`8.%x.-8.(IßOÙ]ƒBˆ]ˆÛ\ÜÓ˜[YOH˜[]ƒBˆÛÚ[[[Ý[˜[YO^ÜË˜ÛÚ[œßHÚ^™O^ÌŒŸHÏƒBˆÙ]ƒBˆÜË˜›Û\×ØÛÚ[œÈˆ	‰ˆ
+Ë˜›Û\×Ù[YÚX›HOOH˜[ÙJH	‰ˆ
+Bˆ]ˆÛ\ÜÓ˜[YOH˜›Û\ÈXÚËX›Û\Ë\›ÝÈƒBˆÜ[Šø.`¸.&¸.&x.,x.*ÜÜ[ƒBˆÛÚ[[[Ý[˜[YO^ÜË˜›Û\×ØÛÚ[œßHÚ^™O^ÌMHÏƒBˆÜ[ˆÛ\ÜÓ˜[YOHœXÚËX›Û\Ë[[Z]ƒBˆÊË˜›Û\×ØÛZ[WÛ[Z]ÏÈ
+HHBˆÈ	ø.%ø..8. x.!8.(ø.,x.bx.!ÉÃBˆˆ
+Ë˜›Û\×ØÛZ[WÛ[Z]OOHCBˆÈ	ø.!8.(ø.,x.bx.!ø.`x.(ø. IÃBˆˆ	ÜË˜›Û\×ØÛZ[WÛ[Z]H8.!8.(ø.,x.bx.!ø.`x.(ø. X
+_CBˆÜÜ[ƒBˆÙ]ƒBˆ
+_CBˆÜË˜›Û\×ØÛÚ[œÈˆ	‰ˆË˜›Û\×Ù[YÚX›HOOH˜[ÙH	‰ˆ
+Bˆ]ˆÛ\ÜÓ˜[YOH›]]YˆÝ[O^ÞÈ›ÛÚ^™NˆL‹X\™Ú[•Üˆˆ_O¸.`ø."¸.bx.`¸.&¸.&x.,x.*¸.`x.'¸.aø. x.!8.(ø.&¸.`x.)x.bx.)ÏÙ]ƒBˆ
+_CBˆÙ]ƒBˆ]ˆÛ\ÜÓ˜[YOH˜˜ZžÜË˜[[Ý[Ý‹ÓØØ[TÝš[™Ê	ÝU	Ê_H8.&¸.,¸.%ÏÙ]ƒBˆØ]ÛƒBˆ
+J_CBˆÛÛZ\ÙT]	‰ˆ
+Bˆ]ÛƒBˆ\OH˜]ÛˆƒBˆÛ\ÜÓ˜[YO^ØXÚÉÜÙ[XÝYOOHÕTÕÓWÔÑSPÕÈ	ÈÛ‰Èˆ	ÉßXCBˆ\ØX›Y^ÊØZ][™Ô^H	‰ˆ\\‘^\™Y
+H\Þ_CBˆÛÛXÚÏ^Ê
+HOˆÃBˆYˆ
 
-export function TopupPage() {
-  const { user, balance, setBalance, isMock, loading: authLoading } = useApp();
-  const goldIcon = useSiteAsset('currency_gold');
-  const nav = useNavigate();
-  const [packs, setPacks] = useState<CoinPack[]>([]);
-  const [packsLoaded, setPacksLoaded] = useState(false);
-  const [selected, setSelected] = useState('');
-  /** à¸¢à¸­à¸”à¸šà¸²à¸—à¸—à¸µà¹ˆà¸œà¸¹à¹‰à¹ƒà¸Šà¹‰à¸à¸£à¸­à¸à¹€à¸­à¸‡ (à¹€à¸‰à¸žà¸²à¸°à¸•à¸­à¸™ selected === CUSTOM_SELECT) */
-  const [customAmount, setCustomAmount] = useState('');
-  const [slipName, setSlipName] = useState('');
-  const [slipUrl, setSlipUrl] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [waitingPay, setWaitingPay] = useState(false);
-  const [live, setLive] = useState<LiveCharge | null>(null);
-  const [qrExpired, setQrExpired] = useState(false);
-  const [countdown, setCountdown] = useState<string | null>(null);
-  const [restoring, setRestoring] = useState(false);
-  const [cycle, setCycle] = useState<TopupCycleStatusInfo | null>(null);
-  const [savingQr, setSavingQr] = useState(false);
-  // à¸ªà¸¥à¸´à¸›à¸«à¸¥à¸±à¸à¸à¸²à¸™ (à¹‚à¸«à¸¡à¸”à¸ˆà¸£à¸´à¸‡): à¹à¸™à¸šà¹€à¸œà¸·à¹ˆà¸­à¸ˆà¹ˆà¸²à¸¢à¹à¸¥à¹‰à¸§à¹€à¸«à¸£à¸µà¸¢à¸à¹„à¸¡à¹ˆà¹€à¸‚à¹‰à¸² à¹ƒà¸«à¹‰à¸—à¸µà¸¡à¸‡à¸²à¸™à¸•à¸£à¸§à¸ˆà¸¢à¹‰à¸­à¸™à¸«à¸¥à¸±à¸‡
-  const [evFile, setEvFile] = useState<File | null>(null);
-  const [evPreview, setEvPreview] = useState('');
-  const [evNote, setEvNote] = useState('');
-  const [evBusy, setEvBusy] = useState(false);
-  const [evSent, setEvSent] = useState(0);
-  const [evInputKey, setEvInputKey] = useState(0);
-  const [ref] = useState(() => `SM${Date.now().toString().slice(-8)}`);
-  const pollTimerRef = useRef<number | null>(null);
-  const pollFailRef = useRef(0);
-  const restoredRef = useRef(false);
-
-  const mockPath = isMock || isMockMode;
-  const omisePath = !mockPath;
-
-  async function reloadCycle() {
-    if (!api.readerTopupCycleStatus) {
-      setCycle(null);
-      return;
-    }
-    try {
-      setCycle(await api.readerTopupCycleStatus());
-    } catch {
-      setCycle(null);
-    }
-  }
-
-  function stopPoll() {
-    if (pollTimerRef.current != null) {
-      window.clearTimeout(pollTimerRef.current);
-      pollTimerRef.current = null;
-    }
-    setWaitingPay(false);
-    pollFailRef.current = 0;
-  }
-
-  useEffect(() => () => stopPoll(), []);
-
-  /** à¸¥à¹‰à¸²à¸‡ QR à¹€à¸”à¸´à¸¡à¹€à¸¡à¸·à¹ˆà¸­à¹€à¸›à¸¥à¸µà¹ˆà¸¢à¸™à¸¢à¸­à¸”/à¹à¸žà¹‡à¸ (à¸—à¸³à¹€à¸«à¸¡à¸·à¸­à¸™à¸à¸²à¸£à¸à¸”à¹€à¸¥à¸·à¸­à¸à¹à¸žà¹‡à¸) */
-  function resetLiveForSelection() {
-    stopPoll();
-    setLive(null);
-    setQrExpired(false);
-    clearPendingOmiseTopup();
-  }
-
-  /** à¸à¸¹à¹‰à¸à¸²à¸£à¹€à¸¥à¸·à¸­à¸à¸ˆà¸²à¸ QR à¸—à¸µà¹ˆà¸„à¹‰à¸²à¸‡à¸­à¸¢à¸¹à¹ˆ â€” à¸–à¹‰à¸²à¹€à¸›à¹‡à¸™à¸¢à¸­à¸”à¸­à¸´à¸ªà¸£à¸°à¹ƒà¸«à¹‰à¸à¸£à¸­à¸à¸¢à¸­à¸”à¹€à¸”à¸´à¸¡à¸à¸¥à¸±à¸šà¹€à¸‚à¹‰à¸²à¸Šà¹ˆà¸­à¸‡ */
-  function restoreSelection(packId: string, amountThb: number) {
-    if (packId === CUSTOM_TOPUP_PACK_ID) {
-      setCustomAmount(String(amountThb));
-      setSelected(CUSTOM_SELECT);
-    } else {
-      setSelected(packId);
-    }
-  }
-
-  // Countdown: min(Omise expires_at, createdAt + 15m) â€” never show ~24h leftovers
-  useEffect(() => {
-    if (!live) {
-      setCountdown(null);
-      return;
-    }
-    const deadline = effectiveQrDeadlineMs(live.expiresAt, live.createdAt);
-    const tick = () => {
-      const left = deadline - Date.now();
-      if (left <= 0) {
-        setCountdown('0:00');
-        setQrExpired(true);
-        stopPoll();
-        return;
-      }
-      setQrExpired(false);
-      setCountdown(formatCountdown(left));
-    };
-    tick();
-    const id = window.setInterval(tick, 1000);
-    return () => window.clearInterval(id);
-  }, [live?.expiresAt, live?.createdAt, live?.paymentId]);
-
-  useEffect(() => {
-    if (authLoading) return;
-    if (!user) {
-      nav('/auth/login?next=/wallet/topup');
-      return;
-    }
-    let cancelled = false;
-    void reloadCycle();
-
-    (async () => {
-      const list = await api.listPacks().catch(() => [] as CoinPack[]);
-      if (cancelled) return;
-      const active = list.filter((p) => p.active !== false);
-      setPacks(active);
-      setPacksLoaded(true);
-      setSelected((prev) => {
-        if (prev === CUSTOM_SELECT) return prev;
-        if (prev && active.some((p) => p.id === prev)) return prev;
-        return active.find((p) => p.coins === 300)?.id ?? active[0]?.id ?? '';
-      });
-    })();
-
-    return () => { cancelled = true; };
-  }, [user, nav, mockPath, authLoading]);
-
-  // Restore pending charge from sessionStorage (never auto-create a new charge)
-  useEffect(() => {
-    if (authLoading || !user || !omisePath || restoredRef.current) return;
-    restoredRef.current = true;
-    const pending = loadPendingOmiseTopup();
-    if (!pending?.paymentId) return;
-
-    let cancelled = false;
-    setRestoring(true);
-    void (async () => {
-      try {
-        const st = await syncOmisePayment(pending.paymentId, { maxAttempts: 2 }).catch(() => null);
-        if (cancelled) return;
-        if (st?.status === 'successful') {
-          clearPendingOmiseTopup();
-          setBalance(st.balance);
-          await reloadCycle();
-          toast.ok('à¸£à¸²à¸¢à¸à¸²à¸£à¸™à¸µà¹‰à¸Šà¸³à¸£à¸°à¹à¸¥à¹‰à¸§');
-          const q = encodeURIComponent(pending.chargeId || st.provider_charge_id || '');
-          nav(`/wallet/pay/success?charge=${q}`, {
-            state: {
-              coins: (st.coins || pending.coins) + (st.bonus_coins || pending.bonusCoins),
-              balance: st.balance,
-              replayed: true,
-            },
-          });
-          return;
-        }
-        if (st?.status === 'failed' || st?.status === 'expired') {
-          clearPendingOmiseTopup();
-          setQrExpired(true);
-          return;
-        }
-
-        const pendingCreated = pending.createdAt || pending.savedAt || new Date().toISOString();
-        if (effectiveQrDeadlineMs(pending.expiresAt, pendingCreated) <= Date.now()) {
-          restoreSelection(pending.packId, pending.amountThb);
-          setLive({
-            paymentId: pending.paymentId,
-            chargeId: pending.chargeId,
-            qrImage: null,
-            amountThb: pending.amountThb,
-            coins: pending.coins,
-            bonusCoins: pending.bonusCoins,
-            clientRequestId: pending.clientRequestId,
-            packId: pending.packId,
-            expiresAt: pending.expiresAt,
-            createdAt: pendingCreated,
-          });
-          setQrExpired(true);
-          return;
-        }
-
-        const restored = await restoreOmisePromptPayCharge({
-          paymentId: pending.paymentId,
-          packId: pending.packId,
-          clientRequestId: pending.clientRequestId,
-        });
-        if (cancelled) return;
-        if (restored.already_paid) {
-          clearPendingOmiseTopup();
-          toast.ok('à¸£à¸²à¸¢à¸à¸²à¸£à¸™à¸µà¹‰à¸Šà¸³à¸£à¸°à¹à¸¥à¹‰à¸§');
-          const q = restored.charge_id ? `?charge=${encodeURIComponent(restored.charge_id)}` : '';
-          nav(`/wallet/pay/success${q}`, {
-            state: {
-              coins: restored.coins + restored.bonus_coins,
-              balance,
-              replayed: true,
-            },
-          });
-          return;
-        }
-        restoreSelection(pending.packId, pending.amountThb);
-        const next: LiveCharge = {
-          paymentId: restored.payment_id,
-          chargeId: restored.charge_id || pending.chargeId,
-          qrImage: restored.qr_image,
-          amountThb: restored.amount_thb || pending.amountThb,
-          coins: restored.coins || pending.coins,
-          bonusCoins: restored.bonus_coins || pending.bonusCoins,
-          clientRequestId: pending.clientRequestId,
-          packId: pending.packId,
-          expiresAt: restored.expires_at || pending.expiresAt,
-          createdAt: pendingCreated,
-        };
-        setLive(next);
-        savePendingOmiseTopup({
-          paymentId: next.paymentId,
-          chargeId: next.chargeId,
-          packId: next.packId,
-          amountThb: next.amountThb,
-          coins: next.coins,
-          bonusCoins: next.bonusCoins,
-          clientRequestId: next.clientRequestId,
-          expiresAt: next.expiresAt,
-          createdAt: next.createdAt,
-          savedAt: new Date().toISOString(),
-        });
-        if (effectiveQrDeadlineMs(next.expiresAt, next.createdAt) <= Date.now()) {
-          setQrExpired(true);
-        } else {
-          startPoll(next.paymentId, next.chargeId, next.coins, next.bonusCoins);
-        }
-      } catch {
-        /* keep pending; user can create new QR */
-      } finally {
-        if (!cancelled) setRestoring(false);
-      }
-    })();
-
-    return () => { cancelled = true; };
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- restore once per session user
-  }, [authLoading, user, omisePath]);
-
-  const customThb = parseCustomAmount(customAmount);
-  const customPack: CoinPack | null = customThb == null ? null : ({
-    id: CUSTOM_TOPUP_PACK_ID,
-    name: 'à¹€à¸•à¸´à¸¡à¸•à¸²à¸¡à¸ˆà¸³à¸™à¸§à¸™',
-    coins: customThb,
-    bonus_coins: 0,
-    bonus_claim_limit: 0,
-    bonus_eligible: false,
-    amount_thb: customThb,
-    active: true,
-  } as CoinPack);
-  // à¹à¸žà¹‡à¸à¸—à¸µà¹ˆà¹ƒà¸Šà¹‰à¸‡à¸²à¸™à¸ˆà¸£à¸´à¸‡: à¹à¸žà¹‡à¸à¸ˆà¸²à¸ CMS à¸«à¸£à¸·à¸­à¸¢à¸­à¸”à¸­à¸´à¸ªà¸£à¸°à¸—à¸µà¹ˆà¸à¸£à¸­à¸à¸„à¸£à¸šà¸Šà¹ˆà¸§à¸‡à¹à¸¥à¹‰à¸§
-  const pack = selected === CUSTOM_SELECT
-    ? (customPack ?? undefined)
-    : packs.find((p) => p.id === selected);
-  const mockQr = pack && mockPath ? fakeQr(`${ref}-${pack.amount_thb}`) : '';
-
-  function onSlip(file: File | undefined) {
-    setSlipName(file?.name ?? '');
-    if (slipUrl) URL.revokeObjectURL(slipUrl);
-    setSlipUrl(file ? URL.createObjectURL(file) : '');
-  }
-
-  function pickEvidence(file: File | undefined) {
-    setEvPreview((prev) => {
-      if (prev) URL.revokeObjectURL(prev);
-      return file ? URL.createObjectURL(file) : '';
-    });
-    setEvFile(file ?? null);
-  }
-
-  async function sendEvidence() {
-    if (!live || evBusy) return;
-    if (!evFile) {
-      notifyCode('PAY-016');
-      return;
-    }
-    if (!api.submitTopupSlip) {
-      notifyCode('SYS-015');
-      return;
-    }
-    setEvBusy(true);
-    try {
-      const blob = await prepareSlipImage(evFile);
-      await api.submitTopupSlip({ payment_id: live.paymentId, file: blob, note: evNote });
-      setEvSent((n) => n + 1);
-      pickEvidence(undefined);
-      setEvNote('');
-      setEvInputKey((k) => k + 1);
-      toast.ok('à¸ªà¹ˆà¸‡à¸ªà¸¥à¸´à¸›à¹à¸¥à¹‰à¸§ à¸—à¸µà¸¡à¸‡à¸²à¸™à¸ˆà¸°à¸•à¸£à¸§à¸ˆà¸ªà¸­à¸šà¹ƒà¸«à¹‰ à¸«à¸²à¸à¸Šà¸³à¸£à¸°à¸ªà¸³à¹€à¸£à¹‡à¸ˆ Gold à¸ˆà¸°à¹€à¸‚à¹‰à¸²à¸­à¸±à¸•à¹‚à¸™à¸¡à¸±à¸•à¸´');
-    } catch (e) {
-      notifyError(e, { scope: 'topup' });
-    } finally {
-      setEvBusy(false);
-    }
-  }
-
-  async function saveQr(src: string, amountThb: number, refCode: string) {
-    if (!src || savingQr) return;
-    setSavingQr(true);
-    try {
-      const asPng = await downloadQrImage(src, qrFilename({ amountThb, ref: refCode }));
-      toast.ok(asPng
-        ? 'à¸šà¸±à¸™à¸—à¸¶à¸à¸ à¸²à¸ž QR à¹à¸¥à¹‰à¸§ à¹€à¸›à¸´à¸”à¹à¸­à¸›à¸˜à¸™à¸²à¸„à¸²à¸£à¹à¸¥à¹‰à¸§à¹€à¸¥à¸·à¸­à¸à¸ªà¹à¸à¸™à¸ˆà¸²à¸à¸£à¸¹à¸›à¸ à¸²à¸žà¹„à¸”à¹‰à¹€à¸¥à¸¢'
-        : 'à¸šà¸±à¸™à¸—à¸¶à¸à¹„à¸Ÿà¸¥à¹Œ QR à¹à¸¥à¹‰à¸§');
-    } catch {
-      notifyCode('PAY-107');
-    } finally {
-      setSavingQr(false);
-    }
-  }
-
-  function startPoll(paymentId: string, chargeId: string, paidCoins: number, packBonus: number) {
-    stopPoll();
-    setWaitingPay(true);
-    const started = Date.now();
-
-    const schedule = (delayMs: number) => {
-      pollTimerRef.current = window.setTimeout(() => {
-        void (async () => {
-          try {
-            if (Date.now() - started > QR_TTL_MS) {
-              stopPoll();
-              setQrExpired(true);
-              notifyCode('PAY-108');
-              return;
-            }
-            const st = await syncOmisePayment(paymentId, { maxAttempts: 3 });
-            pollFailRef.current = 0;
-            const qCharge = encodeURIComponent(chargeId || st.provider_charge_id || '');
-            if (st.status === 'successful') {
-              stopPoll();
-              clearPendingOmiseTopup();
-              setBalance(st.balance);
-              await reloadCycle();
-              const coinsAdded = paidCoins + packBonus;
-              toast.ok('à¹€à¸•à¸´à¸¡ Gold à¸ªà¸³à¹€à¸£à¹‡à¸ˆ');
-              nav(`/wallet/pay/success?charge=${qCharge}`, {
-                state: { coins: coinsAdded, balance: st.balance, replayed: false },
-              });
-              return;
-            }
-            if (st.status === 'failed' || st.status === 'expired') {
-              stopPoll();
-              clearPendingOmiseTopup();
-              if (st.status === 'expired') {
-                setQrExpired(true);
-                notifyCode('PAY-108');
-                return;
-              }
-              const failed = notifyCode(mapOmiseFailure(st.status));
-              nav(`/wallet/pay/fail?charge=${qCharge}`, {
-                state: { code: failed.code, failure_code: st.status },
-              });
-              return;
-            }
-            schedule(3000);
-          } catch {
-            // Network blips (ERR_CONNECTION_CLOSED): backoff, don't spam
-            pollFailRef.current += 1;
-            const backoff = Math.min(20_000, 3000 * (2 ** Math.min(pollFailRef.current, 3)));
-            schedule(backoff);
-          }
-        })();
-      }, delayMs);
-    };
-
-    schedule(1500);
-  }
-
-  async function startOmise() {
-    if (!pack || !omisePath) return;
-    if (!getSupabase()) {
-      notifyCode('SYS-001');
-      return;
-    }
-    setBusy(true);
-    stopPoll();
-    setQrExpired(false);
-    setLive(null);
-    clearPendingOmiseTopup();
-    const clientRequestId = newIdempotencyKey();
-    try {
-      const created = await createOmisePromptPayCharge({
-        packId: pack.id,
-        customAmountThb: selected === CUSTOM_SELECT ? pack.amount_thb : undefined,
-        clientRequestId,
-      });
-      if (created.already_paid) {
-        clearPendingOmiseTopup();
-        const wallet = await api.myWallet().catch(() => null);
-        if (wallet) setBalance(wallet.balance);
-        await reloadCycle();
-        toast.ok('à¸£à¸²à¸¢à¸à¸²à¸£à¸™à¸µà¹‰à¸Šà¸³à¸£à¸°à¹à¸¥à¹‰à¸§');
-        const q = created.charge_id
-          ? `?charge=${encodeURIComponent(created.charge_id)}`
-          : '';
-        nav(`/wallet/pay/success${q}`, {
-          state: {
-            coins: created.coins || pack.coins,
-            balance: wallet?.balance ?? balance,
-            replayed: true,
-          },
-        });
-        return;
-      }
-      const qrSrc = created.qr_image || '';
-      if (!qrSrc) {
-        notifyCode('PAY-107');
-        return;
-      }
-      const createdAt = new Date().toISOString();
-      const next: LiveCharge = {
-        paymentId: created.payment_id,
-        chargeId: created.charge_id,
-        qrImage: qrSrc,
-        amountThb: created.amount_thb,
-        coins: created.coins,
-        bonusCoins: created.bonus_coins,
-        clientRequestId,
-        packId: pack.id,
-        expiresAt: created.expires_at || null,
-        createdAt,
-      };
-      setLive(next);
-      savePendingOmiseTopup({
-        paymentId: next.paymentId,
-        chargeId: next.chargeId,
-        packId: next.packId,
-        amountThb: next.amountThb,
-        coins: next.coins,
-        bonusCoins: next.bonusCoins,
-        clientRequestId: next.clientRequestId,
-        expiresAt: next.expiresAt,
-        createdAt: next.createdAt,
-        savedAt: createdAt,
-      });
-      toast.info('à¸ªà¹à¸à¸™ QR à¸”à¹‰à¸§à¸¢à¹à¸­à¸›à¸˜à¸™à¸²à¸„à¸²à¸£à¹€à¸žà¸·à¹ˆà¸­à¸Šà¸³à¸£à¸°');
-      startPoll(next.paymentId, next.chargeId, next.coins, next.bonusCoins);
-    } catch (e) {
-      notifyError(e);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  /**
-   * à¸¢à¸à¹€à¸¥à¸´à¸ QR à¸—à¸µà¹ˆà¸£à¸­à¸ˆà¹ˆà¸²à¸¢à¸­à¸¢à¸¹à¹ˆ à¹€à¸žà¸·à¹ˆà¸­à¹€à¸¥à¸·à¸­à¸à¸¢à¸­à¸”à¹ƒà¸«à¸¡à¹ˆ
-   * à¸à¸±à¹ˆà¸‡à¹€à¸‹à¸´à¸£à¹Œà¸Ÿà¹€à¸§à¸­à¸£à¹Œà¹„à¸¡à¹ˆà¹„à¸”à¹‰à¸¢à¸à¹€à¸¥à¸´à¸à¸£à¸²à¸¢à¸à¸²à¸£à¹€à¸”à¸´à¸¡ (à¸•à¹‰à¸­à¸‡à¸„à¸‡à¸ªà¸–à¸²à¸™à¸° pending à¹„à¸§à¹‰à¹ƒà¸«à¹‰ webhook à¹€à¸•à¸´à¸¡ Gold à¹„à¸”à¹‰à¸–à¹‰à¸²à¸¡à¸µà¸à¸²à¸£à¸ˆà¹ˆà¸²à¸¢à¹à¸¥à¹‰à¸§)
-   */
-  function cancelLiveQr() {
-    stopPoll();
-    setLive(null);
-    setQrExpired(false);
-    clearPendingOmiseTopup();
-    toast.info('à¸¢à¸à¹€à¸¥à¸´à¸ QR à¹à¸¥à¹‰à¸§ à¹€à¸¥à¸·à¸­à¸à¹à¸žà¹‡à¸à¹ƒà¸«à¸¡à¹ˆà¹„à¸”à¹‰à¹€à¸¥à¸¢');
-  }
-
-  async function payMock() {
-    if (!pack || !mockPath) return;
-    if (!slipName) {
-      notifyCode('PAY-016');
-      return;
-    }
-    setBusy(true);
-    nav('/wallet/pay/pending');
-    try {
-      await new Promise((r) => setTimeout(r, 500));
-      const result = await api.mockTopup(pack.id, newIdempotencyKey());
-      setBalance(result.balance);
-      await reloadCycle();
-      nav('/wallet/pay/success', {
-        state: { coins: result.coins_added, balance: result.balance, replayed: result.replayed },
-      });
-    } catch (e) {
-      const failed = notifyError(e, { scope: 'topup' });
-      nav('/wallet/pay/fail', { state: { code: failed.code } });
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  if (authLoading || restoring) {
-    return <PageLoading variant="full" label={restoring ? 'à¸à¸³à¸¥à¸±à¸‡à¸à¸¹à¹‰à¸ªà¸–à¸²à¸™à¸°à¸à¸²à¸£à¸Šà¸³à¸£à¸°â€¦' : 'à¸à¸³à¸¥à¸±à¸‡à¸•à¸£à¸§à¸ˆà¸ªà¸­à¸šà¹€à¸‹à¸ªà¸Šà¸±à¸™â€¦'} />;
-  }
-  if (!user) return null;
-
-  const showQr = omisePath ? live : (pack && mockPath);
-  const qrSrc = omisePath ? (live?.qrImage || '') : mockQr;
-  const payAmount = omisePath ? (live?.amountThb ?? pack?.amount_thb) : pack?.amount_thb;
-  const canCreateQr = Boolean(pack) && !busy && (!waitingPay || qrExpired);
-
-  return (
-    <div className="topup-page">
-      <Topbar
-        title={(
-          <span className="topup-page-title">
-            <span>à¹€à¸•à¸´à¸¡</span>
-            <img src={goldIcon} alt="" width={22} height={22} decoding="async" />
-          </span>
-        )}
-        back="/wallet"
-        showCoin={false}
-      />
-
-      <div className="topup-body">
-        <div className="topup-body-inner">
-          <div className="pad">
-            <p className="muted topup-balance-line" style={{ marginBottom: 12 }}>
-              <span>à¸¢à¸­à¸”à¸•à¸­à¸™à¸™à¸µà¹‰</span>
-              <CoinAmount value={balance} size={16} />
-              {omisePath ? <span> Â· PromptPay à¸œà¹ˆà¸²à¸™ Omise</span> : <span> Â· à¹„à¸¡à¹ˆà¸¡à¸µà¸à¸²à¸£à¹€à¸£à¸µà¸¢à¸à¹€à¸à¹‡à¸šà¹€à¸‡à¸´à¸™à¸ˆà¸£à¸´à¸‡</span>}
-            </p>
-            {omisePath ? (
-              <MockBanner>
-                à¸ªà¹à¸à¸™ QR PromptPay à¸”à¹‰à¸§à¸¢à¹à¸­à¸›à¸˜à¸™à¸²à¸„à¸²à¸£ Â· à¸£à¸°à¸šà¸šà¹€à¸‚à¹‰à¸² Gold à¸­à¸±à¸•à¹‚à¸™à¸¡à¸±à¸•à¸´à¸«à¸¥à¸±à¸‡à¸Šà¸³à¸£à¸°à¸ªà¸³à¹€à¸£à¹‡à¸ˆ Â·{' '}
-                <Link to="/legal/coins">à¸™à¹‚à¸¢à¸šà¸²à¸¢à¹€à¸«à¸£à¸µà¸¢à¸</Link>
-              </MockBanner>
-            ) : (
-              <MockBanner>
-                PromptPay/à¸ªà¸¥à¸´à¸›à¹€à¸›à¹‡à¸™à¸à¸²à¸£à¸ˆà¸³à¸¥à¸­à¸‡ Â· à¹à¸žà¹‡à¸à¹€à¸à¸ˆà¸¡à¸²à¸ˆà¸²à¸ CMS à¹€à¸”à¸µà¸¢à¸§à¸à¸±à¸šà¸«à¸™à¹‰à¸²à¸ˆà¸±à¸”à¸à¸²à¸£à¹à¸žà¹‡à¸
-              </MockBanner>
-            )}
-            {cycle && (
-              <div style={{ marginTop: 12 }}>
-                <TopupCycleBar status={cycle} />
-              </div>
-            )}
-          </div>
-
-          {packsLoaded && packs.length === 0 ? (
-            <div className="pad">
-              <div className="card" style={{ maxWidth: 520, margin: '0 auto', padding: 20 }}>
-                <h2 style={{ fontSize: 18, marginBottom: 8 }}>à¸¢à¸±à¸‡à¹„à¸¡à¹ˆà¸¡à¸µà¹à¸žà¹‡à¸à¹€à¸à¸ˆà¹€à¸•à¸´à¸¡</h2>
-                <p className="muted" style={{ fontSize: 14, marginBottom: 0 }}>
-                  à¸•à¸±à¹‰à¸‡à¸Šà¸·à¹ˆà¸­ Â· à¸¢à¸­à¸”à¸à¸²à¸™ Â· à¹‚à¸šà¸™à¸±à¸ªà¹à¸žà¹‡à¸ Â· à¸ˆà¸³à¸™à¸§à¸™à¸„à¸£à¸±à¹‰à¸‡à¹‚à¸šà¸™à¸±à¸ª Â· à¸£à¸²à¸„à¸²à¸šà¸²à¸— à¸—à¸µà¹ˆà¸«à¸™à¹‰à¸² CMS à¹à¸žà¹‡à¸à¹€à¸à¸ˆ
-                </p>
-              </div>
-            </div>
-          ) : (
-            <>
-              <div className="pack-grid">
-                {packs.map((pk) => (
-                  <button
-                    key={pk.id}
-                    type="button"
-                    className={`pack${selected === pk.id ? ' on' : ''}`}
-                    disabled={(waitingPay && !qrExpired) || busy}
-                    onClick={() => {
-                      if ((waitingPay && !qrExpired) || busy) return;
-                      setSelected(pk.id);
-                      if (omisePath) {
-                        stopPoll();
-                        setLive(null);
-                        setQrExpired(false);
-                        clearPendingOmiseTopup();
-                      }
-                    }}
-                  >
-                    <div className="pack-copy">
-                      <div className="pack-name">{pk.name || 'à¹à¸žà¹‡à¸à¹€à¸•à¸´à¸¡'}</div>
-                      <div className="amt">
-                        <CoinAmount value={pk.coins} size={22} />
-                      </div>
-                      {pk.bonus_coins > 0 && (pk.bonus_eligible !== false) && (
-                        <div className="bonus pack-bonus-row">
-                          <span>+à¹‚à¸šà¸™à¸±à¸ª</span>
-                          <CoinAmount value={pk.bonus_coins} size={14} />
-                          <span className="pack-bonus-limit">
-                            {(pk.bonus_claim_limit ?? 0) <= 0
-                              ? 'à¸—à¸¸à¸à¸„à¸£à¸±à¹‰à¸‡'
-                              : (pk.bonus_claim_limit === 1
-                                ? 'à¸„à¸£à¸±à¹‰à¸‡à¹à¸£à¸'
-                                : `${pk.bonus_claim_limit} à¸„à¸£à¸±à¹‰à¸‡à¹à¸£à¸`)}
-                          </span>
-                        </div>
-                      )}
-                      {pk.bonus_coins > 0 && pk.bonus_eligible === false && (
-                        <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>à¹ƒà¸Šà¹‰à¹‚à¸šà¸™à¸±à¸ªà¹à¸žà¹‡à¸à¸„à¸£à¸šà¹à¸¥à¹‰à¸§</div>
-                      )}
-                    </div>
-                    <div className="baht">{pk.amount_thb.toLocaleString('th-TH')} à¸šà¸²à¸—</div>
-                  </button>
-                ))}
-                {omisePath && (
-                  <button
-                    type="button"
-                    className={`pack${selected === CUSTOM_SELECT ? ' on' : ''}`}
-                    disabled={(waitingPay && !qrExpired) || busy}
-                    onClick={() => {
-                      if ((waitingPay && !qrExpired) || busy) return;
-                      if (selected !== CUSTOM_SELECT) {
-                        setSelected(CUSTOM_SELECT);
-                        resetLiveForSelection();
-                      }
-                    }}
-                  >
-                    <div className="pack-copy">
-                      <div className="pack-name">à¸à¸³à¸«à¸™à¸”à¸¢à¸­à¸”à¹€à¸­à¸‡</div>
-                      <div className="amt">
-                        {customThb != null
-                          ? <CoinAmount value={customThb} size={22} />
-                          : <span className="muted">â€”</span>}
-                      </div>
-                    </div>
-                    <div className="baht">
-                      {customThb != null
-                        ? `${customThb.toLocaleString('th-TH')} à¸šà¸²à¸—`
-                        : `${CUSTOM_TOPUP_MIN_THB.toLocaleString('th-TH')}â€“${CUSTOM_TOPUP_MAX_THB.toLocaleString('th-TH')} à¸šà¸²à¸—`}
-                    </div>
-                  </button>
-                )}
-              </div>
-              {omisePath && selected === CUSTOM_SELECT && (
-                <div style={{ maxWidth: 520, margin: '12px auto 0', display: 'grid', gap: 6 }}>
-                  <TextInput
-                    id="topup-custom-amount"
-                    inputMode="numeric"
-                    value={customAmount}
-                    placeholder={`à¹ƒà¸ªà¹ˆà¸ˆà¸³à¸™à¸§à¸™à¸šà¸²à¸— ${CUSTOM_TOPUP_MIN_THB}â€“${CUSTOM_TOPUP_MAX_THB.toLocaleString('th-TH')}`}
-                    maxLength={5}
-                    disabled={(waitingPay && !qrExpired) || busy}
-                    aria-label="à¸ˆà¸³à¸™à¸§à¸™à¹€à¸‡à¸´à¸™à¸—à¸µà¹ˆà¸•à¹‰à¸­à¸‡à¸à¸²à¸£à¹€à¸•à¸´à¸¡ (à¸šà¸²à¸—)"
-                    onChange={(e) => {
-                      const digits = e.target.value.replace(/\D/g, '');
-                      setCustomAmount(digits);
-                      if (live) resetLiveForSelection();
-                    }}
-                  />
-                  <p className="fine-print" style={{ margin: 0 }}>
-                    1 à¸šà¸²à¸— = 1 Gold Â· à¹„à¸¡à¹ˆà¸¡à¸µà¹‚à¸šà¸™à¸±à¸ªà¹à¸žà¹‡à¸ Â· à¸¢à¸­à¸”à¸™à¸±à¸šà¹€à¸‚à¹‰à¸²à¸«à¸¥à¸­à¸”à¹‚à¸šà¸™à¸±à¸ªà¹€à¸•à¸´à¸¡à¹€à¸«à¸¡à¸·à¸­à¸™à¹à¸žà¹‡à¸à¸›à¸à¸•à¸´
-                  </p>
-                  {customAmount !== '' && customThb == null && (
-                    <p className="fine-print" style={{ margin: 0 }}>
-                      à¸à¸£à¸­à¸à¹€à¸›à¹‡à¸™à¸ˆà¸³à¸™à¸§à¸™à¹€à¸•à¹‡à¸¡ {CUSTOM_TOPUP_MIN_THB}â€“{CUSTOM_TOPUP_MAX_THB.toLocaleString('th-TH')} à¸šà¸²à¸—
-                    </p>
-                  )}
-                </div>
-              )}
-              <p className="fine-print">
-                à¸„à¹ˆà¸²à¸—à¸µà¹ˆà¹à¸ªà¸”à¸‡à¸¡à¸²à¸ˆà¸²à¸ CMS Â· à¸¢à¸­à¸”à¸à¸²à¸™à¸™à¸±à¸šà¹€à¸‚à¹‰à¸²à¸«à¸¥à¸­à¸”à¹‚à¸šà¸™à¸±à¸ª Â· à¹‚à¸šà¸™à¸±à¸ªà¹à¸žà¹‡à¸à¹€à¸„à¸£à¸”à¸´à¸•à¹à¸¢à¸ (à¹„à¸¡à¹ˆà¸™à¸±à¸šà¸«à¸¥à¸­à¸”)
-              </p>
-
-              {showQr && pack && (
-                <section className="qr-card">
-                  <h2>{omisePath ? 'QR PromptPay' : 'QR PromptPay à¸ˆà¸³à¸¥à¸­à¸‡'}</h2>
-                  {qrExpired ? (
-                    <p style={{ color: 'var(--danger)', fontWeight: 600, marginBottom: 12 }}>
-                      QR à¸«à¸¡à¸”à¸­à¸²à¸¢à¸¸à¹à¸¥à¹‰à¸§
-                    </p>
-                  ) : null}
-                  {qrSrc ? (
-                    <img
-                      className="qr-card-img"
-                      src={qrSrc}
-                      alt={omisePath ? 'à¸„à¸´à¸§à¸­à¸²à¸£à¹Œà¸žà¸£à¹‰à¸­à¸¡à¹€à¸žà¸¢à¹Œ' : 'à¸„à¸´à¸§à¸­à¸²à¸£à¹Œà¹‚à¸„à¹‰à¸”à¸ˆà¸³à¸¥à¸­à¸‡ à¹„à¸¡à¹ˆà¹ƒà¸Šà¹ˆà¸žà¸£à¹‰à¸­à¸¡à¹€à¸žà¸¢à¹Œà¸ˆà¸£à¸´à¸‡'}
-                      width={360}
-                      height={360}
-                      style={qrExpired ? { filter: 'blur(6px)', opacity: 0.45 } : undefined}
-                    />
-                  ) : (
-                    <p className="muted">{qrExpired ? 'QR à¸«à¸¡à¸”à¸­à¸²à¸¢à¸¸à¹à¸¥à¹‰à¸§ â€” à¸ªà¸£à¹‰à¸²à¸‡à¹ƒà¸«à¸¡à¹ˆà¸”à¹‰à¸²à¸™à¸¥à¹ˆà¸²à¸‡' : 'à¸à¸³à¸¥à¸±à¸‡à¹‚à¸«à¸¥à¸” QRâ€¦'}</p>
-                  )}
-                  {qrSrc && !qrExpired && (
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-sm qr-save-btn"
-                      disabled={savingQr}
-                      onClick={() => {
-                        void saveQr(
-                          qrSrc,
-                          payAmount ?? 0,
-                          omisePath && live ? (live.chargeId || live.paymentId.slice(0, 8)) : ref,
-                        );
-                      }}
-                    >
-                      <IconDownload size={18} />
-                      <span>{savingQr ? 'à¸à¸³à¸¥à¸±à¸‡à¸šà¸±à¸™à¸—à¸¶à¸â€¦' : 'à¸šà¸±à¸™à¸—à¸¶à¸à¸ à¸²à¸ž QR'}</span>
-                    </button>
-                  )}
-                  <p>à¸ˆà¸³à¸™à¸§à¸™ <strong>{(payAmount ?? 0).toLocaleString('th-TH')} à¸šà¸²à¸—</strong></p>
-                  {omisePath && live ? (
-                    <p className="muted">à¸£à¸«à¸±à¸ªà¸­à¹‰à¸²à¸‡à¸­à¸´à¸‡ {live.chargeId || live.paymentId.slice(0, 8)}</p>
-                  ) : (
-                    <p className="muted">à¸£à¸«à¸±à¸ªà¸­à¹‰à¸²à¸‡à¸­à¸´à¸‡ {ref}</p>
-                  )}
-                  {omisePath && countdown && !qrExpired && (
-                    <p className="muted" style={{ marginTop: 4 }}>
-                      à¸«à¸¡à¸”à¸­à¸²à¸¢à¸¸à¹ƒà¸™ <strong style={{ color: 'var(--text)' }}>{countdown}</strong>
-                    </p>
-                  )}
-                  <p className="topup-pack-summary">
-                    <span>à¹„à¸”à¹‰</span>
-                    <CoinAmount value={omisePath && live ? live.coins : pack.coins} size={16} />
-                    {((omisePath && live ? live.bonusCoins : pack.bonus_coins) > 0)
-                      && (omisePath || pack.bonus_eligible !== false) && (
-                      <>
-                        <span>+ à¹‚à¸šà¸™à¸±à¸ª</span>
-                        <CoinAmount
-                          value={omisePath && live ? live.bonusCoins : pack.bonus_coins}
-                          size={16}
-                        />
-                      </>
-                    )}
-                  </p>
-                  {omisePath && waitingPay && !qrExpired && (
-                    <p className="muted" style={{ marginTop: 8 }}>
-                      {live?.chargeId?.includes('_test_')
-                        ? 'à¹‚à¸«à¸¡à¸”à¸—à¸”à¸ªà¸­à¸š Omise â€” à¸ªà¹à¸à¸™à¹à¸­à¸›à¸˜à¸™à¸²à¸„à¸²à¸£à¸ˆà¸£à¸´à¸‡à¸ˆà¸°à¹„à¸¡à¹ˆà¸•à¸±à¸”à¹€à¸‡à¸´à¸™ à¹ƒà¸«à¹‰à¹„à¸›à¸—à¸µà¹ˆ Omise Dashboard â†’ Charges â†’ Actions â†’ Mark as successful'
-                        : 'à¸£à¸­à¸à¸²à¸£à¸Šà¸³à¸£à¸°à¸ˆà¸²à¸à¹à¸­à¸›à¸˜à¸™à¸²à¸„à¸²à¸£â€¦ à¸«à¸™à¹‰à¸²à¸™à¸µà¹‰à¸ˆà¸°à¸­à¸±à¸›à¹€à¸”à¸•à¹€à¸­à¸‡à¹€à¸¡à¸·à¹ˆà¸­à¸ªà¸³à¹€à¸£à¹‡à¸ˆ'}
-                    </p>
-                  )}
-                  {omisePath && live && !qrExpired && (
-                    <div style={{ marginTop: 12, display: 'grid', gap: 6, justifyItems: 'center' }}>
-                      <p className="muted" style={{ fontSize: 13, margin: 0, textAlign: 'center' }}>
-                        à¸•à¹‰à¸­à¸‡à¸à¸²à¸£à¹€à¸›à¸¥à¸µà¹ˆà¸¢à¸™à¸¢à¸­à¸”? à¸¢à¸à¹€à¸¥à¸´à¸ QR à¸™à¸µà¹‰à¹à¸¥à¹‰à¸§à¹€à¸¥à¸·à¸­à¸à¹à¸žà¹‡à¸à¹ƒà¸«à¸¡à¹ˆ Â· à¸–à¹‰à¸²à¸ªà¹à¸à¸™à¸ˆà¹ˆà¸²à¸¢à¸”à¹‰à¸§à¸¢ QR à¹€à¸”à¸´à¸¡à¹„à¸›à¹à¸¥à¹‰à¸§ Gold à¸ˆà¸°à¹€à¸‚à¹‰à¸²à¸•à¸²à¸¡à¸¢à¸­à¸”à¹€à¸”à¸´à¸¡à¸­à¸±à¸•à¹‚à¸™à¸¡à¸±à¸•à¸´
-                      </p>
-                      <button type="button" className="btn btn-ghost btn-sm" onClick={cancelLiveQr}>
-                        <IconX size={16} />
-                        <span>à¸¢à¸à¹€à¸¥à¸´à¸ QR à¸™à¸µà¹‰</span>
-                      </button>
-                    </div>
-                  )}
-                  {mockPath && (
-                    <>
-                      <label className="slip-drop">
-                        <span>{slipName ? `à¸ªà¸¥à¸´à¸›: ${slipName}` : 'à¸­à¸±à¸›à¹‚à¸«à¸¥à¸”à¸ªà¸¥à¸´à¸› (à¹„à¸Ÿà¸¥à¹Œà¸£à¸¹à¸›à¸ˆà¸³à¸¥à¸­à¸‡)'}</span>
-                        <input
-                          type="file"
-                          accept="image/*"
-                          onChange={(e) => onSlip(e.target.files?.[0])}
-                        />
-                      </label>
-                      {slipUrl && <img className="slip-preview" src={slipUrl} alt="à¸•à¸±à¸§à¸­à¸¢à¹ˆà¸²à¸‡à¸ªà¸¥à¸´à¸›à¸—à¸µà¹ˆà¹€à¸¥à¸·à¸­à¸" />}
-                    </>
-                  )}
-                  {omisePath && live && (
-                    <div className="slip-evidence">
-                      <label className="slip-drop">
-                        <span className="slip-drop-label">
-                          <IconUpload size={18} />
-                          <span>{evFile ? evFile.name : 'à¹€à¸¥à¸·à¸­à¸à¸£à¸¹à¸›à¸ªà¸¥à¸´à¸› (JPEG / PNG / WebP)'}</span>
-                        </span>
-                        <input
-                          key={evInputKey}
-                          type="file"
-                          accept="image/jpeg,image/png,image/webp"
-                          onChange={(e) => pickEvidence(e.target.files?.[0])}
-                        />
-                      </label>
-                      {evPreview && <img className="slip-preview" src={evPreview} alt="à¸•à¸±à¸§à¸­à¸¢à¹ˆà¸²à¸‡à¸ªà¸¥à¸´à¸›à¸—à¸µà¹ˆà¹€à¸¥à¸·à¸­à¸" />}
-                      <TextInput
-                        value={evNote}
-                        onChange={(e) => setEvNote(e.target.value)}
-                        placeholder="à¸«à¸¡à¸²à¸¢à¹€à¸«à¸•à¸¸à¸–à¸¶à¸‡à¸—à¸µà¸¡à¸‡à¸²à¸™ (à¹„à¸¡à¹ˆà¸šà¸±à¸‡à¸„à¸±à¸š)"
-                        maxLength={500}
-                        aria-label="à¸«à¸¡à¸²à¸¢à¹€à¸«à¸•à¸¸à¸ªà¸¥à¸´à¸›"
-                      />
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-sm slip-evidence-send"
-                        disabled={evBusy || !evFile}
-                        onClick={() => { void sendEvidence(); }}
-                      >
-                        <IconUpload size={18} />
-                        <span>{evBusy ? 'à¸à¸³à¸¥à¸±à¸‡à¸ªà¹ˆà¸‡à¸ªà¸¥à¸´à¸›â€¦' : 'à¸ªà¹ˆà¸‡à¸ªà¸¥à¸´à¸›'}</span>
-                      </button>
-                      {evSent > 0 && (
-                        <p className="muted">à¸ªà¹ˆà¸‡à¸ªà¸¥à¸´à¸›à¹à¸¥à¹‰à¸§ {evSent} à¹ƒà¸š Â· à¸£à¸«à¸±à¸ªà¸­à¹‰à¸²à¸‡à¸­à¸´à¸‡ {live.chargeId || live.paymentId.slice(0, 8)}</p>
-                      )}
-                      <h3>à¹‚à¸­à¸™à¹à¸¥à¹‰à¸§à¹à¸•à¹ˆ Gold à¸¢à¸±à¸‡à¹„à¸¡à¹ˆà¹€à¸‚à¹‰à¸²?</h3>
-                      <p className="muted">
-                        à¹à¸™à¸šà¸ªà¸¥à¸´à¸›à¹„à¸§à¹‰à¹€à¸›à¹‡à¸™à¸«à¸¥à¸±à¸à¸à¸²à¸™ à¸—à¸µà¸¡à¸‡à¸²à¸™à¸ˆà¸°à¸•à¸£à¸§à¸ˆà¸ªà¸­à¸šà¸¢à¹‰à¸­à¸™à¸«à¸¥à¸±à¸‡à¹ƒà¸«à¹‰ Â·
-                        à¸«à¸²à¸à¸£à¸°à¸šà¸šà¸•à¸£à¸§à¸ˆà¸žà¸šà¸à¸²à¸£à¸Šà¸³à¸£à¸° Gold à¸ˆà¸°à¹€à¸‚à¹‰à¸²à¸­à¸±à¸•à¹‚à¸™à¸¡à¸±à¸•à¸´à¸­à¸¢à¸¹à¹ˆà¹à¸¥à¹‰à¸§
-                      </p>
-                    </div>
-                  )}
-                </section>
-              )}
-
-              <div className="notice">
-                à¹€à¸«à¸£à¸µà¸¢à¸à¸—à¸µà¹ˆà¹€à¸•à¸´à¸¡à¹à¸¥à¹‰à¸§à¸„à¸·à¸™à¹€à¸‡à¸´à¸™à¸ªà¸”à¹„à¸¡à¹ˆà¹„à¸”à¹‰ à¹„à¸¡à¹ˆà¹‚à¸­à¸™ à¹à¸¥à¸°à¸«à¸²à¸¢à¹€à¸¡à¸·à¹ˆà¸­à¸›à¸´à¸”à¸šà¸±à¸à¸Šà¸µ Â· <Link to="/legal/coins">à¸­à¹ˆà¸²à¸™à¸™à¹‚à¸¢à¸šà¸²à¸¢</Link>
-              </div>
-              <div className="pay-bar">
-                {omisePath ? (
-                  <button
-                    type="button"
-                    className="btn btn-coin btn-block"
-                    disabled={!canCreateQr}
-                    onClick={() => { void startOmise(); }}
-                  >
-                    {busy
-                      ? 'à¸à¸³à¸¥à¸±à¸‡à¸ªà¸£à¹‰à¸²à¸‡ QRâ€¦'
-                      : waitingPay && !qrExpired
-                        ? 'à¸£à¸­à¸Šà¸³à¸£à¸°à¹€à¸‡à¸´à¸™â€¦'
-                        : !pack
-                          ? (selected === CUSTOM_SELECT ? 'à¸£à¸°à¸šà¸¸à¸¢à¸­à¸”à¸—à¸µà¹ˆà¸•à¹‰à¸­à¸‡à¸à¸²à¸£' : 'à¹€à¸¥à¸·à¸­à¸à¹à¸žà¹‡à¸')
-                          : qrExpired || live
-                            ? `à¸ªà¸£à¹‰à¸²à¸‡ QR à¹ƒà¸«à¸¡à¹ˆ ${pack.amount_thb} à¸šà¸²à¸—`
-                            : `à¸ªà¸£à¹‰à¸²à¸‡ QR PromptPay ${pack.amount_thb} à¸šà¸²à¸—`}
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    className="btn btn-coin btn-block"
-                    disabled={!pack || busy}
-                    onClick={() => { void payMock(); }}
-                  >
-                    {busy
-                      ? 'à¸à¸³à¸¥à¸±à¸‡à¹€à¸•à¸´à¸¡â€¦'
-                      : !pack
-                        ? 'à¹€à¸¥à¸·à¸­à¸à¹à¸žà¹‡à¸'
-                        : `à¸¢à¸·à¸™à¸¢à¸±à¸™à¸à¸²à¸£à¹‚à¸­à¸™à¸ˆà¸³à¸¥à¸­à¸‡ ${pack.amount_thb} à¸šà¸²à¸—`}
-                  </button>
-                )}
-              </div>
-            </>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
+ØZ][™Ô^H	‰ˆ\\‘^\™Y
+H\ÞJH™]\›ŽÃBˆYˆ
+Ù[XÝYOOHÕTÕÓWÔÑSPÕ
+HÃBˆÙ]Ù[XÝY
+ÕTÕÓWÔÑSPÕ
+NÃBˆ™\Ù]]™Q›Ü”Ù[XÝ[ÛŠ
+NÃBˆCBˆ_CBˆƒBˆ]ˆÛ\ÜÓ˜[YOHœXÚËXÛÜHƒBˆ]ˆÛ\ÜÓ˜[YOHœXÚË[˜[YH¸. x.,ø.*ø.&x.%8.(¸.+x.%8.`8.+x.!ÏÙ]ƒBˆ]ˆÛ\ÜÓ˜[YOH˜[]ƒBˆØÝ\ÝÛUˆOH[BˆÈÛÚ[[[Ý[˜[YO^ØÝ\ÝÛUŸHÚ^™O^ÌŒŸHÏƒBˆˆÜ[ˆÛ\ÜÓ˜[YOH›]]Y¸ %ÜÜ[ŸCBˆÙ]ƒBˆÙ]ƒBˆ]ˆÛ\ÜÓ˜[YOH˜˜ZƒBˆØÝ\ÝÛUˆOH[BˆÈ	ØÝ\ÝÛU‹ÓØØ[TÝš[™Ê	ÝU	Ê_H8.&¸.,¸.%ØBˆˆ	ÐÕTÕÓWÕÔTÓRS—Õ‹ÓØØ[TÝš[™Ê	ÝU	Ê_x $ÉÐÕTÕÓWÕÔTÓPVÕ‹ÓØØ[TÝš[™Ê	ÝU	Ê_H8.&¸.,¸.%ØCBˆÙ]ƒBˆØ]ÛƒBˆ
+_CBˆÙ]ƒBˆÛÛZ\ÙT]	‰ˆÙ[XÝYOOHÕTÕÓWÔÑSPÕ	‰ˆ
+Bˆ]ˆÝ[O^ÞÈX^ÚYˆLŒX\™Ú[Žˆ	ÌLœ]]È	Ë\Ü^Nˆ	ÙÜšY	ËØ\ˆˆ_OƒBˆ^[œ]BˆYHÜ\XÝ\ÝÛKX[[Ý[ƒBˆ[œ][ÙOH›[Y\šXÈƒBˆ˜[YO^ØÝ\ÝÛP[[Ý[CBˆXÙZÛ\^Ø8.`ø.*¸.b8."8.,ø.&x.)ø.&x.&¸.,¸.%È	ÐÕTÕÓWÕÔTÓRS—ÕŸx $ÉÐÕTÕÓWÕÔTÓPVÕ‹ÓØØ[TÝš[™Ê	ÝU	Ê_XCBˆX^[™Ý^Í_CBˆ\ØX›Y^ÊØZ][™Ô^H	‰ˆ\\‘^\™Y
+H\Þ_CBˆ\šXK[X™[H¸."8.,ø.&x.)ø.&x.`8.!ø.-8.&x.%ø.-x.b8.%x.bx.+x.!ø. x.,¸.(ø.`8.%x.-8.(H
+8.&¸.,¸.%ÊHƒBˆÛÚ[™ÙO^ÊJHOˆÃBˆÛÛœÝYÚ]ÈHK\™Ù]˜[YKœ™\XÙJ×ÙË	ÉÊNÃBˆÙ]Ý\ÝÛP[[Ý[
+YÚ]ÊNÃBˆYˆ
+]™JH™\Ù]]™Q›Ü”Ù[XÝ[ÛŠ
+NÃBˆ_CBˆÏƒBˆÛ\ÜÓ˜[YOH™š[™K\š[ˆÝ[O^ÞÈX\™Ú[Žˆ_OƒBˆH8.&¸.,¸.%ÈHHÛÛ0­È8.a8.(x.b8.(x.-x.`¸.&¸.&x.,x.*¸.`x.'¸.aø. H0­È8.(¸.+x.%8.&x.,x.&¸.`8. ¸.bx.,¸.*ø.)x.+x.%8.`¸.&¸.&x.,x.*¸.`8.%x.-8.(x.`8.*ø.(x.-ø.+x.&x.`x.'¸.aø. x.&ø. x.%x.-BˆÜƒBˆØÝ\ÝÛP[[Ý[OOH	ÉÈ	‰ˆÝ\ÝÛUˆOH[	‰ˆ
+BˆÛ\ÜÓ˜[YOH™š[™K\š[ˆÝ[O^ÞÈX\™Ú[Žˆ_OƒBˆ8. x.(ø.+x. x.`8.&ø.aø.&x."8.,ø.&x.)ø.&x.`8.%x.aø.(HÐÕTÕÓWÕÔTÓRS—ÕŸx $ÞÐÕTÕÓWÕÔTÓPVÕ‹ÓØØ[TÝš[™Ê	ÝU	Ê_H8.&¸.,¸.%ÃBˆÜƒBˆ
+_CBˆÙ]ƒBˆ
+_CBˆÛ\ÜÓ˜[YOH™š[™K\š[ƒBˆ8.!8.b8.,¸.%ø.-x.b8.`x.*¸.%8.!ø.(x.,¸."8.,¸. HÓTÈ0­È8.(¸.+x.%8.$8.,¸.&x.&x.,x.&¸.`8. ¸.bx.,¸.*ø.)x.+x.%8.`¸.&¸.&x.,x.*ˆ0­È8.`¸.&¸.&x.,x.*¸.`x.'¸.aø. x.`8.!8.(ø.%8.-8.%x.`x.(¸. H
+8.a8.(x.b8.&x.,x.&¸.*ø.)x.+x.%
+CBˆÜƒBƒBˆÜÚÝÔ\ˆ	‰ˆXÚÈ	‰ˆ
+BˆÙXÝ[ÛˆÛ\ÜÓ˜[YOHœ\‹XØ\™ƒBˆžÛÛZ\ÙT]È	ÔTˆ›Û\^IÈˆ	ÔTˆ›Û\^H8."8.,ø.)x.+x.!ÉßOÚƒBˆÜ\‘^\™YÈ
+BˆÝ[O^ÞÈÛÛÜŽˆ	Ý˜\ŠKY[™Ù\ŠIË›ÛÙZYÚˆŒX\™Ú[›ÝÛNˆLˆ_OƒBˆTˆ8.*ø.(x.%8.+x.,¸.(¸..8.`x.)x.bx.)ÃBˆÜƒBˆ
+Hˆ[CBˆÜ\”Ü˜ÈÈ
+Bˆ[YÃBˆÛ\ÜÓ˜[YOHœ\‹XØ\™Z[YÈƒBˆÜ˜Ï^Ü\”Ü˜ßCBˆ[^ÛÛZ\ÙT]È	ø.!8.-8.)ø.+x.,¸.(ø.c8.'¸.(ø.bx.+x.(x.`8.'¸.(¸.c	Èˆ	ø.!8.-8.)ø.+x.,¸.(ø.c8.`¸.!8.bx.%8."8.,ø.)x.+x.!È8.a8.(x.b8.`ø."¸.b8.'¸.(ø.bx.+x.(x.`8.'¸.(¸.c8."8.(ø.-8.!ÉßCBˆÚY^ÌÍŒCBˆZYÚ^ÌÍŒCBˆÝ[O^Ü\‘^\™YÈÈš[\Žˆ	Ø›\Šœ
+IËÜXÚ]NˆHHˆ[™Yš[™YCBˆÏƒBˆ
+Hˆ
+BˆÛ\ÜÓ˜[YOH›]]YžÜ\‘^\™YÈ	ÔTˆ8.*ø.(x.%8.+x.,¸.(¸..8.`x.)x.bx.)È8 %8.*¸.(ø.bx.,¸.!ø.`ø.*ø.(x.b8.%8.bx.,¸.&x.)x.b8.,¸.!ÉÈˆ	ø. x.,ø.)x.,x.!ø.`¸.*ø.)x.%T¸ )‰ßOÜƒBˆ
+_CBˆÜ\”Ü˜È	‰ˆ\\‘^\™Y	‰ˆ
+Bˆ]ÛƒBˆ\OH˜]ÛˆƒBˆÛ\ÜÓ˜[YOH˜ˆ‹YÚÜÝ‹\ÛH\‹\Ø]™KXˆƒBˆ\ØX›Y^ÜØ]š[™Ô\ŸCBˆÛÛXÚÏ^Ê
+HOˆÃBˆ›ÚYØ]™T\ŠBˆ\”Ü˜ËBˆ^P[[Ý[ÏÈBˆÛZ\ÙT]	‰ˆ]™HÈ
+]™K˜Ú\™ÙRY]™Kœ^[Y[YœÛXÙJ
+JHˆ™Y‹Bˆ
+NÃBˆ_CBˆƒBˆXÛÛ‘ÝÛ›ØYÚ^™O^ÌNHÏƒBˆÜ[žÜØ]š[™Ô\ˆÈ	ø. x.,ø.)x.,x.!ø.&¸.,x.&x.%ø.-¸. x )‰Èˆ	ø.&¸.,x.&x.%ø.-¸. x.(8.,¸.'ˆT‰ßOÜÜ[ƒBˆØ]ÛƒBˆ
+_CBˆ¸."8.,ø.&x.)ø.&HÝ›Û™ÏžÊ^P[[Ý[ÏÈ
+KÓØØ[TÝš[™Ê	ÝU	Ê_H8.&¸.,¸.%ÏÜÝ›Û™ÏÜƒBˆÛÛZ\ÙT]	‰ˆ]™HÈ
+BˆÛ\ÜÓ˜[YOH›]]Y¸.(ø.*ø.,x.*¸.+x.bx.,¸.!ø.+x.-8.!ÈÛ]™K˜Ú\™ÙRY]™Kœ^[Y[YœÛXÙJ
+_OÜƒBˆ
+Hˆ
+BˆÛ\ÜÓ˜[YOH›]]Y¸.(ø.*ø.,x.*¸.+x.bx.,¸.!ø.+x.-8.!ÈÜ™YŸOÜƒBˆ
+_CBˆÛÛZ\ÙT]	‰ˆÛÝ[ÝÛˆ	‰ˆ\\‘^\™Y	‰ˆ
+BˆÛ\ÜÓ˜[YOH›]]YˆÝ[O^ÞÈX\™Ú[•Üˆ_OƒBˆ8.*ø.(x.%8.+x.,¸.(¸..8.`ø.&HÝ›Û™ÈÝ[O^ÞÈÛÛÜŽˆ	Ý˜\ŠK]^
+IÈ_OžØÛÝ[ÝÛŸOÜÝ›Û™ÏƒBˆÜƒBˆ
+_CBˆÛ\ÜÓ˜[YOHÜ\\XÚË\Ý[[X\žHƒBˆÜ[¸.a8.%8.bOÜÜ[ƒBˆÛÚ[[[Ý[˜[YO^ÛÛZ\ÙT]	‰ˆ]™HÈ]™K˜ÛÚ[œÈˆXÚË˜ÛÚ[œßHÚ^™O^ÌMŸHÏƒBˆÊ
+ÛZ\ÙT]	‰ˆ]™HÈ]™K˜›Û\ÐÛÚ[œÈˆXÚË˜›Û\×ØÛÚ[œÊHˆ
+CBˆ	‰ˆ
+ÛZ\ÙT]XÚË˜›Û\×Ù[YÚX›HOOH˜[ÙJH	‰ˆ
+BˆƒBˆÜ[ŠÈ8.`¸.&¸.&x.,x.*ÜÜ[ƒBˆÛÚ[[[Ý[Bˆ˜[YO^ÛÛZ\ÙT]	‰ˆ]™HÈ]™K˜›Û\ÐÛÚ[œÈˆXÚË˜›Û\×ØÛÚ[œßCBˆÚ^™O^ÌMŸCBˆÏƒBˆÏƒBˆ
+_CBˆÜƒBˆÛÛZ\ÙT]	‰ˆØZ][™Ô^H	‰ˆ\\‘^\™Y	‰ˆ
+BˆÛ\ÜÓ˜[YOH›]]YˆÝ[O^ÞÈX\™Ú[•Üˆ_OƒBˆÛ]™OË˜Ú\™ÙRYËš[˜ÛY\Ê	×Ý\ÝÉÊCBˆÈ	ø.`¸.*ø.(x.%8.%ø.%8.*¸.+x.&ˆÛZ\ÙH8 %8.*¸.`x. x.&x.`x.+x.&ø.&8.&x.,¸.!8.,¸.(ø."8.(ø.-8.!ø."8.,8.a8.(x.b8.%x.,x.%8.`8.!ø.-8.&H8.`ø.*ø.bx.a8.&ø.%ø.-x.bÛZ\ÙH\Ú›Ø\™8¡¤ˆÚ\™Ù\È8¡¤ˆXÝ[ÛœÈ8¡¤ˆX\šÈ\ÈÝXØÙ\ÜÙ[	ÃBˆˆ	ø.(ø.+x. x.,¸.(ø."¸.,ø.(ø.,8."8.,¸. x.`x.+x.&ø.&8.&x.,¸.!8.,¸.(ø )ˆ8.*ø.&x.bx.,¸.&x.-x.bx."8.,8.+x.,x.&ø.`8.%8.%x.`8.+x.!ø.`8.(x.-ø.b8.+x.*¸.,ø.`8.(ø.aø."	ßCBˆÜƒBˆ
+_CBˆÛÛZ\ÙT]	‰ˆ]™H	‰ˆ\\‘^\™Y	‰ˆ
+Bˆ]ˆÝ[O^ÞÈX\™Ú[•ÜˆL‹\Ü^Nˆ	ÙÜšY	ËØ\ˆ‹\ÝYžR][\Îˆ	ØÙ[\‰È_OƒBˆÛ\ÜÓ˜[YOH›]]YˆÝ[O^ÞÈ›ÛÚ^™NˆLËX\™Ú[Žˆ^[YÛŽˆ	ØÙ[\‰È_OƒBˆ8.%x.bx.+x.!ø. x.,¸.(ø.`8.&ø.)x.-x.b8.(¸.&x.(¸.+x.%È8.(¸. x.`8.)x.-8. HTˆ8.&x.-x.bx.`x.)x.bx.)ø.`8.)x.-ø.+x. x.`x.'¸.aø. x.`ø.*ø.(x.b0­È8.%¸.bx.,¸.*¸.`x. x.&x."8.b8.,¸.(¸.%8.bx.)ø.(ˆTˆ8.`8.%8.-8.(x.a8.&ø.`x.)x.bx.)ÈÛÛ8."8.,8.`8. ¸.bx.,¸.%x.,¸.(x.(¸.+x.%8.`8.%8.-8.(x.+x.,x.%x.`¸.&x.(x.,x.%x.-BˆÜƒBˆ]Ûˆ\OH˜]ÛˆˆÛ\ÜÓ˜[YOH˜ˆ‹YÚÜÝ‹\ÛHˆÛÛXÚÏ^ØØ[˜Ù[]™T\ŸOƒBˆXÛÛ–Ú^™O^ÌMŸHÏƒBˆÜ[¸.(¸. x.`8.)x.-8. HTˆ8.&x.-x.bOÜÜ[ƒBˆØ]ÛƒBˆÙ]ƒBˆ
+_CBˆÛ[ØÚÔ]	‰ˆ
+BˆƒBˆX™[Û\ÜÓ˜[YOHœÛ\Y›ÜƒBˆÜ[žÜÛ\˜[YHÈ8.*¸.)x.-8.&Îˆ	ÜÛ\˜[Y_Xˆ	ø.+x.,x.&ø.`¸.*ø.)x.%8.*¸.)x.-8.&È
+8.a8.'ø.)x.c8.(ø..x.&ø."8.,ø.)x.+x.!ÊIßOÜÜ[ƒBˆ[œ]Bˆ\OH™š[HƒBˆXØÙ\Hš[XYÙKÊˆƒBˆÛÚ[™ÙO^ÊJHOˆÛ”Û\
+K\™Ù]™š[\ÏË–ÌJ_CBˆÏƒBˆÛX™[ƒBˆÜÛ\\›	‰ˆ[YÈÛ\ÜÓ˜[YOHœÛ\\™]šY]ÈˆÜ˜Ï^ÜÛ\\›H[H¸.%x.,x.)ø.+x.(¸.b8.,¸.!ø.*¸.)x.-8.&ø.%ø.-x.b8.`8.)x.-ø.+x. HˆÏŸCBˆÏƒBˆ
+_CBˆÛÛZ\ÙT]	‰ˆ]™H	‰ˆ
+Bˆ]ˆÛ\ÜÓ˜[YOHœÛ\Y]šY[˜ÙHƒBˆX™[Û\ÜÓ˜[YOHœÛ\Y›ÜƒBˆÜ[ˆÛ\ÜÓ˜[YOHœÛ\Y›Ü[X™[ƒBˆXÛÛ•\ØYÚ^™O^ÌNHÏƒBˆÜ[žÙ]‘š[HÈ]‘š[K›˜[YHˆ	ø.`8.)x.-ø.+x. x.(ø..x.&ø.*¸.)x.-8.&È
+”QÈÈ‘ÈÈÙX”
+IßOÜÜ[ƒBˆÜÜ[ƒBˆ[œ]BˆÙ^O^Ù]’[œ]Ù^_CBˆ\OH™š[HƒBˆXØÙ\Hš[XYÙKÚœYË[XYÙKÜ™Ë[XYÙKÝÙXœƒBˆÛÚ[™ÙO^ÊJHOˆXÚÑ]šY[˜ÙJK\™Ù]™š[\ÏË–ÌJ_CBˆÏƒBˆÛX™[ƒBˆÙ]”™]šY]È	‰ˆ[YÈÛ\ÜÓ˜[YOHœÛ\\™]šY]ÈˆÜ˜Ï^Ù]”™]šY]ßH[H¸.%x.,x.)ø.+x.(¸.b8.,¸.!ø.*¸.)x.-8.&ø.%ø.-x.b8.`8.)x.-ø.+x. HˆÏŸCBˆ^[œ]Bˆ˜[YO^Ù]“›Ý_CBˆÛÚ[™ÙO^ÊJHOˆÙ]]“›ÝJK\™Ù]˜[YJ_CBˆXÙZÛ\H¸.*ø.(x.,¸.(¸.`8.*ø.%x..8.%¸.-¸.!ø.%ø.-x.(x.!ø.,¸.&H
+8.a8.(x.b8.&¸.,x.!ø.!8.,x.&ŠHƒBˆX^[™Ý^ÍLCBˆ\šXK[X™[H¸.*ø.(x.,¸.(¸.`8.*ø.%x..8.*¸.)x.-8.&ÈƒBˆÏƒBˆ]ÛƒBˆ\OH˜]ÛˆƒBˆÛ\ÜÓ˜[YOH˜ˆ‹YÚÜÝ‹\ÛHÛ\Y]šY[˜ÙK\Ù[™ƒBˆ\ØX›Y^Ù]\ÞHY]‘š[_CBˆÛÛXÚÏ^Ê
+HOˆÈ›ÚYÙ[™]šY[˜ÙJ
+NÈ_CBˆƒBˆXÛÛ•\ØYÚ^™O^ÌNHÏƒBˆÜ[žÙ]\ÞHÈ	ø. x.,ø.)x.,x.!ø.*¸.b8.!ø.*¸.)x.-8.&ø )‰Èˆ	ø.*¸.b8.!ø.*¸.)x.-8.&ÉßOÜÜ[ƒBˆØ]ÛƒBˆÙ]”Ù[ˆ	‰ˆ
+BˆÛ\ÜÓ˜[YOH›]]Y¸.*¸.b8.!ø.*¸.)x.-8.&ø.`x.)x.bx.)ÈÙ]”Ù[H8.`ø.&ˆ0­È8.(ø.*ø.,x.*¸.+x.bx.,¸.!ø.+x.-8.!ÈÛ]™K˜Ú\™ÙRY]™Kœ^[Y[YœÛXÙJ
+_OÜƒBˆ
+_CBˆÏ¸.`¸.+x.&x.`x.)x.bx.)ø.`x.%x.bÛÛ8.(¸.,x.!ø.a8.(x.b8.`8. ¸.bx.,ÏÚÏƒBˆÛ\ÜÓ˜[YOH›]]YƒBˆ8.`x.&x.&¸.*¸.)x.-8.&ø.a8.)ø.bx.`8.&ø.aø.&x.*ø.)x.,x. x.$8.,¸.&H8.%ø.-x.(x.!ø.,¸.&x."8.,8.%x.(ø.)ø."8.*¸.+x.&¸.(¸.bx.+x.&x.*ø.)x.,x.!ø.`ø.*ø.bH0­ÃBˆ8.*ø.,¸. x.(ø.,8.&¸.&¸.%x.(ø.)ø."8.'¸.&¸. x.,¸.(ø."¸.,ø.(ø.,ÛÛ8."8.,8.`8. ¸.bx.,¸.+x.,x.%x.`¸.&x.(x.,x.%x.-8.+x.(¸..x.b8.`x.)x.bx.)ÃBˆÜƒBˆÙ]ƒBˆ
+_CBˆÜÙXÝ[ÛƒBˆ
+_CBƒBˆ]ˆÛ\ÜÓ˜[YOH››ÝXÙHƒBˆ8.`8.*ø.(ø.-x.(¸.#x.%ø.-x.b8.`8.%x.-8.(x.`x.)x.bx.)ø.!8.-ø.&x.`8.!ø.-8.&x.*¸.%8.a8.(x.b8.a8.%8.bH8.a8.(x.b8.`¸.+x.&H8.`x.)x.,8.*ø.,¸.(¸.`8.(x.-ø.b8.+x.&ø.-8.%8.&¸.,x.#x."¸.-H0­È[šÈÏH‹ÛYØ[ØÛÚ[œÈ¸.+x.b8.,¸.&x.&x.`¸.(¸.&¸.,¸.(Ó[šÏƒBˆÙ]ƒBˆ]ˆÛ\ÜÓ˜[YOHœ^KX˜\ˆƒBˆÛÛZ\ÙT]È
+Bˆ]ÛƒBˆ\OH˜]ÛˆƒBˆÛ\ÜÓ˜[YOH˜ˆ‹XÛÚ[ˆ‹X›ØÚÈƒBˆ\ØX›Y^ÈXØ[Ü™X]T\ŸCBˆÛÛXÚÏ^Ê
+HOˆÈ›ÚYÝ\ÛZ\ÙJ
+NÈ_CBˆƒBˆØ\ÞCBˆÈ	ø. x.,ø.)x.,x.!ø.*¸.(ø.bx.,¸.!ÈT¸ )‰ÃBˆˆØZ][™Ô^H	‰ˆ\\‘^\™YBˆÈ	ø.(ø.+x."¸.,ø.(ø.,8.`8.!ø.-8.&x )‰ÃBˆˆ\XÚÃBˆÈ
+Ù[XÝYOOHÕTÕÓWÔÑSPÕÈ	ø.(ø.,8.&¸..8.(¸.+x.%8.%ø.-x.b8.%x.bx.+x.!ø. x.,¸.(ÉÈˆ	ø.`8.)x.-ø.+x. x.`x.'¸.aø. IÊCBˆˆ\‘^\™Y]™CBˆÈ8.*¸.(ø.bx.,¸.!ÈTˆ8.`ø.*ø.(x.b	ÜXÚË˜[[Ý[ÝŸH8.&¸.,¸.%ØBˆˆ8.*¸.(ø.bx.,¸.!ÈTˆ›Û\^H	ÜXÚË˜[[Ý[ÝŸH8.&¸.,¸.%ØCBˆØ]ÛƒBˆ
+Hˆ
+Bˆ]ÛƒBˆ\OH˜]ÛˆƒBˆÛ\ÜÓ˜[YOH˜ˆ‹XÛÚ[ˆ‹X›ØÚÈƒBˆ\ØX›Y^È\XÚÈ\Þ_CBˆÛÛXÚÏ^Ê
+HOˆÈ›ÚY^S[ØÚÊ
+NÈ_CBˆƒBˆØ\ÞCBˆÈ	ø. x.,ø.)x.,x.!ø.`8.%x.-8.(x )‰ÃBˆˆ\XÚÃBˆÈ	ø.`8.)x.-ø.+x. x.`x.'¸.aø. IÃBˆˆ8.(¸.-ø.&x.(¸.,x.&x. x.,¸.(ø.`¸.+x.&x."8.,ø.)x.+x.!È	ÜXÚË˜[[Ý[ÝŸH8.&¸.,¸.%ØCBˆØ]ÛƒBˆ
+_CBˆÙ]ƒBˆÏƒBˆ
+_CBˆÙ]ƒBˆÙ]ƒBˆÙ]ƒBˆ
+NÃBŸCB
