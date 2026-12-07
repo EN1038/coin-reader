@@ -79,7 +79,7 @@ export async function supabaseAuthUser(jwt: string): Promise<{ id: string } | nu
       /* try next key */
     }
   }
-  // Last resort: exp-checked sub from JWT (Omise routes still ownership-check against DB)
+  // Last resort: exp-checked sub from JWT; payment routes still verify ownership in Supabase.
   const sub = decodeJwtSub(jwt);
   return sub ? { id: sub } : null;
 }
@@ -110,7 +110,7 @@ export async function supabaseAuthUserStrict(jwt: string): Promise<{ id: string 
 /** Load a gateway_payments row with service role (RPC — avoids missing table GRANTs). */
 export async function fetchGatewayPayment(paymentId: string): Promise<Record<string, unknown> | null> {
   const viaRpc = await supabaseRpc(
-    'omise_get_payment_admin',
+    'stripe_get_payment_admin',
     { p_payment_id: paymentId },
     { service: true },
   );
@@ -135,7 +135,7 @@ export async function fetchGatewayPayment(paymentId: string): Promise<Record<str
   return rows[0] ?? null;
 }
 
-/** Service-role lookup by Omise charge id (webhook / amount match). */
+/** Service-role lookup by payment provider ID (webhook / amount match). */
 export async function fetchGatewayPaymentByCharge(
   chargeId: string,
 ): Promise<Record<string, unknown> | null> {
@@ -156,3 +156,4 @@ export async function fetchGatewayPaymentByCharge(
   const rows = (await res.json()) as Record<string, unknown>[];
   return rows[0] ?? null;
 }
+

@@ -1,5 +1,5 @@
 // Phase 6: guardrail — ทุกรหัสที่เขียนเป็น literal ใน src (รวม mock/real) ต้องมีใน catalog
-// และทุกแม็ป (token/HTTP/PG/Omise/scope) ต้องชี้ไปยังรหัสที่มีจริง
+// และทุกแม็ป (token/HTTP/PG/payment/scope) ต้องชี้ไปยังรหัสที่มีจริง
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -13,7 +13,7 @@ import {
   STORAGE_STATUS_TO_CODE,
   HTTP_STATUS_TO_CODE,
   API_ERROR_TO_CODE,
-  OMISE_FAILURE_TO_CODE,
+  PAYMENT_FAILURE_TO_CODE,
   LEGACY_API_CODE_TO_CODE,
   SCOPE_OVERRIDES,
 } from '../src/lib/errors/codes.ts';
@@ -54,7 +54,7 @@ test('ทุกแม็ปชี้ไปยังรหัสที่มี�
     STORAGE_STATUS_TO_CODE,
     HTTP_STATUS_TO_CODE,
     API_ERROR_TO_CODE,
-    OMISE_FAILURE_TO_CODE,
+    PAYMENT_FAILURE_TO_CODE,
     LEGACY_API_CODE_TO_CODE,
   };
   const broken: string[] = [];
@@ -79,3 +79,4 @@ test('catalog ทุกรายการมีข้อความไทยแ
   }
   assert.deepEqual(bad, []);
 });
+

@@ -4,7 +4,7 @@ import path from 'node:path';
 export default defineConfig({
   test: {
     environment: 'node',
-    include: ['scripts/omise-security.vitest.ts'],
+    include: ['scripts/stripe-security.vitest.ts'],
   },
   resolve: {
     alias: {
@@ -17,3 +17,4 @@ export default defineConfig({
     jsx: 'automatic',
   },
 });
+

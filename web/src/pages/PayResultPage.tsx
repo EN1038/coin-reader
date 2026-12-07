@@ -5,10 +5,8 @@ import { BrandMascot } from '../components/BrandAssets';
 import { CoinAmount } from '../components/CoinAmount';
 import { PageLoading } from '../components/PageLoading';
 import { IconCheck, IconX } from '../components/icons';
-import {
-  getOmisePaymentStatusByCharge,
-} from '../lib/omiseTopup';
-import { describeOmiseFailure, ERRORS, mapOmiseFailure, type ErrorCode } from '../lib/errors';
+import { getStripePaymentStatusByIntent } from '../lib/stripeTopup';
+import { describePaymentFailure, ERRORS, mapPaymentFailure, type ErrorCode } from '../lib/errors';
 
 type ViewState =
   | { kind: 'loading' }
@@ -25,7 +23,7 @@ export function PayResultPage() {
     state?: { coins?: number; balance?: number; message?: string; failure_code?: string; code?: string };
   };
   const routeStatus = status === 'success' || status === 'fail' || status === 'pending' ? status : 'pending';
-  const charge = String(search.get('charge') || '').trim();
+  const intentId = String(search.get('payment_intent') || '').trim();
 
   const [view, setView] = useState<ViewState>({ kind: 'loading' });
 
@@ -33,23 +31,23 @@ export function PayResultPage() {
     let cancelled = false;
 
     async function run() {
-      // Fail page: map Omise codes; charge optional
+      // Fail page: map payment error codes; payment intent is optional
       if (routeStatus === 'fail') {
         const fromState = loc.state?.code;
-        const code: ErrorCode = fromState && fromState in ERRORS ? (fromState as ErrorCode) : mapOmiseFailure(loc.state?.failure_code || '');
+        const code: ErrorCode = fromState && fromState in ERRORS ? (fromState as ErrorCode) : mapPaymentFailure(loc.state?.failure_code || '');
         const message = `${ERRORS[code].th} (${code})`;
         if (!cancelled) setView({ kind: 'fail', message });
         return;
       }
 
       // Pending route (mock flow) — neutral wait
-      if (routeStatus === 'pending' && !charge) {
+      if (routeStatus === 'pending' && !intentId) {
         if (!cancelled) setView({ kind: 'pending' });
         return;
       }
 
       // Success (and pending+charge): must verify ownership via API
-      if (!charge || charge.length < 8) {
+      if (!intentId || intentId.length < 8) {
         if (!cancelled) {
           // Direct open of /wallet/pay/success without charge → no spoofed success
           setView({ kind: 'checking' });
@@ -61,7 +59,7 @@ export function PayResultPage() {
       }
 
       try {
-        const st = await getOmisePaymentStatusByCharge(charge);
+        const st = await getStripePaymentStatusByIntent(intentId);
         if (cancelled) return;
         if (st.status === 'successful' && st.owned !== false) {
           const coins = Number(st.coins || 0) + Number(st.bonus_coins || 0);
@@ -75,7 +73,7 @@ export function PayResultPage() {
         if (st.status === 'failed' || st.status === 'expired') {
           setView({
             kind: 'fail',
-            message: describeOmiseFailure(st.status),
+            message: describePaymentFailure(st.status),
           });
           return;
         }
@@ -90,7 +88,7 @@ export function PayResultPage() {
     return () => {
       cancelled = true;
     };
-  }, [routeStatus, charge, loc.state, nav]);
+  }, [routeStatus, intentId, loc.state, nav]);
 
   if (view.kind === 'loading') {
     return <PageLoading variant="full" label="กำลังตรวจสอบการชำระ…" />;
@@ -163,3 +161,4 @@ export function PayResultPage() {
     </>
   );
 }
+

@@ -18,19 +18,19 @@ import {
   CUSTOM_TOPUP_MAX_THB,
   CUSTOM_TOPUP_MIN_THB,
   CUSTOM_TOPUP_PACK_ID,
-  clearPendingOmiseTopup,
-  createOmisePromptPayCharge,
-  loadPendingOmiseTopup,
-  restoreOmisePromptPayCharge,
-  savePendingOmiseTopup,
-  syncOmisePayment,
-} from '../lib/omiseTopup';
-import { mapOmiseFailure, notifyCode, notifyError } from '../lib/errors';
+  clearPendingStripeTopup,
+  createStripePromptPay,
+  loadPendingStripeTopup,
+  restoreStripePromptPay,
+  savePendingStripeTopup,
+  syncStripePayment,
+} from '../lib/stripeTopup';
+import { mapPaymentFailure, notifyCode, notifyError } from '../lib/errors';
 import {
   effectiveQrDeadlineMs,
   formatCountdown,
   QR_TTL_MS,
-} from '../lib/omiseQrExpiry';
+} from '../lib/paymentQrExpiry';
 
 function fakeQr(seed: string): string {
   const cells = 21;
@@ -68,6 +68,7 @@ function parseCustomAmount(raw: string): number | null {
 type LiveCharge = {
   paymentId: string;
   chargeId: string;
+  clientSecret: string;
   qrImage: string | null;
   amountThb: number;
   coins: number;
@@ -75,7 +76,7 @@ type LiveCharge = {
   clientRequestId: string;
   packId: string;
   expiresAt: string | null;
-  /** Local create/restore time — used to cap countdown if Omise still returns 24h */
+  /** Local create/restore time — caps the PromptPay countdown. */
   createdAt: string;
 };
 
@@ -111,7 +112,7 @@ export function TopupPage() {
   const restoredRef = useRef(false);
 
   const mockPath = isMock || isMockMode;
-  const omisePath = !mockPath;
+  const stripePath = !mockPath;
 
   async function reloadCycle() {
     if (!api.readerTopupCycleStatus) {
@@ -141,7 +142,7 @@ export function TopupPage() {
     stopPoll();
     setLive(null);
     setQrExpired(false);
-    clearPendingOmiseTopup();
+    clearPendingStripeTopup();
   }
 
   /** กู้การเลือกจาก QR ที่ค้างอยู่ — ถ้าเป็นยอดอิสระให้กรอกยอดเดิมกลับเข้าช่อง */
@@ -154,7 +155,7 @@ export function TopupPage() {
     }
   }
 
-  // Countdown: min(Omise expires_at, createdAt + 15m) — never show ~24h leftovers
+  // Countdown: min(Stripe expires_at, createdAt + 15m) — never show ~24h leftovers
   useEffect(() => {
     if (!live) {
       setCountdown(null);
@@ -204,24 +205,24 @@ export function TopupPage() {
 
   // Restore pending charge from sessionStorage (never auto-create a new charge)
   useEffect(() => {
-    if (authLoading || !user || !omisePath || restoredRef.current) return;
+    if (authLoading || !user || !stripePath || restoredRef.current) return;
     restoredRef.current = true;
-    const pending = loadPendingOmiseTopup();
+    const pending = loadPendingStripeTopup();
     if (!pending?.paymentId) return;
 
     let cancelled = false;
     setRestoring(true);
     void (async () => {
       try {
-        const st = await syncOmisePayment(pending.paymentId, { maxAttempts: 2 }).catch(() => null);
+        const st = await syncStripePayment(pending.paymentId, { maxAttempts: 2 }).catch(() => null);
         if (cancelled) return;
         if (st?.status === 'successful') {
-          clearPendingOmiseTopup();
+          clearPendingStripeTopup();
           setBalance(st.balance);
           await reloadCycle();
           toast.ok('รายการนี้ชำระแล้ว');
-          const q = encodeURIComponent(pending.chargeId || st.provider_charge_id || '');
-          nav(`/wallet/pay/success?charge=${q}`, {
+          const q = encodeURIComponent(pending.paymentIntentId || st.provider_charge_id || '');
+          nav(`/wallet/pay/success?payment_intent=${q}`, {
             state: {
               coins: (st.coins || pending.coins) + (st.bonus_coins || pending.bonusCoins),
               balance: st.balance,
@@ -231,7 +232,7 @@ export function TopupPage() {
           return;
         }
         if (st?.status === 'failed' || st?.status === 'expired') {
-          clearPendingOmiseTopup();
+          clearPendingStripeTopup();
           setQrExpired(true);
           return;
         }
@@ -241,7 +242,8 @@ export function TopupPage() {
           restoreSelection(pending.packId, pending.amountThb);
           setLive({
             paymentId: pending.paymentId,
-            chargeId: pending.chargeId,
+            chargeId: pending.paymentIntentId,
+            clientSecret: pending.clientSecret,
             qrImage: null,
             amountThb: pending.amountThb,
             coins: pending.coins,
@@ -255,16 +257,14 @@ export function TopupPage() {
           return;
         }
 
-        const restored = await restoreOmisePromptPayCharge({
+        const restored = await restoreStripePromptPay({
           paymentId: pending.paymentId,
-          packId: pending.packId,
-          clientRequestId: pending.clientRequestId,
         });
         if (cancelled) return;
         if (restored.already_paid) {
-          clearPendingOmiseTopup();
+          clearPendingStripeTopup();
           toast.ok('รายการนี้ชำระแล้ว');
-          const q = restored.charge_id ? `?charge=${encodeURIComponent(restored.charge_id)}` : '';
+          const q = restored.payment_intent_id ? `?payment_intent=${encodeURIComponent(restored.payment_intent_id)}` : '';
           nav(`/wallet/pay/success${q}`, {
             state: {
               coins: restored.coins + restored.bonus_coins,
@@ -277,7 +277,8 @@ export function TopupPage() {
         restoreSelection(pending.packId, pending.amountThb);
         const next: LiveCharge = {
           paymentId: restored.payment_id,
-          chargeId: restored.charge_id || pending.chargeId,
+          chargeId: restored.payment_intent_id || pending.paymentIntentId,
+          clientSecret: restored.client_secret || pending.clientSecret,
           qrImage: restored.qr_image,
           amountThb: restored.amount_thb || pending.amountThb,
           coins: restored.coins || pending.coins,
@@ -288,9 +289,10 @@ export function TopupPage() {
           createdAt: pendingCreated,
         };
         setLive(next);
-        savePendingOmiseTopup({
+        savePendingStripeTopup({
           paymentId: next.paymentId,
-          chargeId: next.chargeId,
+          paymentIntentId: next.chargeId,
+          clientSecret: next.clientSecret,
           packId: next.packId,
           amountThb: next.amountThb,
           coins: next.coins,
@@ -314,7 +316,7 @@ export function TopupPage() {
 
     return () => { cancelled = true; };
   // eslint-disable-next-line react-hooks/exhaustive-deps -- restore once per session user
-  }, [authLoading, user, omisePath]);
+  }, [authLoading, user, stripePath]);
 
   const customThb = parseCustomAmount(customAmount);
   const customPack: CoinPack | null = customThb == null ? null : ({
@@ -403,31 +405,31 @@ export function TopupPage() {
               notifyCode('PAY-108');
               return;
             }
-            const st = await syncOmisePayment(paymentId, { maxAttempts: 3 });
+            const st = await syncStripePayment(paymentId, { maxAttempts: 3 });
             pollFailRef.current = 0;
             const qCharge = encodeURIComponent(chargeId || st.provider_charge_id || '');
             if (st.status === 'successful') {
               stopPoll();
-              clearPendingOmiseTopup();
+              clearPendingStripeTopup();
               setBalance(st.balance);
               await reloadCycle();
               const coinsAdded = paidCoins + packBonus;
               toast.ok('เติม Gold สำเร็จ');
-              nav(`/wallet/pay/success?charge=${qCharge}`, {
+              nav(`/wallet/pay/success?payment_intent=${qCharge}`, {
                 state: { coins: coinsAdded, balance: st.balance, replayed: false },
               });
               return;
             }
             if (st.status === 'failed' || st.status === 'expired') {
               stopPoll();
-              clearPendingOmiseTopup();
+              clearPendingStripeTopup();
               if (st.status === 'expired') {
                 setQrExpired(true);
                 notifyCode('PAY-108');
                 return;
               }
-              const failed = notifyCode(mapOmiseFailure(st.status));
-              nav(`/wallet/pay/fail?charge=${qCharge}`, {
+              const failed = notifyCode(mapPaymentFailure(st.status));
+              nav(`/wallet/pay/fail?payment_intent=${qCharge}`, {
                 state: { code: failed.code, failure_code: st.status },
               });
               return;
@@ -446,8 +448,8 @@ export function TopupPage() {
     schedule(1500);
   }
 
-  async function startOmise() {
-    if (!pack || !omisePath) return;
+  async function startStripe() {
+    if (!pack || !stripePath) return;
     if (!getSupabase()) {
       notifyCode('SYS-001');
       return;
@@ -456,22 +458,22 @@ export function TopupPage() {
     stopPoll();
     setQrExpired(false);
     setLive(null);
-    clearPendingOmiseTopup();
+    clearPendingStripeTopup();
     const clientRequestId = newIdempotencyKey();
     try {
-      const created = await createOmisePromptPayCharge({
+      const created = await createStripePromptPay({
         packId: pack.id,
         customAmountThb: selected === CUSTOM_SELECT ? pack.amount_thb : undefined,
         clientRequestId,
       });
       if (created.already_paid) {
-        clearPendingOmiseTopup();
+        clearPendingStripeTopup();
         const wallet = await api.myWallet().catch(() => null);
         if (wallet) setBalance(wallet.balance);
         await reloadCycle();
         toast.ok('รายการนี้ชำระแล้ว');
-        const q = created.charge_id
-          ? `?charge=${encodeURIComponent(created.charge_id)}`
+        const q = created.payment_intent_id
+          ? `?payment_intent=${encodeURIComponent(created.payment_intent_id)}`
           : '';
         nav(`/wallet/pay/success${q}`, {
           state: {
@@ -483,14 +485,11 @@ export function TopupPage() {
         return;
       }
       const qrSrc = created.qr_image || '';
-      if (!qrSrc) {
-        notifyCode('PAY-107');
-        return;
-      }
       const createdAt = new Date().toISOString();
       const next: LiveCharge = {
         paymentId: created.payment_id,
-        chargeId: created.charge_id,
+        chargeId: created.payment_intent_id,
+        clientSecret: created.client_secret,
         qrImage: qrSrc,
         amountThb: created.amount_thb,
         coins: created.coins,
@@ -501,9 +500,10 @@ export function TopupPage() {
         createdAt,
       };
       setLive(next);
-      savePendingOmiseTopup({
+      savePendingStripeTopup({
         paymentId: next.paymentId,
-        chargeId: next.chargeId,
+        paymentIntentId: next.chargeId,
+        clientSecret: next.clientSecret,
         packId: next.packId,
         amountThb: next.amountThb,
         coins: next.coins,
@@ -530,7 +530,7 @@ export function TopupPage() {
     stopPoll();
     setLive(null);
     setQrExpired(false);
-    clearPendingOmiseTopup();
+    clearPendingStripeTopup();
     toast.info('ยกเลิก QR แล้ว เลือกแพ็กใหม่ได้เลย');
   }
 
@@ -563,9 +563,9 @@ export function TopupPage() {
   }
   if (!user) return null;
 
-  const showQr = omisePath ? live : (pack && mockPath);
-  const qrSrc = omisePath ? (live?.qrImage || '') : mockQr;
-  const payAmount = omisePath ? (live?.amountThb ?? pack?.amount_thb) : pack?.amount_thb;
+  const showQr = stripePath ? live : (pack && mockPath);
+  const qrSrc = stripePath ? (live?.qrImage || '') : mockQr;
+  const payAmount = stripePath ? (live?.amountThb ?? pack?.amount_thb) : pack?.amount_thb;
   const canCreateQr = Boolean(pack) && !busy && (!waitingPay || qrExpired);
 
   return (
@@ -587,16 +587,16 @@ export function TopupPage() {
             <p className="muted topup-balance-line" style={{ marginBottom: 12 }}>
               <span>ยอดตอนนี้</span>
               <CoinAmount value={balance} size={16} />
-              {omisePath ? <span> · PromptPay ผ่าน Omise</span> : <span> · ไม่มีการเรียกเก็บเงินจริง</span>}
+              {stripePath ? <span> · PromptPay ผ่าน Stripe</span> : <span> · ไม่มีการเรียกเก็บเงินจริง</span>}
             </p>
             <div className="topup-channel" aria-label="ช่องทางเติมเงิน PromptPay">
               <img src="/brand/promptpay-mark.svg" alt="พร้อมเพย์ PromptPay" width={156} height={48} />
               <div>
                 <strong>ช่องทางเติมเงิน: พร้อมเพย์</strong>
-                <p>{omisePath ? 'ชำระผ่าน QR ด้วยแอปธนาคาร' : 'ตัวอย่างช่องทาง · โหมดนี้ยังไม่ตัดเงินจริง'}</p>
+                <p>{stripePath ? 'ชำระผ่าน QR ด้วยแอปธนาคาร' : 'ตัวอย่างช่องทาง · โหมดนี้ยังไม่ตัดเงินจริง'}</p>
               </div>
             </div>
-            {omisePath ? (
+            {stripePath ? (
               <MockBanner>
                 สแกน QR PromptPay ด้วยแอปธนาคาร · ระบบเข้า Gold อัตโนมัติหลังชำระสำเร็จ ·{' '}
                 <Link to="/legal/coins">นโยบายเหรียญ</Link>
@@ -634,11 +634,11 @@ export function TopupPage() {
                     onClick={() => {
                       if ((waitingPay && !qrExpired) || busy) return;
                       setSelected(pk.id);
-                      if (omisePath) {
+                      if (stripePath) {
                         stopPoll();
                         setLive(null);
                         setQrExpired(false);
-                        clearPendingOmiseTopup();
+                        clearPendingStripeTopup();
                       }
                     }}
                   >
@@ -667,7 +667,7 @@ export function TopupPage() {
                     <div className="baht">{pk.amount_thb.toLocaleString('th-TH')} บาท</div>
                   </button>
                 ))}
-                {omisePath && (
+                {stripePath && (
                   <button
                     type="button"
                     className={`pack${selected === CUSTOM_SELECT ? ' on' : ''}`}
@@ -696,7 +696,7 @@ export function TopupPage() {
                   </button>
                 )}
               </div>
-              {omisePath && selected === CUSTOM_SELECT && (
+              {stripePath && selected === CUSTOM_SELECT && (
                 <div style={{ maxWidth: 520, margin: '12px auto 0', display: 'grid', gap: 6 }}>
                   <TextInput
                     id="topup-custom-amount"
@@ -728,7 +728,7 @@ export function TopupPage() {
 
               {showQr && pack && (
                 <section className="qr-card">
-                  <h2>{omisePath ? 'QR PromptPay' : 'QR PromptPay จำลอง'}</h2>
+                  <h2>{stripePath ? 'QR PromptPay' : 'QR PromptPay จำลอง'}</h2>
                   {qrExpired ? (
                     <p style={{ color: 'var(--danger)', fontWeight: 600, marginBottom: 12 }}>
                       QR หมดอายุแล้ว
@@ -738,13 +738,13 @@ export function TopupPage() {
                     <img
                       className="qr-card-img"
                       src={qrSrc}
-                      alt={omisePath ? 'คิวอาร์พร้อมเพย์' : 'คิวอาร์โค้ดจำลอง ไม่ใช่พร้อมเพย์จริง'}
+                      alt={stripePath ? 'คิวอาร์พร้อมเพย์' : 'คิวอาร์โค้ดจำลอง ไม่ใช่พร้อมเพย์จริง'}
                       width={360}
                       height={360}
                       style={qrExpired ? { filter: 'blur(6px)', opacity: 0.45 } : undefined}
                     />
                   ) : (
-                    <p className="muted">{qrExpired ? 'QR หมดอายุแล้ว — สร้างใหม่ด้านล่าง' : 'กำลังโหลด QR…'}</p>
+                    <p className="muted">{qrExpired ? 'QR หมดอายุแล้ว — สร้างใหม่ด้านล่าง' : 'เปิดหน้าต่างชำระเงิน Stripe เพื่อแสดง QR PromptPay'}</p>
                   )}
                   {qrSrc && !qrExpired && (
                     <button
@@ -755,7 +755,7 @@ export function TopupPage() {
                         void saveQr(
                           qrSrc,
                           payAmount ?? 0,
-                          omisePath && live ? (live.chargeId || live.paymentId.slice(0, 8)) : ref,
+                          stripePath && live ? (live.chargeId || live.paymentId.slice(0, 8)) : ref,
                         );
                       }}
                     >
@@ -764,38 +764,38 @@ export function TopupPage() {
                     </button>
                   )}
                   <p>จำนวน <strong>{(payAmount ?? 0).toLocaleString('th-TH')} บาท</strong></p>
-                  {omisePath && live ? (
+                  {stripePath && live ? (
                     <p className="muted">รหัสอ้างอิง {live.chargeId || live.paymentId.slice(0, 8)}</p>
                   ) : (
                     <p className="muted">รหัสอ้างอิง {ref}</p>
                   )}
-                  {omisePath && countdown && !qrExpired && (
+                  {stripePath && countdown && !qrExpired && (
                     <p className="muted" style={{ marginTop: 4 }}>
                       หมดอายุใน <strong style={{ color: 'var(--text)' }}>{countdown}</strong>
                     </p>
                   )}
                   <p className="topup-pack-summary">
                     <span>ได้</span>
-                    <CoinAmount value={omisePath && live ? live.coins : pack.coins} size={16} />
-                    {((omisePath && live ? live.bonusCoins : pack.bonus_coins) > 0)
-                      && (omisePath || pack.bonus_eligible !== false) && (
+                    <CoinAmount value={stripePath && live ? live.coins : pack.coins} size={16} />
+                    {((stripePath && live ? live.bonusCoins : pack.bonus_coins) > 0)
+                      && (stripePath || pack.bonus_eligible !== false) && (
                       <>
                         <span>+ โบนัส</span>
                         <CoinAmount
-                          value={omisePath && live ? live.bonusCoins : pack.bonus_coins}
+                          value={stripePath && live ? live.bonusCoins : pack.bonus_coins}
                           size={16}
                         />
                       </>
                     )}
                   </p>
-                  {omisePath && waitingPay && !qrExpired && (
+                  {stripePath && waitingPay && !qrExpired && (
                     <p className="muted" style={{ marginTop: 8 }}>
                       {live?.chargeId?.includes('_test_')
-                        ? 'โหมดทดสอบ Omise — สแกนแอปธนาคารจริงจะไม่ตัดเงิน ให้ไปที่ Omise Dashboard → Charges → Actions → Mark as successful'
+                        ? 'กำลังรอ Stripe ยืนยัน PromptPay — สถานะจะอัปเดตอัตโนมัติเมื่อชำระสำเร็จ'
                         : 'รอการชำระจากแอปธนาคาร… หน้านี้จะอัปเดตเองเมื่อสำเร็จ'}
                     </p>
                   )}
-                  {omisePath && live && !qrExpired && (
+                  {stripePath && live && !qrExpired && (
                     <div style={{ marginTop: 12, display: 'grid', gap: 6, justifyItems: 'center' }}>
                       <p className="muted" style={{ fontSize: 13, margin: 0, textAlign: 'center' }}>
                         ต้องการเปลี่ยนยอด? ยกเลิก QR นี้แล้วเลือกแพ็กใหม่ · ถ้าสแกนจ่ายด้วย QR เดิมไปแล้ว Gold จะเข้าตามยอดเดิมอัตโนมัติ
@@ -819,7 +819,7 @@ export function TopupPage() {
                       {slipUrl && <img className="slip-preview" src={slipUrl} alt="ตัวอย่างสลิปที่เลือก" />}
                     </>
                   )}
-                  {omisePath && live && (
+                  {stripePath && live && (
                     <div className="slip-evidence">
                       <label className="slip-drop">
                         <span className="slip-drop-label">
@@ -867,12 +867,12 @@ export function TopupPage() {
                 เหรียญที่เติมแล้วคืนเงินสดไม่ได้ ไม่โอน และหายเมื่อปิดบัญชี · <Link to="/legal/coins">อ่านนโยบาย</Link>
               </div>
               <div className="pay-bar">
-                {omisePath ? (
+                {stripePath ? (
                   <button
                     type="button"
                     className="btn btn-coin btn-block"
                     disabled={!canCreateQr}
-                    onClick={() => { void startOmise(); }}
+                    onClick={() => { void startStripe(); }}
                   >
                     {busy
                       ? 'กำลังสร้าง QR…'
@@ -906,3 +906,4 @@ export function TopupPage() {
     </div>
   );
 }
+

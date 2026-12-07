@@ -92,7 +92,7 @@ export function AdminTopupSlipsPage() {
     <div className="admin-page">
       <AdminPageHeader
         title="สลิปเติมเงิน"
-        desc="สลิปที่ผู้ใช้แนบไว้เป็นหลักฐาน · สลิปไม่ทำให้ Gold เข้าอัตโนมัติ ให้ตรวจกับสถานะรายการชำระ / Omise Dashboard ก่อน"
+        desc="สลิปที่ผู้ใช้แนบไว้เป็นหลักฐาน · สลิปไม่ทำให้ Gold เข้าอัตโนมัติ ให้ตรวจสถานะรายการชำระใน Stripe Dashboard ก่อน"
         action={(
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
             <Select
@@ -191,3 +191,4 @@ export function AdminTopupSlipsPage() {
     </div>
   );
 }
+

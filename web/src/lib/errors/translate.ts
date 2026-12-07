@@ -2,7 +2,7 @@
 import { AppError, type RawErrorInfo } from './AppError.ts';
 import {
   API_ERROR_TO_CODE, AUTH_CODE_TO_CODE, ERRORS, HTTP_STATUS_TO_CODE, LEGACY_API_CODE_TO_CODE,
-  OMISE_FAILURE_TO_CODE, PG_CODE_TO_CODE, RPC_TOKEN_TO_CODE, SCOPE_OVERRIDES, STORAGE_STATUS_TO_CODE,
+  PAYMENT_FAILURE_TO_CODE, PG_CODE_TO_CODE, RPC_TOKEN_TO_CODE, SCOPE_OVERRIDES, STORAGE_STATUS_TO_CODE,
   UNKNOWN_CODE, type ErrorCode,
 } from './codes.ts';
 
@@ -211,8 +211,8 @@ export function toAppError(err: unknown, ctx: TranslateContext = {}): AppError {
 /** ใช้เมื่ออ่าน body JSON ไปแล้ว (เช่น ต้องตรวจ body.ok ก่อน) */
 export function appErrorFromBody(status: number, body: Obj, ctx: TranslateContext = {}): AppError {
   const failure = str(body.failure_code);
-  if (failure && OMISE_FAILURE_TO_CODE[failure]) {
-    return make(OMISE_FAILURE_TO_CODE[failure], { source: 'http', rawCode: failure, rawStatus: status }, ctx, { serverRequestId: str(body.request_id) || undefined });
+  if (failure && PAYMENT_FAILURE_TO_CODE[failure]) {
+    return make(PAYMENT_FAILURE_TO_CODE[failure], { source: 'http', rawCode: failure, rawStatus: status }, ctx, { serverRequestId: str(body.request_id) || undefined });
   }
   return toAppError({ error: str(body.error), status, message: str(body.error), request_id: body.request_id }, ctx);
 }
@@ -224,9 +224,9 @@ export async function appErrorFromResponse(res: Response, ctx: TranslateContext 
   return appErrorFromBody(res.status, body, ctx);
 }
 
-/** ข้อความหน้าสถานะชำระเงิน (ไทย + รหัสท้าย) จาก failure_code ของ Omise */
-export function describeOmiseFailure(failureCode: string | null | undefined): string {
-  const code = mapOmiseFailure(failureCode);
+/** User-facing message for a failed payment status. */
+export function describePaymentFailure(failureCode: string | null | undefined): string {
+  const code = mapPaymentFailure(failureCode);
   return `${ERRORS[code].th} (${code})`;
 }
 
@@ -235,6 +235,7 @@ export function isCode(err: unknown, code: ErrorCode): boolean {
   return toAppError(err).code === code;
 }
 
-export function mapOmiseFailure(code: string | null | undefined): ErrorCode {
-  return OMISE_FAILURE_TO_CODE[String(code || '').trim().toLowerCase()] ?? 'PAY-109';
+export function mapPaymentFailure(code: string | null | undefined): ErrorCode {
+  return PAYMENT_FAILURE_TO_CODE[String(code || '').trim().toLowerCase()] ?? 'PAY-109';
 }
+

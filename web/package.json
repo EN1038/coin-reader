@@ -20,8 +20,8 @@
     "test:errors": "node --experimental-strip-types scripts/error-translate.test.ts",
     "test:error-parity": "node --experimental-strip-types scripts/error-parity.test.ts",
     "check:errors": "node scripts/check-error-usage.mjs src",
-    "test:omise-security": "vitest run --config vitest.config.ts",
-    "test": "npm run test:seo && npm run test:auth-session && npm run test:takedown && npm run test:auth-email && npm run test:event-email && npm run test:line && npm run test:site-contact && npm run test:payout-money && npm run test:errors && npm run test:error-parity && npm run check:errors && npm run test:omise-security"
+    "test:stripe-security": "vitest run --config vitest.config.ts",
+    "test": "npm run test:seo && npm run test:auth-session && npm run test:takedown && npm run test:auth-email && npm run test:event-email && npm run test:line && npm run test:site-contact && npm run test:payout-money && npm run test:errors && npm run test:error-parity && npm run check:errors && npm run test:stripe-security"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.119.0",
@@ -42,3 +42,4 @@
     "vitest": "^3.2.7"
   }
 }
+

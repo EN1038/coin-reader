@@ -326,7 +326,7 @@ export function AdminDashboard() {
         <Stat
           label="ยอดลูกค้าเติมเข้า"
           value={`${(dash.topup_paid_thb_total ?? 0).toLocaleString('th-TH')} ฿`}
-          sub={`วันนี้ ${(dash.topup_paid_thb_today ?? 0).toLocaleString('th-TH')} ฿ · Omise สำเร็จเท่านั้น · Gold จ่าย ${(dash.topup_paid_gold_total ?? 0).toLocaleString('th-TH')}`}
+          sub={`วันนี้ ${(dash.topup_paid_thb_today ?? 0).toLocaleString('th-TH')} ฿ · Stripe สำเร็จเท่านั้น · Gold จ่าย ${(dash.topup_paid_gold_total ?? 0).toLocaleString('th-TH')}`}
         />
         <Stat
           label="Gold ทั้งหมดในระบบ"
@@ -384,7 +384,7 @@ export function AdminDashboard() {
       <div className="admin-dash-charts">
         <AdminChartCard
           title="ยอดเติมเงินลูกค้า"
-          subtitle="Omise PromptPay สำเร็จ (฿)"
+          subtitle="Stripe PromptPay สำเร็จ (฿)"
           icon={<IconCash size={18} />}
           accent="var(--ok, #2f9e68)"
           total={paidTotal}
@@ -422,7 +422,7 @@ export function AdminDashboard() {
 
       <div className="admin-section-h">กระแสเหรียญวันนี้</div>
       <div className="stat-grid admin-stat-4">
-        <Stat label="เติม Gold วันนี้" value={dash.topup_today} icon={goldIcon} sub="รวม Omise / admin / promo" />
+        <Stat label="เติม Gold วันนี้" value={dash.topup_today} icon={goldIcon} sub="รวม Stripe / admin / promo" />
         <Stat
           label="GMV วันนี้"
           value={dash.gmv_today}
@@ -445,7 +445,7 @@ export function AdminDashboard() {
       <div className="admin-dash-charts">
         <AdminChartCard
           title="เติม Gold"
-          subtitle="กระแสเข้า wallet (Omise / admin / promo…)"
+          subtitle="กระแสเข้า wallet (Stripe / admin / promo…)"
           icon={<IconCoin size={18} />}
           accent="var(--accent-coin, #F5B942)"
           total={topupTotal}
@@ -581,3 +581,4 @@ export function AdminDashboard() {
     </div>
   );
 }
+

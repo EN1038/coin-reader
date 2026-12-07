@@ -1,6 +1,6 @@
 /**
  * บันทึกภาพ QR เป็นไฟล์ PNG (พื้นขาว มีขอบ) เพื่อให้เปิดสแกนจากแกลเลอรีในแอปธนาคารได้
- * - Omise ส่ง QR เป็น SVG → แปลงเป็น PNG ผ่าน canvas เพราะแอปธนาคาร/แกลเลอรีมือถืออ่าน SVG ไม่ได้
+ * - PromptPay provider อาจส่ง QR เป็น SVG → แปลงเป็น PNG เพื่อให้แอปธนาคารอ่านจากแกลเลอรีได้
  * - ถ้า canvas ใช้ไม่ได้ (เช่น รูปข้ามโดเมน) จะ fallback ดาวน์โหลดไฟล์ต้นฉบับ
  */
 
@@ -81,3 +81,4 @@ export async function downloadQrImage(src: string, filename: string): Promise<bo
     return false;
   }
 }
+

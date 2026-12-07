@@ -816,10 +816,11 @@ export const HTTP_STATUS_TO_CODE: Record<string, ErrorCode> = {
   '504': 'NET-003',
 };
 
-/** ข้อความ error จาก /api/* (Vercel) และ Edge Functions ({ error: 'X' }) + ข้อความ Error ที่ lib/omiseTopup.ts โยน */
+/** Error names returned by API routes and edge functions. */
 export const API_ERROR_TO_CODE: Record<string, ErrorCode> = {
   'METHOD_NOT_ALLOWED': 'SYS-013',
-  'OMISE_DISABLED': 'PAY-102',
+  'STRIPE_DISABLED': 'PAY-102',
+  'STRIPE_WEBHOOK_NOT_CONFIGURED': 'SYS-001',
   'NO_TOKEN': 'AUTH-004',
   'AUTH_INVALID': 'AUTH-004',
   'LOGIN_REQUIRED': 'AUTH-003',
@@ -830,11 +831,22 @@ export const API_ERROR_TO_CODE: Record<string, ErrorCode> = {
   'PAYMENT_NOT_FOUND': 'PAY-104',
   'PAYMENT_NOT_PENDING': 'PAY-105',
   'QR_MISSING': 'PAY-106',
-  'CHARGE_REUSE_FAILED': 'PAY-103',
+  'PAYMENT_INTENT_MISMATCH': 'PAY-114',
+  'PAYMENT_GATEWAY_MISMATCH': 'PAY-114',
+  'PAYMENT_INTENT_MISSING': 'PAY-104',
   'INVALID_AMOUNT': 'PAY-103',
-  'OMISE_CHARGE_FAILED': 'PAY-103',
-  'OMISE_SOURCE_FAILED': 'PAY-103',
-  'OMISE_RETRIEVE_FAILED': 'PAY-116',
+  'STRIPE_API_400': 'PAY-103',
+  'STRIPE_API_401': 'PAY-103',
+  'STRIPE_API_402': 'PAY-103',
+  'STRIPE_API_403': 'PAY-103',
+  'STRIPE_API_429': 'PAY-116',
+  'STRIPE_API_500': 'PAY-116',
+  'STRIPE_INTENT_FAILED': 'PAY-103',
+  'STRIPE_CONFIRM_FAILED': 'PAY-103',
+  'STRIPE_RETRIEVE_FAILED': 'PAY-116',
+  'STRIPE_INTENT_INCOMPLETE': 'PAY-103',
+  'STRIPE_JS_LOAD_FAILED': 'PAY-103',
+  'STRIPE_JS_UNAVAILABLE': 'PAY-103',
   'RETRIEVE_FAILED': 'PAY-116',
   'CHARGE_RETRIEVE_FAILED': 'PAY-116',
   'CHARGE_NOT_ATTACHED': 'PAY-104',
@@ -865,9 +877,8 @@ export const API_ERROR_TO_CODE: Record<string, ErrorCode> = {
   'INVALID_REVIEW': 'ADM-003',
   'SUPABASE_UNAVAILABLE': 'SYS-001',
   'PREPARE_FAILED': 'PAY-103',
-  'OMISE_CREATE_FAILED': 'PAY-103',
-  'OMISE_SYNC_FAILED': 'PAY-116',
-  'OMISE_STATUS_FAILED': 'PAY-116',
+  'STRIPE_SYNC_FAILED': 'PAY-116',
+  'STRIPE_STATUS_FAILED': 'PAY-116',
   // LINE (api/line-login.ts, api/line-tools.ts)
   'LINE_NOT_CONFIGURED': 'SYS-018',
   'LINE_LOGIN_DISABLED': 'AUTH-023',
@@ -882,19 +893,12 @@ export const API_ERROR_TO_CODE: Record<string, ErrorCode> = {
   'UNKNOWN_ACTION': 'SYS-013',
 };
 
-/** Omise charge.failure_code / status */
-export const OMISE_FAILURE_TO_CODE: Record<string, ErrorCode> = {
-  'insufficient_fund': 'PAY-124',
-  'payment_rejected': 'PAY-110',
-  'failed_processing': 'PAY-112',
-  'payment_cancelled': 'PAY-111',
-  'expired_charge': 'PAY-108',
-  'stolen_or_lost_card': 'PAY-113',
-  'failed_fraud_check': 'PAY-113',
-  'invalid_account_number': 'PAY-125',
-  'invalid_account': 'PAY-125',
+/** Provider-independent payment failure/status mappings. */
+export const PAYMENT_FAILURE_TO_CODE: Record<string, ErrorCode> = {
   'failed': 'PAY-109',
   'expired': 'PAY-108',
+  'canceled': 'PAY-111',
+  'payment_intent_authentication_failure': 'PAY-110',
 };
 
 /** ApiErrorCode เดิม (web/src/lib/types.ts:426) — ใช้ตอนช่วงเปลี่ยนผ่าน */
@@ -983,3 +987,4 @@ export const SCOPE_OVERRIDES: Record<string, Record<string, ErrorCode>> = {
     '*storage': 'PAY-209',
   },
 };
+
