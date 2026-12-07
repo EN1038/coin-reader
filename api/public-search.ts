@@ -1,5 +1,5 @@
-import { BRAND_TITLE, cleanSeoText, escapeSeo, publicUrl, seoHead } from '../web/src/lib/publicSeo.ts';
-import { eqLiteral, isSearchableWork, SEARCH_WORK_FILTERS, searchCatalogConfig, searchCatalogHeaders, UUID_PATTERN, type SearchWork } from './_lib/searchCatalog.ts';
+import { BRAND_TITLE, cleanSeoText, escapeSeo, publicUrl, seoHead } from '../web/src/lib/publicSeo';
+import { eqLiteral, isSearchableWork, SEARCH_WORK_FILTERS, searchCatalogConfig, searchCatalogHeaders, UUID_PATTERN, type SearchWork } from './_lib/searchCatalog';
 
 export const config = { runtime: 'edge' };
 

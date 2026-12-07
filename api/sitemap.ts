@@ -1,5 +1,5 @@
-import { escapeSeo, PUBLIC_PAGES, publicUrl } from '../web/src/lib/publicSeo.ts';
-import { isSearchableWork, SEARCH_WORK_FILTERS, searchCatalogConfig, searchCatalogHeaders, UUID_PATTERN, type SearchWork } from './_lib/searchCatalog.ts';
+import { escapeSeo, PUBLIC_PAGES, publicUrl } from '../web/src/lib/publicSeo';
+import { isSearchableWork, SEARCH_WORK_FILTERS, searchCatalogConfig, searchCatalogHeaders, UUID_PATTERN, type SearchWork } from './_lib/searchCatalog';
 
 export const config = { runtime: 'edge' };
 const PAGE_SIZE = 500;

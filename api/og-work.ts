@@ -7,7 +7,7 @@
  *   /read/manga|novel/:workId/...   → ?workId=
  */
 
-import { SITE_ORIGIN } from '../web/src/lib/publicSeo.ts';
+import { SITE_ORIGIN } from '../web/src/lib/publicSeo';
 
 export const config = { runtime: 'edge' };
 
