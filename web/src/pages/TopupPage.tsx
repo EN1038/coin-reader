@@ -3,7 +3,6 @@ import { Link, useNavigate } from 'react-router-dom';
 import { api, getSupabase, isMockMode, newIdempotencyKey } from '../lib/supabase';
 import type { CoinPack, TopupCycleStatusInfo } from '../lib/types';
 import { CoinAmount } from '../components/CoinAmount';
-import { Checkbox } from '../components/Checkbox';
 import { MockBanner } from '../components/MockBanner';
 import { PageLoading } from '../components/PageLoading';
 import { Topbar } from '../components/Topbar';
@@ -874,17 +873,25 @@ export function TopupPage() {
               )}
 
               <div className="notice">
-                <Checkbox
-                  checked={topupTermsAccepted}
-                  onChange={setTopupTermsAccepted}
-                  aria-label="ยืนยันข้อตกลงการเติม Gold และรับทราบนโยบายไม่คืนเงิน"
-                >
-                  ฉันได้อ่านและยอมรับข้อตกลงการเติม Gold และรับทราบว่า Gold ที่เติมแล้วไม่สามารถขอคืนเงินได้
-                </Checkbox>
-                <p style={{ margin: '8px 0 0' }}>
-                  Gold ไม่สามารถโอนหรือแลกเป็นเงินสดได้ และอาจสูญหายเมื่อปิดบัญชี ·{' '}
-                  <Link to="/legal/coins">อ่านนโยบายเหรียญ</Link>
-                </p>
+                <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
+                  <input
+                    id="topup-terms-accepted"
+                    type="checkbox"
+                    checked={topupTermsAccepted}
+                    onChange={(e) => setTopupTermsAccepted(e.target.checked)}
+                    aria-label="ยืนยันว่าอ่านและยอมรับเงื่อนไขการใช้งานและนโยบายความเป็นส่วนตัวก่อนเติมเงิน"
+                    style={{ width: 20, height: 20, flex: '0 0 20px', margin: '2px 0 0', accentColor: 'var(--primary)' }}
+                  />
+                  <span>
+                    <label htmlFor="topup-terms-accepted">ฉันได้อ่านและยอมรับ</label>{' '}
+                    <Link to="/legal/tos" style={{ color: 'var(--primary)', textDecoration: 'underline', textUnderlineOffset: 3 }}>
+                      เงื่อนไขและข้อตกลงการใช้งาน
+                    </Link>{' '}และ{' '}
+                    <Link to="/legal/privacy" style={{ color: 'var(--primary)', textDecoration: 'underline', textUnderlineOffset: 3 }}>
+                      นโยบายความเป็นส่วนตัว
+                    </Link>{' '}ก่อนดำเนินการเติมเงิน
+                  </span>
+                </div>
               </div>
               <div className="pay-bar">
                 {omisePath ? (
