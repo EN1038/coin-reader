@@ -46,7 +46,7 @@ export function LoginPage() {
     <div className="auth-screen">
       <Topbar
         title="เข้าสู่ระบบ"
-        back={next}
+        back="/"
         showCoin={false}
         transparent
         right={<ThemeToggle compact />}
