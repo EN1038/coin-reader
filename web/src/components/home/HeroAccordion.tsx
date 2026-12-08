@@ -100,7 +100,15 @@ export function HeroAccordion({ items, loading }: { items: HeroComicItem[]; load
   const itemAria = (item: HeroComicItem) => item.label || item.title || item.badge || 'แบนเนอร์';
 
   const openItem = (item: HeroComicItem) => {
-    if (item.href) navigate(item.href);
+    if (!item.href) return;
+
+    const target = new URL(item.href, window.location.origin);
+    if (target.origin !== window.location.origin) {
+      window.location.assign(target.href);
+      return;
+    }
+
+    navigate(`${target.pathname}${target.search}${target.hash}`);
   };
 
   const step = (dir: number) => {
