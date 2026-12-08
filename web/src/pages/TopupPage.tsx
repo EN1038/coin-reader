@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { api, getSupabase, isMockMode, newIdempotencyKey } from '../lib/supabase';
 import type { CoinPack, TopupCycleStatusInfo } from '../lib/types';
 import { CoinAmount } from '../components/CoinAmount';
+import { Checkbox } from '../components/Checkbox';
 import { MockBanner } from '../components/MockBanner';
 import { PageLoading } from '../components/PageLoading';
 import { Topbar } from '../components/Topbar';
@@ -86,6 +87,7 @@ export function TopupPage() {
   const [packs, setPacks] = useState<CoinPack[]>([]);
   const [packsLoaded, setPacksLoaded] = useState(false);
   const [selected, setSelected] = useState('');
+  const [topupTermsAccepted, setTopupTermsAccepted] = useState(false);
   /** ยอดบาทที่ผู้ใช้กรอกเอง (เฉพาะตอน selected === CUSTOM_SELECT) */
   const [customAmount, setCustomAmount] = useState('');
   const [slipName, setSlipName] = useState('');
@@ -448,6 +450,10 @@ export function TopupPage() {
 
   async function startOmise() {
     if (!pack || !omisePath) return;
+    if (!topupTermsAccepted) {
+      toast.error('กรุณายืนยันข้อตกลงการเติม Gold ก่อนดำเนินการ');
+      return;
+    }
     if (!getSupabase()) {
       notifyCode('SYS-001');
       return;
@@ -536,6 +542,10 @@ export function TopupPage() {
 
   async function payMock() {
     if (!pack || !mockPath) return;
+    if (!topupTermsAccepted) {
+      toast.error('กรุณายืนยันข้อตกลงการเติม Gold ก่อนดำเนินการ');
+      return;
+    }
     if (!slipName) {
       notifyCode('PAY-016');
       return;
@@ -566,7 +576,7 @@ export function TopupPage() {
   const showQr = omisePath ? live : (pack && mockPath);
   const qrSrc = omisePath ? (live?.qrImage || '') : mockQr;
   const payAmount = omisePath ? (live?.amountThb ?? pack?.amount_thb) : pack?.amount_thb;
-  const canCreateQr = Boolean(pack) && !busy && (!waitingPay || qrExpired);
+  const canCreateQr = Boolean(pack) && topupTermsAccepted && !busy && (!waitingPay || qrExpired);
 
   return (
     <div className="topup-page">
@@ -864,7 +874,17 @@ export function TopupPage() {
               )}
 
               <div className="notice">
-                เหรียญที่เติมแล้วคืนเงินสดไม่ได้ ไม่โอน และหายเมื่อปิดบัญชี · <Link to="/legal/coins">อ่านนโยบาย</Link>
+                <Checkbox
+                  checked={topupTermsAccepted}
+                  onChange={setTopupTermsAccepted}
+                  aria-label="ยืนยันข้อตกลงการเติม Gold และรับทราบนโยบายไม่คืนเงิน"
+                >
+                  ฉันได้อ่านและยอมรับข้อตกลงการเติม Gold และรับทราบว่า Gold ที่เติมแล้วไม่สามารถขอคืนเงินได้
+                </Checkbox>
+                <p style={{ margin: '8px 0 0' }}>
+                  Gold ไม่สามารถโอนหรือแลกเป็นเงินสดได้ และอาจสูญหายเมื่อปิดบัญชี ·{' '}
+                  <Link to="/legal/coins">อ่านนโยบายเหรียญ</Link>
+                </p>
               </div>
               <div className="pay-bar">
                 {omisePath ? (
@@ -888,7 +908,7 @@ export function TopupPage() {
                   <button
                     type="button"
                     className="btn btn-coin btn-block"
-                    disabled={!pack || busy}
+                    disabled={!pack || !topupTermsAccepted || busy}
                     onClick={() => { void payMock(); }}
                   >
                     {busy
