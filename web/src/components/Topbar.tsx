@@ -6,9 +6,7 @@ import { IconBack } from './icons';
 function canGoBackInApp(): boolean {
   if (typeof window === 'undefined') return false;
   const idx = (window.history.state as { idx?: number } | null)?.idx;
-  if (typeof idx === 'number') return idx > 0;
-  // Fallback when idx is missing (rare): length alone is unreliable across tabs
-  return window.history.length > 1;
+  return typeof idx === 'number' && idx > 0;
 }
 
 export function Topbar({
