@@ -892,9 +892,7 @@ export function TopupPage() {
                   </p>
                   {omisePath && waitingPay && !qrExpired && (
                     <p className="muted" style={{ marginTop: 8 }}>
-                      {live?.chargeId?.includes('_test_')
-                        ? 'โหมดทดสอบ Omise — สแกนแอปธนาคารจริงจะไม่ตัดเงิน ให้ไปที่ Omise Dashboard → Charges → Actions → Mark as successful'
-                        : 'รอการชำระจากแอปธนาคาร… หน้านี้จะอัปเดตเองเมื่อสำเร็จ'}
+                      'รอการชำระจากแอปธนาคาร… หน้านี้จะอัปเดตเองเมื่อสำเร็จ'
                     </p>
                   )}
                   {omisePath && live && !qrExpired && (
@@ -949,13 +947,6 @@ export function TopupPage() {
                           <span className="slip-drop-icon"><IconUpload size={24} /></span>
                           <span>{evFile ? evFile.name : 'เลือกรูปสลิป (JPEG / PNG / WebP)'}</span>
                         </span>
-                        <button
-                          type="button"
-                          className="slip-drop-action"
-                          onClick={() => evInputRef.current?.click()}
-                        >
-                          {evFile ? 'เปลี่ยนรูปสลิป' : 'คลิกเพื่อเลือกไฟล์'}
-                        </button>
                         <span className="slip-drop-hint">หรือลากไฟล์มาวางตรงนี้</span>
                         <input
                           ref={evInputRef}
