@@ -1,6 +1,3 @@
-Warning: truncated output (original token count: 22344)
-Total output lines: 2602
-
 import { ApiError } from '../types';
 import { AppError, appErr } from '../errors/AppError';
 import type { AutoUnlockState, Chapter, SessionUser, SiteContactKey, SiteContactLink } from '../types';
@@ -1068,7 +1065,324 @@ export const mockApi: CoinReaderApi = {
       banner_url: registry?.banner_url ?? null,
       user_id: registry?.user_id ?? null,
       portfolio_url: registry?.portfolio_url ?? null,
-      profile_display_name: user?.display_name ?? registry?.display_name ?? legacy!.…2344 tokens truncated…tanceof Error && e.message === 'ALREADY_APPLIED') {
+      profile_display_name: user?.display_name ?? registry?.display_name ?? legacy!.display_name,
+      profile_email: user?.email ?? '',
+      follower_count: mockAuthorFollows.get(id)?.size ?? 0,
+      following: Boolean(me && mockAuthorFollows.get(id)?.has(me)),
+    };
+  },
+
+  async updateAuthorBanner(input) {
+    const u = requireUser();
+    const mine = mockDb.authorForUser(u.id);
+    if (!mine || mine.status !== 'approved') {
+      throw appErr('PERM-003', 403);
+    }
+    const state = mockDb.getState();
+    const idx = state.authorsRegistry.findIndex((a) => a.id === mine.id);
+    if (idx < 0) throw appErr('CNT-001', 404);
+    let banner_url: string | null = null;
+    if (input.clear_banner) {
+      banner_url = null;
+    } else if (input.banner_blob) {
+      const { blobToDataUrl } = await import('../avatar');
+      banner_url = await blobToDataUrl(input.banner_blob);
+    } else {
+      throw appErr('UPL-023', 400);
+    }
+    state.authorsRegistry[idx] = { ...state.authorsRegistry[idx], banner_url, banner_path: null };
+    mockDb.persist();
+    return {
+      id: mine.id,
+      display_name: mine.display_name,
+      bio: mine.bio,
+      avatar_url: u.avatar_url ?? null,
+      banner_url,
+      follower_count: mockAuthorFollows.get(mine.id)?.size ?? 0,
+      following: false,
+    };
+  },
+
+  async updateAuthorProfile(input) {
+    const u = requireUser();
+    const mine = mockDb.authorForUser(u.id);
+    if (!mine || mine.status !== 'approved') {
+      throw appErr('PERM-003', 403);
+    }
+    const state = mockDb.getState();
+    const idx = state.authorsRegistry.findIndex((a) => a.id === mine.id);
+    if (idx < 0) throw appErr('CNT-001', 404);
+    const next = { ...state.authorsRegistry[idx] };
+    if (Object.prototype.hasOwnProperty.call(input, 'bio')) {
+      const bio = (input.bio ?? '').trim();
+      if (bio.length > 2000) throw appErr('VAL-203', 400);
+      next.bio = bio;
+    }
+    if (Object.prototype.hasOwnProperty.call(input, 'display_name')) {
+      const display_name = (input.display_name ?? '').trim();
+      if (!display_name || display_name.length > 80) {
+        throw appErr('WRT-015', 400);
+      }
+      next.display_name = display_name;
+    }
+    state.authorsRegistry[idx] = next;
+    mockDb.persist();
+    return next;
+  },
+
+  async followAuthor(authorId) {
+    const u = requireUser();
+    const card = await mockApi.getAuthorPublic!(authorId);
+    if (!card) throw appErr('CNT-001', 404);
+    let set = mockAuthorFollows.get(authorId);
+    if (!set) {
+      set = new Set();
+      mockAuthorFollows.set(authorId, set);
+    }
+    if (set.has(u.id)) set.delete(u.id);
+    else set.add(u.id);
+    return { following: set.has(u.id), follower_count: set.size };
+  },
+
+  async requestPasswordReset(email) {
+    mockDb.requestPasswordReset(email);
+  },
+
+  async requestEmailOtp(email) {
+    const normalized = email.trim().toLowerCase();
+    if (!normalized) throw appErr('VAL-004', 400);
+    // Mock: no real email — UI shows code 123456
+    void normalized;
+  },
+
+  async verifyEmailOtp(email, token) {
+    const normalized = email.trim().toLowerCase();
+    const code = token.trim();
+    if (!normalized) throw appErr('VAL-004', 400);
+    if (!/^\d{6}$/.test(code)) throw appErr('VAL-005', 400);
+    if (code !== '123456') throw appErr('AUTH-005', 400);
+
+    const state = mockDb.getState() as {
+      accounts: Record<string, { password: string; user: SessionUser; deleted?: boolean }>;
+    };
+    const acc = state.accounts[normalized];
+    if (acc && !acc.deleted) {
+      try {
+        return mockDb.login(normalized, acc.password);
+      } catch {
+        throw appErr('AUTH-001', 401);
+      }
+    }
+    // Demo: create account if verifying a new email on /auth/verify
+    return mockDb.signup(normalized, 'demo1234', normalized.split('@')[0] || 'ผู้ใช้');
+  },
+
+  async updatePassword(_newPassword, currentPassword) {
+    if (currentPassword) {
+      // mock: accept any non-empty current password when changing while logged in
+      if (!currentPassword.trim()) {
+        throw appErr('AUTH-009', 401);
+      }
+    }
+  },
+
+  async closeAccount(password) {
+    mockDb.deleteAccount(password);
+  },
+
+  async submitHelpReport(input) {
+    return { id: mockDb.submitHelpReport(input).id };
+  },
+
+  async submitTakedown(input) {
+    const row = mockDb.submitTakedown({ ...input, sworn: true });
+    return { id: row.id, status: row.status };
+  },
+
+  async getCopyrightContact() {
+    return mockDb.getCopyrightContact();
+  },
+
+  async adminUpsertCopyrightContact(input) {
+    return mockDb.adminUpsertCopyrightContact(input);
+  },
+
+  async listAdminReports(status) {
+    const rows = mockDb.getState().helpReports.map((r) => ({
+      id: r.id,
+      category: r.category,
+      subject: r.subject,
+      detail: r.detail,
+      email: r.email,
+      status: r.status as 'open' | 'reviewed',
+      created_at: r.created_at,
+    }));
+    if (!status || status === 'all') return rows;
+    if (status === 'resolved' || status === 'reviewed') return rows.filter((r) => r.status === 'reviewed');
+    return rows.filter((r) => r.status === status);
+  },
+
+  async reviewAdminReport(id, status) {
+    if (status === 'resolved' || status === 'reviewed') mockDb.markHelpReviewed(id);
+  },
+
+  async listAdminTakedowns(status) {
+    const rows = mockDb.getState().takedownRequests.map((r) => ({
+      id: r.id,
+      reporter_name: r.reporter_name,
+      reporter_email: r.reporter_email,
+      work_url: r.work_url,
+      work_id: r.work_id,
+      detail: r.detail,
+      status: r.status,
+      admin_notes: r.admin_notes,
+      created_at: r.created_at,
+    }));
+    if (!status || status === 'all') return rows;
+    return rows.filter((r) => r.status === status);
+  },
+
+  async reviewAdminTakedown(id, status, note) {
+    if (status === 'reviewing' || status === 'resolved' || status === 'rejected') {
+      mockDb.reviewTakedown(id, status, note);
+    }
+  },
+
+  async adminModerationCounts() {
+    const s = mockDb.adminSummary();
+    return { reports_open: s.reports_open, takedowns_open: s.takedowns_open };
+  },
+
+  async listCategories(activeOnly = true) {
+    const cats = mockDb.listCategories(activeOnly);
+    if (getShowAdultCatalog()) return cats;
+    return cats.filter((c) => !c.requires_adult);
+  },
+
+  async listWorkTypes(activeOnly = true) {
+    return mockDb.listWorkTypes(activeOnly);
+  },
+
+  async upsertWorkType(input) {
+    requireUser();
+    try {
+      return mockDb.upsertWorkType(input);
+    } catch (e) {
+      if (e instanceof Error && e.message === 'SLUG_TAKEN') {
+        throw appErr('VAL-019', 409);
+      }
+      if (e instanceof Error && e.message === 'NOT_FOUND') {
+        throw appErr('CNT-001', 404);
+      }
+      throw e;
+    }
+  },
+
+  async deleteWorkType(id) {
+    requireUser();
+    try {
+      mockDb.deleteWorkType(id);
+    } catch (e) {
+      if (e instanceof Error && e.message === 'NOT_FOUND') {
+        throw appErr('CNT-001', 404);
+      }
+      throw e;
+    }
+  },
+
+  async upsertCategory(input) {
+    requireUser();
+    try {
+      return mockDb.upsertCategory(input);
+    } catch (e) {
+      const code = e instanceof Error ? e.message : '';
+      if (code === 'VALIDATION') throw appErr('VAL-011', 400);
+      if (code === 'CONFLICT') throw appErr('VAL-019', 409);
+      if (code === 'NOT_FOUND') throw appErr('CNT-001', 404);
+      throw e;
+    }
+  },
+
+  async deleteCategory(id) {
+    requireUser();
+    try {
+      mockDb.deleteCategory(id);
+    } catch (e) {
+      if (e instanceof Error && e.message === 'NOT_FOUND') throw appErr('CNT-001', 404);
+      throw e;
+    }
+  },
+
+  async listBanners(activeOnly = true) {
+    return mockDb.listBanners(activeOnly);
+  },
+
+  async upsertBanner(input) {
+    requireUser();
+    try {
+      return mockDb.upsertBanner(input);
+    } catch (e) {
+      if (e instanceof Error && e.message === 'VALIDATION') {
+        throw appErr('UPL-023', 400);
+      }
+      if (e instanceof Error && e.message === 'NOT_FOUND') throw appErr('CNT-001', 404);
+      throw e;
+    }
+  },
+
+  async deleteBanner(id) {
+    requireUser();
+    try {
+      mockDb.deleteBanner(id);
+    } catch (e) {
+      if (e instanceof Error && e.message === 'NOT_FOUND') throw appErr('CNT-001', 404);
+      throw e;
+    }
+  },
+
+  async getSiteAssets() {
+    return mockDb.getSiteAssets();
+  },
+
+  async updateSiteAsset(key, imageUrl) {
+    requireUser();
+    try {
+      return mockDb.updateSiteAsset(key, imageUrl);
+    } catch (e) {
+      if (e instanceof Error && e.message === 'VALIDATION') {
+        throw appErr('VAL-001', 400);
+      }
+      throw e;
+    }
+  },
+
+  async resetSiteAsset(key) {
+    requireUser();
+    try {
+      return mockDb.resetSiteAsset(key);
+    } catch (e) {
+      if (e instanceof Error && e.message === 'VALIDATION') {
+        throw appErr('VAL-001', 400);
+      }
+      throw e;
+    }
+  },
+
+  async isAdmin() {
+    return Boolean(requireUser());
+  },
+
+  async getMyAuthor() {
+    const u = requireUser();
+    return mockDb.authorForUser(u.id) ?? null;
+  },
+
+  async applyAuthor(input) {
+    requireUser();
+    try {
+      return mockDb.applyAuthor(input);
+    } catch (e) {
+      if (e instanceof Error && e.message === 'ALREADY_APPLIED') {
         throw appErr('WRT-008', 409);
       }
       if (e instanceof Error && e.message === 'UNAUTHORIZED') throw appErr('AUTH-003', 401);
@@ -2285,4 +2599,3 @@ function mapMockWriterChapter(c: {
     comment_count: 0,
   };
 }
-
