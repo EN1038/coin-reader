@@ -926,7 +926,7 @@ export function TopupPage() {
                       <div
                         className={`slip-drop slip-dropzone${evDragging ? ' is-dragging' : ''}`}
                         onClick={(e) => {
-                          if (!(e.target as HTMLElement).closest('button')) evInputRef.current?.click();
+                          if (!(e.target as HTMLElement).closest('button') && e.target !== evInputRef.current) evInputRef.current?.click();
                         }}
                         onDragOver={(e) => {
                           e.preventDefault();
