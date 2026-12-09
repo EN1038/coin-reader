@@ -87,6 +87,7 @@ export function TopupPage() {
   const [packsLoaded, setPacksLoaded] = useState(false);
   const [selected, setSelected] = useState('');
   const [topupTermsAccepted, setTopupTermsAccepted] = useState(false);
+  const [paymentChannel, setPaymentChannel] = useState<'promptpay' | 'bank'>('promptpay');
   /** ยอดบาทที่ผู้ใช้กรอกเอง (เฉพาะตอน selected === CUSTOM_SELECT) */
   const [customAmount, setCustomAmount] = useState('');
   const [slipName, setSlipName] = useState('');
@@ -572,10 +573,11 @@ export function TopupPage() {
   }
   if (!user) return null;
 
-  const showQr = omisePath ? live : (pack && mockPath);
+  const isBankTransfer = paymentChannel === 'bank';
+  const showQr = !isBankTransfer && (omisePath ? live : (pack && mockPath));
   const qrSrc = omisePath ? (live?.qrImage || '') : mockQr;
   const payAmount = omisePath ? (live?.amountThb ?? pack?.amount_thb) : pack?.amount_thb;
-  const canCreateQr = Boolean(pack) && topupTermsAccepted && !busy && (!waitingPay || qrExpired);
+  const canCreateQr = !isBankTransfer && Boolean(pack) && topupTermsAccepted && !busy && (!waitingPay || qrExpired);
 
   return (
     <div className="topup-page">
@@ -596,16 +598,71 @@ export function TopupPage() {
             <p className="muted topup-balance-line" style={{ marginBottom: 12 }}>
               <span>ยอดตอนนี้</span>
               <CoinAmount value={balance} size={16} />
-              {omisePath ? <span> · PromptPay ผ่าน Omise</span> : <span> · ไม่มีการเรียกเก็บเงินจริง</span>}
+              {isBankTransfer
+                ? <span> · โอนผ่านธนาคาร · เตรียมเชื่อมต่อ Payso</span>
+                : omisePath ? <span> · PromptPay ผ่าน Omise</span> : <span> · ไม่มีการเรียกเก็บเงินจริง</span>}
             </p>
-            <div className="topup-channel" aria-label="ช่องทางเติมเงิน PromptPay">
-              <img src="/brand/promptpay-mark.svg" alt="พร้อมเพย์ PromptPay" width={156} height={48} />
-              <div>
-                <strong>ช่องทางเติมเงิน: พร้อมเพย์</strong>
-                <p>{omisePath ? 'ชำระผ่าน QR ด้วยแอปธนาคาร' : 'ตัวอย่างช่องทาง · โหมดนี้ยังไม่ตัดเงินจริง'}</p>
-              </div>
+            <div
+              role="group"
+              aria-label="เลือกช่องทางเติมเงิน"
+              style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 260px), 1fr))', gap: 10, padding: '0 16px 12px' }}
+            >
+              <button
+                type="button"
+                className="topup-channel"
+                aria-pressed={paymentChannel === 'promptpay'}
+                onClick={() => setPaymentChannel('promptpay')}
+                style={{
+                  width: '100%', margin: 0, minHeight: 84, cursor: 'pointer', textAlign: 'left', font: 'inherit',
+                  borderColor: paymentChannel === 'promptpay' ? 'var(--primary)' : 'var(--line)',
+                  boxShadow: paymentChannel === 'promptpay' ? '0 0 0 2px color-mix(in srgb, var(--primary) 18%, transparent)' : undefined,
+                }}
+              >
+                <img src="/brand/promptpay-mark.svg" alt="พร้อมเพย์ PromptPay" width={132} height={42} />
+                <span>
+                  <strong>พร้อมเพย์</strong>
+                  <p>{omisePath ? 'สแกน QR ผ่าน Omise · Gold เข้าอัตโนมัติ' : 'ตัวอย่างช่องทาง · ยังไม่ตัดเงินจริง'}</p>
+                </span>
+              </button>
+              <button
+                type="button"
+                className="topup-channel"
+                aria-pressed={paymentChannel === 'bank'}
+                disabled={Boolean(live && !qrExpired)}
+                onClick={() => setPaymentChannel('bank')}
+                style={{
+                  width: '100%', margin: 0, minHeight: 84, cursor: live && !qrExpired ? 'not-allowed' : 'pointer',
+                  textAlign: 'left', font: 'inherit', opacity: live && !qrExpired ? 0.62 : 1,
+                  borderColor: paymentChannel === 'bank' ? 'var(--primary)' : 'var(--line)',
+                  boxShadow: paymentChannel === 'bank' ? '0 0 0 2px color-mix(in srgb, var(--primary) 18%, transparent)' : undefined,
+                }}
+              >
+                <span aria-hidden="true" style={{ display: 'flex', flex: '0 0 132px', flexWrap: 'wrap', alignContent: 'center', justifyContent: 'center', gap: 5 }}>
+                  {[
+                    ['bangkok', 'ธนาคารกรุงเทพ'],
+                    ['kasikorn', 'ธนาคารกสิกรไทย'],
+                    ['scb', 'ธนาคารไทยพาณิชย์'],
+                    ['krungthai', 'ธนาคารกรุงไทย'],
+                    ['krungsri', 'ธนาคารกรุงศรีอยุธยา'],
+                    ['ttb', 'ทีเอ็มบีธนชาต'],
+                    ['gsb', 'ธนาคารออมสิน'],
+                    ['baac', 'ธ.ก.ส.'],
+                  ].map(([bank, name]) => (
+                    <img key={bank} src={`/banks/${bank}.png`} alt={name} title={name} width={28} height={28} style={{ width: 28, height: 28, objectFit: 'contain', borderRadius: 7, background: '#fff', padding: 2 }} />
+                  ))}
+                </span>
+                <span>
+                  <strong>โอนผ่านธนาคาร</strong>
+                  <p>เตรียมเชื่อมต่อ Payso · สำหรับทำคู่มือ</p>
+                </span>
+              </button>
             </div>
-            {omisePath ? (
+            {isBankTransfer ? (
+              <div className="notice" style={{ margin: '0 16px 12px' }}>
+                <strong>ช่องทางโอนธนาคารกำลังเตรียมเชื่อมต่อ Payso</strong>
+                <p className="muted" style={{ margin: '4px 0 0' }}>ขณะนี้แสดงตัวเลือกและไอคอนสำหรับจัดทำคู่มือเท่านั้น ยังไม่สามารถรับชำระหรือเติม Gold ผ่านช่องทางนี้ได้</p>
+              </div>
+            ) : omisePath ? (
               <MockBanner>
                 สแกน QR PromptPay ด้วยแอปธนาคาร · ระบบเข้า Gold อัตโนมัติหลังชำระสำเร็จ ·{' '}
                 <Link to="/legal/coins">นโยบายเหรียญ</Link>
@@ -894,7 +951,11 @@ export function TopupPage() {
                 </div>
               </div>
               <div className="pay-bar">
-                {omisePath ? (
+                {isBankTransfer ? (
+                  <button type="button" className="btn btn-coin btn-block" disabled>
+                    โอนผ่านธนาคาร · กำลังเตรียมเชื่อมต่อ Payso
+                  </button>
+                ) : omisePath ? (
                   <button
                     type="button"
                     className="btn btn-coin btn-block"
