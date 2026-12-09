@@ -58,11 +58,17 @@ function fakeQr(seed: string): string {
 /** ค่า selected ของการ์ด "กำหนดยอดเอง" (ไม่ใช่ id ในฐานข้อมูล) */
 const CUSTOM_SELECT = '__custom__';
 
+/** Payso bank-transfer preview terms agreed for the planned channel. */
+const BANK_TOPUP_FIXED_MIN_THB = 50;
+const BANK_TOPUP_CUSTOM_MIN_THB = 100;
+const BANK_TOPUP_MAX_THB = 30000;
+const BANK_TOPUP_SMALL_ORDER_FEE_GOLD = 5;
+
 /** คืนจำนวนบาทเต็มที่อยู่ในช่วงที่เติมได้ ไม่ก็ null */
-function parseCustomAmount(raw: string): number | null {
+function parseCustomAmount(raw: string, min: number, max: number): number | null {
   if (!/^\d+$/.test(raw)) return null;
   const n = Number(raw);
-  return n >= CUSTOM_TOPUP_MIN_THB && n <= CUSTOM_TOPUP_MAX_THB ? n : null;
+  return n >= min && n <= max ? n : null;
 }
 
 type LiveCharge = {
@@ -318,7 +324,10 @@ export function TopupPage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps -- restore once per session user
   }, [authLoading, user, omisePath]);
 
-  const customThb = parseCustomAmount(customAmount);
+  const isBankTransfer = paymentChannel === 'bank';
+  const customMinThb = isBankTransfer ? BANK_TOPUP_CUSTOM_MIN_THB : CUSTOM_TOPUP_MIN_THB;
+  const customMaxThb = isBankTransfer ? BANK_TOPUP_MAX_THB : CUSTOM_TOPUP_MAX_THB;
+  const customThb = parseCustomAmount(customAmount, customMinThb, customMaxThb);
   const customPack: CoinPack | null = customThb == null ? null : ({
     id: CUSTOM_TOPUP_PACK_ID,
     name: 'เติมตามจำนวน',
@@ -333,6 +342,14 @@ export function TopupPage() {
   const pack = selected === CUSTOM_SELECT
     ? (customPack ?? undefined)
     : packs.find((p) => p.id === selected);
+  const visiblePacks = isBankTransfer
+    ? packs.filter((p) => p.amount_thb >= BANK_TOPUP_FIXED_MIN_THB)
+    : packs;
+  const shownCoins = (selectedPack: CoinPack) => isBankTransfer
+    ? selectedPack.amount_thb < 100
+      ? Math.max(0, selectedPack.amount_thb - BANK_TOPUP_SMALL_ORDER_FEE_GOLD)
+      : selectedPack.amount_thb
+    : selectedPack.coins;
   const mockQr = pack && mockPath ? fakeQr(`${ref}-${pack.amount_thb}`) : '';
 
   function onSlip(file: File | undefined) {
@@ -573,7 +590,6 @@ export function TopupPage() {
   }
   if (!user) return null;
 
-  const isBankTransfer = paymentChannel === 'bank';
   const showQr = !isBankTransfer && (omisePath ? live : (pack && mockPath));
   const qrSrc = omisePath ? (live?.qrImage || '') : mockQr;
   const payAmount = omisePath ? (live?.amountThb ?? pack?.amount_thb) : pack?.amount_thb;
@@ -628,7 +644,13 @@ export function TopupPage() {
                 className="topup-channel"
                 aria-pressed={paymentChannel === 'bank'}
                 disabled={Boolean(live && !qrExpired)}
-                onClick={() => setPaymentChannel('bank')}
+                onClick={() => {
+                  setPaymentChannel('bank');
+                  const eligiblePacks = packs.filter((p) => p.amount_thb >= BANK_TOPUP_FIXED_MIN_THB);
+                  if (selected !== CUSTOM_SELECT && !eligiblePacks.some((p) => p.id === selected)) {
+                    setSelected(eligiblePacks.find((p) => p.amount_thb === BANK_TOPUP_FIXED_MIN_THB)?.id ?? eligiblePacks[0]?.id ?? '');
+                  }
+                }}
                 style={{
                   width: '100%', margin: 0, minHeight: 84, cursor: live && !qrExpired ? 'not-allowed' : 'pointer',
                   textAlign: 'left', font: 'inherit', opacity: live && !qrExpired ? 0.62 : 1,
@@ -691,7 +713,7 @@ export function TopupPage() {
           ) : (
             <>
               <div className="pack-grid">
-                {packs.map((pk) => (
+                {visiblePacks.map((pk) => (
                   <button
                     key={pk.id}
                     type="button"
@@ -711,7 +733,7 @@ export function TopupPage() {
                     <div className="pack-copy">
                       <div className="pack-name">{pk.name || 'แพ็กเติม'}</div>
                       <div className="amt">
-                        <CoinAmount value={pk.coins} size={22} />
+                        <CoinAmount value={shownCoins(pk)} size={22} />
                       </div>
                       {pk.bonus_coins > 0 && (pk.bonus_eligible !== false) && (
                         <div className="bonus pack-bonus-row">
@@ -733,7 +755,7 @@ export function TopupPage() {
                     <div className="baht">{pk.amount_thb.toLocaleString('th-TH')} บาท</div>
                   </button>
                 ))}
-                {omisePath && (
+                {(omisePath || isBankTransfer) && (
                   <button
                     type="button"
                     className={`pack${selected === CUSTOM_SELECT ? ' on' : ''}`}
@@ -757,18 +779,18 @@ export function TopupPage() {
                     <div className="baht">
                       {customThb != null
                         ? `${customThb.toLocaleString('th-TH')} บาท`
-                        : `${CUSTOM_TOPUP_MIN_THB.toLocaleString('th-TH')}–${CUSTOM_TOPUP_MAX_THB.toLocaleString('th-TH')} บาท`}
+                        : `${customMinThb.toLocaleString('th-TH')}–${customMaxThb.toLocaleString('th-TH')} บาท`}
                     </div>
                   </button>
                 )}
               </div>
-              {omisePath && selected === CUSTOM_SELECT && (
+              {(omisePath || isBankTransfer) && selected === CUSTOM_SELECT && (
                 <div style={{ maxWidth: 520, margin: '12px auto 0', display: 'grid', gap: 6 }}>
                   <TextInput
                     id="topup-custom-amount"
                     inputMode="numeric"
                     value={customAmount}
-                    placeholder={`ใส่จำนวนบาท ${CUSTOM_TOPUP_MIN_THB}–${CUSTOM_TOPUP_MAX_THB.toLocaleString('th-TH')}`}
+                    placeholder={`ใส่จำนวนบาท ${customMinThb}–${customMaxThb.toLocaleString('th-TH')}`}
                     maxLength={5}
                     disabled={(waitingPay && !qrExpired) || busy}
                     aria-label="จำนวนเงินที่ต้องการเติม (บาท)"
@@ -779,17 +801,21 @@ export function TopupPage() {
                     }}
                   />
                   <p className="fine-print" style={{ margin: 0 }}>
-                    1 บาท = 1 Gold · ไม่มีโบนัสแพ็ก · ยอดนับเข้าหลอดโบนัสเติมเหมือนแพ็กปกติ
+                    {isBankTransfer
+                      ? 'ช่องทางธนาคาร (Payso): ยอดกรอกเอง 100–30,000 บาท ได้ Gold เท่ากับยอดที่ชำระ · ยังเป็นตัวอย่างสำหรับคู่มือ'
+                      : '1 บาท = 1 Gold · ไม่มีโบนัสแพ็ก · ยอดนับเข้าหลอดโบนัสเติมเหมือนแพ็กปกติ'}
                   </p>
                   {customAmount !== '' && customThb == null && (
                     <p className="fine-print" style={{ margin: 0 }}>
-                      กรอกเป็นจำนวนเต็ม {CUSTOM_TOPUP_MIN_THB}–{CUSTOM_TOPUP_MAX_THB.toLocaleString('th-TH')} บาท
+                      กรอกเป็นจำนวนเต็ม {customMinThb}–{customMaxThb.toLocaleString('th-TH')} บาท
                     </p>
                   )}
                 </div>
               )}
               <p className="fine-print">
-                ค่าที่แสดงมาจาก CMS · ยอดฐานนับเข้าหลอดโบนัส · โบนัสแพ็กเครดิตแยก (ไม่นับหลอด)
+                {isBankTransfer
+                  ? 'ช่องทางธนาคาร: แพ็ก 50–99 บาทหัก 5 Gold ต่อรายการ (50 บาทได้ 45 Gold) · แพ็ก 100 บาทขึ้นไปได้ Gold เท่ากับยอดชำระ · ยังไม่เปิดรับเงินจริง'
+                  : 'ค่าที่แสดงมาจาก CMS · ยอดฐานนับเข้าหลอดโบนัส · โบนัสแพ็กเครดิตแยก (ไม่นับหลอด)'}
               </p>
 
               {showQr && pack && (
@@ -994,3 +1020,4 @@ export function TopupPage() {
     </div>
   );
 }
+
