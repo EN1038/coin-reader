@@ -639,16 +639,18 @@ export function TopupPage() {
               >
                 <span aria-hidden="true" style={{ display: 'flex', flex: '0 0 132px', flexWrap: 'wrap', alignContent: 'center', justifyContent: 'center', gap: 5 }}>
                   {[
-                    ['bangkok', 'ธนาคารกรุงเทพ'],
-                    ['kasikorn', 'ธนาคารกสิกรไทย'],
-                    ['scb', 'ธนาคารไทยพาณิชย์'],
-                    ['krungthai', 'ธนาคารกรุงไทย'],
-                    ['krungsri', 'ธนาคารกรุงศรีอยุธยา'],
-                    ['ttb', 'ทีเอ็มบีธนชาต'],
-                    ['gsb', 'ธนาคารออมสิน'],
-                    ['baac', 'ธ.ก.ส.'],
-                  ].map(([bank, name]) => (
-                    <img key={bank} src={`/banks/${bank}.png`} alt={name} title={name} width={28} height={28} style={{ width: 28, height: 28, objectFit: 'contain', borderRadius: 7, background: '#fff', padding: 2 }} />
+                    ['BBL', 'ธนาคารกรุงเทพ', '#0b5aa5', '#eaf3fc'],
+                    ['KBANK', 'ธนาคารกสิกรไทย', '#16864a', '#e9f7ef'],
+                    ['SCB', 'ธนาคารไทยพาณิชย์', '#6c2a87', '#f4ebf7'],
+                    ['KTB', 'ธนาคารกรุงไทย', '#1686c8', '#eaf6fc'],
+                    ['BAY', 'ธนาคารกรุงศรีอยุธยา', '#8a6d00', '#fff8d7'],
+                    ['ttb', 'ทีเอ็มบีธนชาต', '#2873a7', '#eaf3f8'],
+                    ['GSB', 'ธนาคารออมสิน', '#a63783', '#f8edf5'],
+                    ['BAAC', 'ธนาคารเพื่อการเกษตรและสหกรณ์การเกษตร', '#348548', '#edf7ef'],
+                  ].map(([code, name, color, background]) => (
+                    <span key={code} title={name} style={{ width: 30, height: 30, display: 'grid', placeItems: 'center', borderRadius: 8, background, color, fontSize: code.length > 3 ? 7 : 9, fontWeight: 800, letterSpacing: '-0.03em', lineHeight: 1 }}>
+                      {code}
+                    </span>
                   ))}
                 </span>
                 <span>
