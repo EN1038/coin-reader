@@ -618,7 +618,7 @@ export function TopupPage() {
                   boxShadow: paymentChannel === 'promptpay' ? '0 0 0 2px color-mix(in srgb, var(--primary) 18%, transparent)' : undefined,
                 }}
               >
-                <img src="/brand/promptpay-mark.svg" alt="พร้อมเพย์ PromptPay" width={132} height={42} />
+                <img src="/brand/promptpay-oip.webp" alt="พร้อมเพย์ PromptPay" width={132} height={42} style={{ width: 132, height: "auto" }} />
                 <span>
                   <strong>พร้อมเพย์</strong>
                   <p>{omisePath ? 'สแกน QR ผ่าน Omise · Gold เข้าอัตโนมัติ' : 'ตัวอย่างช่องทาง · ยังไม่ตัดเงินจริง'}</p>
@@ -639,17 +639,17 @@ export function TopupPage() {
               >
                 <span aria-hidden="true" style={{ display: 'flex', flex: '0 0 132px', flexWrap: 'wrap', alignContent: 'center', justifyContent: 'center', gap: 5 }}>
                   {[
-                    ['BBL', 'ธนาคารกรุงเทพ', '#0b5aa5', '#eaf3fc'],
-                    ['KBANK', 'ธนาคารกสิกรไทย', '#16864a', '#e9f7ef'],
-                    ['SCB', 'ธนาคารไทยพาณิชย์', '#6c2a87', '#f4ebf7'],
-                    ['KTB', 'ธนาคารกรุงไทย', '#1686c8', '#eaf6fc'],
-                    ['BAY', 'ธนาคารกรุงศรีอยุธยา', '#8a6d00', '#fff8d7'],
-                    ['ttb', 'ทีเอ็มบีธนชาต', '#2873a7', '#eaf3f8'],
-                    ['GSB', 'ธนาคารออมสิน', '#a63783', '#f8edf5'],
-                    ['BAAC', 'ธนาคารเพื่อการเกษตรและสหกรณ์การเกษตร', '#348548', '#edf7ef'],
-                  ].map(([code, name, color, background]) => (
-                    <span key={code} title={name} style={{ width: 30, height: 30, display: 'grid', placeItems: 'center', borderRadius: 8, background, color, fontSize: code.length > 3 ? 7 : 9, fontWeight: 800, letterSpacing: '-0.03em', lineHeight: 1 }}>
-                      {code}
+                    ['bbl', 'ธนาคารกรุงเทพ', '#1e4598'],
+                    ['kbank', 'ธนาคารกสิกรไทย', '#138f2d'],
+                    ['scb', 'ธนาคารไทยพาณิชย์', '#4e2e7f'],
+                    ['ktb', 'ธนาคารกรุงไทย', '#1ba5e1'],
+                    ['bay', 'ธนาคารกรุงศรีอยุธยา', '#7f6500'],
+                    ['ttb', 'ทีเอ็มบีธนชาต', '#1279be'],
+                    ['gsb', 'ธนาคารออมสิน', '#eb198d'],
+                    ['baac', 'ธนาคารเพื่อการเกษตรและสหกรณ์การเกษตร', '#4b9b1d'],
+                  ].map(([bank, name, color]) => (
+                    <span key={bank} title={name} style={{ width: 30, height: 30, display: 'grid', placeItems: 'center', borderRadius: 8, background: color, overflow: 'hidden', flex: '0 0 auto' }}>
+                      <img src={`/banks/brand/${bank}.svg`} alt="" width={20} height={20} style={{ width: 20, height: 20, objectFit: 'contain' }} />
                     </span>
                   ))}
                 </span>
