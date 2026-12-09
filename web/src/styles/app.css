@@ -8302,5 +8302,5 @@ a.ww-ov-buyer:focus-visible{
 .slip-selected{display:grid;justify-items:center;gap:8px;padding:12px}
 .slip-selected .slip-preview{max-width:min(100%,360px);max-height:220px;margin:0;object-fit:contain}
 .slip-selected-name{max-width:100%;overflow-wrap:anywhere;color:var(--muted);font-size:13px}
-.slip-remove{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--danger);font:inherit;cursor:pointer}
+.slip-remove{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--danger);font:inherit;cursor:pointer}
 .slip-remove:focus-visible{outline:2px solid var(--primary);outline-offset:3px}
