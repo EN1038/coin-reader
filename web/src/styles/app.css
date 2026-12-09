@@ -5613,6 +5613,11 @@ html[data-theme='dark'] .cm-detail-stars .ic-star-off,
 .qr-card .qr-save-btn{display:inline-flex;align-items:center;gap:6px;margin:10px auto 4px}
 .slip-drop{display:block;margin-top:12px;padding:14px;border:1px dashed var(--line);border-radius:12px;cursor:pointer}
 .slip-drop input{display:block;margin-top:8px;max-width:100%}
+.slip-dropzone{display:grid;justify-items:center;gap:8px;min-height:132px;text-align:center;transition:border-color .16s ease,background .16s ease}
+.slip-dropzone.is-dragging{border-color:var(--primary);background:rgba(59,130,246,.08)}
+.slip-dropzone .slip-drop-label{display:flex;align-items:center;justify-content:center;gap:8px}
+.slip-drop-action{border:0;padding:0;background:transparent;color:var(--primary);font:inherit;font-weight:700;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.slip-drop-hint{font-size:12px;color:var(--muted)}
 .slip-preview{max-height:160px;margin:8px auto;border-radius:8px}
 .slip-drop-label{display:inline-flex;align-items:center;gap:8px;max-width:100%}
 .slip-drop-label > span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

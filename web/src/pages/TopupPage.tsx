@@ -108,6 +108,8 @@ export function TopupPage() {
   const [evBusy, setEvBusy] = useState(false);
   const [evSent, setEvSent] = useState(0);
   const [evInputKey, setEvInputKey] = useState(0);
+  const [evDragging, setEvDragging] = useState(false);
+  const evInputRef = useRef<HTMLInputElement | null>(null);
   const [ref] = useState(() => `SM${Date.now().toString().slice(-8)}`);
   const pollTimerRef = useRef<number | null>(null);
   const pollFailRef = useRef(0);
@@ -921,18 +923,49 @@ export function TopupPage() {
                   )}
                   {omisePath && live && (
                     <div className="slip-evidence" id="topup-slip-evidence">
-                      <label className="slip-drop">
+                      <div
+                        className={`slip-drop slip-dropzone${evDragging ? ' is-dragging' : ''}`}
+                        onClick={(e) => {
+                          if (!(e.target as HTMLElement).closest('button') && e.target !== evInputRef.current) evInputRef.current?.click();
+                        }}
+                        onDragOver={(e) => {
+                          e.preventDefault();
+                          setEvDragging(true);
+                        }}
+                        onDragLeave={() => setEvDragging(false)}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          setEvDragging(false);
+                          const file = e.dataTransfer.files.item(0);
+                          if (!file) return;
+                          if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+                            notifyCode('UPL-002');
+                            return;
+                          }
+                          pickEvidence(file);
+                        }}
+                      >
                         <span className="slip-drop-label">
-                          <IconUpload size={18} />
+                          <IconUpload size={20} />
                           <span>{evFile ? evFile.name : 'เลือกรูปสลิป (JPEG / PNG / WebP)'}</span>
                         </span>
+                        <button
+                          type="button"
+                          className="slip-drop-action"
+                          onClick={() => evInputRef.current?.click()}
+                        >
+                          {evFile ? 'เปลี่ยนรูปสลิป' : 'คลิกเพื่อเลือกไฟล์'}
+                        </button>
+                        <span className="slip-drop-hint">หรือลากไฟล์มาวางตรงนี้</span>
                         <input
+                          ref={evInputRef}
                           key={evInputKey}
                           type="file"
                           accept="image/jpeg,image/png,image/webp"
                           onChange={(e) => pickEvidence(e.target.files?.[0])}
+                          hidden
                         />
-                      </label>
+                      </div>
                       {evPreview && <img className="slip-preview" src={evPreview} alt="ตัวอย่างสลิปที่เลือก" />}
                       <TextInput
                         value={evNote}
