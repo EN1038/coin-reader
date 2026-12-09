@@ -382,11 +382,24 @@ export function TopupPage() {
     try {
       const blob = await prepareSlipImage(evFile);
       await api.submitTopupSlip({ payment_id: live.paymentId, file: blob, note: evNote });
+      const charge = encodeURIComponent(live.chargeId || live.paymentId.slice(0, 8));
+      const paymentStatus = await syncOmisePayment(live.paymentId, { maxAttempts: 2 }).catch(() => null);
+      if (paymentStatus?.status === 'successful') {
+        stopPoll();
+        clearPendingOmiseTopup();
+        setBalance(paymentStatus.balance);
+        await reloadCycle();
+        nav(`/wallet/pay/success?charge=${charge}`, {
+          replace: true,
+          state: { coins: live.coins + live.bonusCoins, balance: paymentStatus.balance },
+        });
+        return;
+      }
       setEvSent((n) => n + 1);
       pickEvidence(undefined);
       setEvNote('');
       setEvInputKey((k) => k + 1);
-      toast.ok('ส่งสลิปแล้ว ทีมงานจะตรวจสอบให้ หากชำระสำเร็จ Gold จะเข้าอัตโนมัติ');
+      nav(`/wallet/pay/submitted?charge=${charge}`, { replace: true, state: { slipSubmitted: true } });
     } catch (e) {
       notifyError(e, { scope: 'topup' });
     } finally {
@@ -616,9 +629,6 @@ export function TopupPage() {
             <p className="muted topup-balance-line" style={{ marginBottom: 12 }}>
               <span>ยอดตอนนี้</span>
               <CoinAmount value={balance} size={16} />
-              {isBankTransfer
-                ? <span> · โอนผ่านธนาคาร</span>
-                : omisePath ? <span> · PromptPay ผ่าน Omise</span> : <span> · ไม่มีการเรียกเก็บเงินจริง</span>}
             </p>
             <div
               role="group"
@@ -910,7 +920,7 @@ export function TopupPage() {
                     </>
                   )}
                   {omisePath && live && (
-                    <div className="slip-evidence">
+                    <div className="slip-evidence" id="topup-slip-evidence">
                       <label className="slip-drop">
                         <span className="slip-drop-label">
                           <IconUpload size={18} />
@@ -983,13 +993,20 @@ export function TopupPage() {
                   <button
                     type="button"
                     className="btn btn-coin btn-block"
-                    disabled={!canCreateQr}
-                    onClick={() => { void startOmise(); }}
+                    disabled={waitingPay && !qrExpired ? evBusy : !canCreateQr}
+                    onClick={() => {
+                      if (waitingPay && !qrExpired && live) {
+                        document.getElementById('topup-slip-evidence')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                        if (evFile) void sendEvidence();
+                        return;
+                      }
+                      void startOmise();
+                    }}
                   >
                     {busy
                       ? 'กำลังสร้าง QR…'
                       : waitingPay && !qrExpired
-                        ? 'รอชำระเงิน…'
+                        ? 'ส่งสลิป'
                         : !pack
                           ? (selected === CUSTOM_SELECT ? 'ระบุยอดที่ต้องการ' : 'เลือกแพ็ก')
                           : qrExpired || live
@@ -1018,4 +1035,5 @@ export function TopupPage() {
     </div>
   );
 }
+
 
