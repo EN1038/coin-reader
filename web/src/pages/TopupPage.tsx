@@ -946,7 +946,7 @@ export function TopupPage() {
                         }}
                       >
                         <span className="slip-drop-label">
-                          <IconUpload size={20} />
+                          <span className="slip-drop-icon"><IconUpload size={24} /></span>
                           <span>{evFile ? evFile.name : 'เลือกรูปสลิป (JPEG / PNG / WebP)'}</span>
                         </span>
                         <button
