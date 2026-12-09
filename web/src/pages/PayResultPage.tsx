@@ -13,6 +13,7 @@ import { describeOmiseFailure, ERRORS, mapOmiseFailure, type ErrorCode } from '.
 type ViewState =
   | { kind: 'loading' }
   | { kind: 'checking' }
+  | { kind: 'submitted'; reference: string }
   | { kind: 'success'; coins: number; balance: number }
   | { kind: 'fail'; message: string }
   | { kind: 'pending' };
@@ -22,15 +23,16 @@ export function PayResultPage() {
   const nav = useNavigate();
   const [search] = useSearchParams();
   const loc = useLocation() as {
-    state?: { coins?: number; balance?: number; message?: string; failure_code?: string; code?: string };
+    state?: { coins?: number; balance?: number; message?: string; failure_code?: string; code?: string; slipSubmitted?: boolean };
   };
-  const routeStatus = status === 'success' || status === 'fail' || status === 'pending' ? status : 'pending';
+  const routeStatus = status === 'success' || status === 'fail' || status === 'pending' || status === 'submitted' ? status : 'pending';
   const charge = String(search.get('charge') || '').trim();
 
   const [view, setView] = useState<ViewState>({ kind: 'loading' });
 
   useEffect(() => {
     let cancelled = false;
+    let pollTimer: number | undefined;
 
     async function run() {
       // Fail page: map Omise codes; charge optional
@@ -39,6 +41,36 @@ export function PayResultPage() {
         const code: ErrorCode = fromState && fromState in ERRORS ? (fromState as ErrorCode) : mapOmiseFailure(loc.state?.failure_code || '');
         const message = `${ERRORS[code].th} (${code})`;
         if (!cancelled) setView({ kind: 'fail', message });
+        return;
+      }
+
+      if (routeStatus === 'submitted') {
+        if (!loc.state?.slipSubmitted) {
+          nav('/wallet/topup', { replace: true });
+          return;
+        }
+        setView({ kind: 'submitted', reference: charge });
+        if (!charge || charge.length < 8) return;
+        const started = Date.now();
+        const checkPayment = async () => {
+          try {
+            const st = await getOmisePaymentStatusByCharge(charge);
+            if (cancelled) return;
+            if (st.status === 'successful' && st.owned !== false) {
+              const coins = Number(st.coins || 0) + Number(st.bonus_coins || 0);
+              setView({ kind: 'success', coins, balance: Number(st.balance || 0) });
+              return;
+            }
+            if (Date.now() - started < 15 * 60 * 1000 && st.status !== 'failed' && st.status !== 'expired') {
+              pollTimer = window.setTimeout(() => { void checkPayment(); }, 4000);
+            }
+          } catch {
+            if (!cancelled && Date.now() - started < 15 * 60 * 1000) {
+              pollTimer = window.setTimeout(() => { void checkPayment(); }, 4000);
+            }
+          }
+        };
+        void checkPayment();
         return;
       }
 
@@ -89,6 +121,7 @@ export function PayResultPage() {
     void run();
     return () => {
       cancelled = true;
+      if (pollTimer !== undefined) window.clearTimeout(pollTimer);
     };
   }, [routeStatus, charge, loc.state, nav]);
 
@@ -103,6 +136,8 @@ export function PayResultPage() {
         ? 'ชำระไม่สำเร็จ'
         : view.kind === 'checking'
           ? 'กำลังตรวจสอบ'
+        : view.kind === 'submitted'
+          ? 'ส่งสลิปเรียบร้อย'
           : 'รอการยืนยัน';
   const color =
     view.kind === 'success'
@@ -134,6 +169,15 @@ export function PayResultPage() {
           {view.kind === 'checking' && (
             <p className="muted mt-3">กำลังตรวจสอบสถานะการชำระกับระบบ…</p>
           )}
+          {view.kind === 'submitted' && (
+            <p className="muted mt-3" style={{ lineHeight: 1.7 }}>
+              ได้รับสลิปแล้ว ระบบกำลังตรวจสอบการชำระเงิน
+              <br />
+              เมื่อผู้ให้บริการยืนยันยอดแล้ว Gold จะเข้าโดยอัตโนมัติ
+              <br />
+              รหัสอ้างอิง {view.reference}
+            </p>
+          )}
           {view.kind === 'pending' && (
             <p className="muted mt-3">รอการยืนยันการชำระ กรุณารอสักครู่</p>
           )}
@@ -158,8 +202,15 @@ export function PayResultPage() {
           {(view.kind === 'pending' || view.kind === 'checking') && (
             <Link to="/wallet" className="btn btn-ghost btn-block">ไปกระเป๋า</Link>
           )}
+          {view.kind === 'submitted' && (
+            <>
+              <Link to={`/help/report?topic=topup&reference=${encodeURIComponent(view.reference)}`} className="btn btn-primary btn-block">ติดต่อเจ้าหน้าที่</Link>
+              <Link to="/wallet" className="btn btn-ghost btn-block">กลับไปกระเป๋า</Link>
+            </>
+          )}
         </div>
       </div>
     </>
   );
 }
+
