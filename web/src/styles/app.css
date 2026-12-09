@@ -5618,8 +5618,6 @@ html[data-theme='dark'] .cm-detail-stars .ic-star-off,
 .slip-dropzone:hover,.slip-dropzone.is-dragging{border-color:var(--primary);background:rgba(59,130,246,.09)}
 .slip-dropzone .slip-drop-label{display:grid;justify-items:center;gap:10px}
 .slip-drop-icon{display:grid;place-items:center;width:52px;height:52px;border:1px dashed var(--primary);border-radius:15px;color:var(--primary);background:rgba(59,130,246,.07)}
-.slip-drop-action:focus-visible{outline:2px solid var(--primary);outline-offset:4px;border-radius:4px}
-.slip-drop-action{border:0;padding:0;background:transparent;color:var(--primary);font:inherit;font-weight:700;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .slip-drop-hint{font-size:12px;color:var(--muted)}
 .slip-preview{max-height:160px;margin:8px auto;border-radius:8px}
 .slip-drop-label{display:inline-flex;align-items:center;gap:8px;max-width:100%}
