@@ -621,7 +621,6 @@ export function TopupPage() {
                 <img src="/brand/promptpay-oip.webp" alt="พร้อมเพย์ PromptPay" width={132} height={42} style={{ width: 132, height: "auto" }} />
                 <span>
                   <strong>พร้อมเพย์</strong>
-                  <p>{omisePath ? 'สแกน QR ผ่าน Omise · Gold เข้าอัตโนมัติ' : 'ตัวอย่างช่องทาง · ยังไม่ตัดเงินจริง'}</p>
                 </span>
               </button>
               <button
@@ -655,7 +654,6 @@ export function TopupPage() {
                 </span>
                 <span>
                   <strong>โอนผ่านธนาคาร</strong>
-                  <p>เตรียมเชื่อมต่อ Payso · สำหรับทำคู่มือ</p>
                 </span>
               </button>
             </div>
