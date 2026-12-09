@@ -5,6 +5,7 @@ import { BrandMascot } from '../components/BrandAssets';
 import { CoinAmount } from '../components/CoinAmount';
 import { PageLoading } from '../components/PageLoading';
 import { IconCheck, IconX } from '../components/icons';
+import { useSiteContactLinks } from '../lib/useSiteContactLinks';
 import {
   getOmisePaymentStatusByCharge,
 } from '../lib/omiseTopup';
@@ -22,6 +23,8 @@ export function PayResultPage() {
   const { status } = useParams<{ status: string }>();
   const nav = useNavigate();
   const [search] = useSearchParams();
+  const contactLinks = useSiteContactLinks();
+  const lineSupportUrl = contactLinks?.line.trim() ?? '';
   const loc = useLocation() as {
     state?: { coins?: number; balance?: number; message?: string; failure_code?: string; code?: string; slipSubmitted?: boolean };
   };
@@ -171,11 +174,11 @@ export function PayResultPage() {
           )}
           {view.kind === 'submitted' && (
             <p className="muted mt-3" style={{ lineHeight: 1.7 }}>
-              ได้รับสลิปแล้ว ระบบกำลังตรวจสอบการชำระเงิน
+              ได้รับสลิปเรียบร้อยแล้ว ระบบกำลังตรวจสอบการชำระเงิน
               <br />
-              เมื่อผู้ให้บริการยืนยันยอดแล้ว Gold จะเข้าโดยอัตโนมัติ
+              เมื่อยืนยันยอดแล้ว ระบบจะเติม Gold ให้อัตโนมัติ
               <br />
-              รหัสอ้างอิง {view.reference}
+              หาก Gold ไม่เข้า กรุณาติดต่อเจ้าหน้าที่พร้อมแจ้งรหัสอ้างอิง {view.reference}
             </p>
           )}
           {view.kind === 'pending' && (
@@ -204,7 +207,15 @@ export function PayResultPage() {
           )}
           {view.kind === 'submitted' && (
             <>
-              <Link to={`/help/report?topic=topup&reference=${encodeURIComponent(view.reference)}`} className="btn btn-primary btn-block">ติดต่อเจ้าหน้าที่</Link>
+              {lineSupportUrl ? (
+                <a href={lineSupportUrl} target="_blank" rel="noopener noreferrer" className="btn btn-primary btn-block">
+                  แชทกับเจ้าหน้าที่ทาง LINE
+                </a>
+              ) : (
+                <Link to={`/help/report?topic=topup&reference=${encodeURIComponent(view.reference)}`} className="btn btn-primary btn-block">
+                  ติดต่อเจ้าหน้าที่
+                </Link>
+              )}
               <Link to="/wallet" className="btn btn-ghost btn-block">กลับไปกระเป๋า</Link>
             </>
           )}
