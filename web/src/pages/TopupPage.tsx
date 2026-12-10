@@ -55,6 +55,7 @@ function fakeQr(seed: string): string {
 }
 
 /** ค่า selected ของการ์ด "กำหนดยอดเอง" (ไม่ใช่ id ในฐานข้อมูล) */
+const TOPUP_MAINTENANCE = true;
 const CUSTOM_SELECT = '__custom__';
 
 /** คืนจำนวนบาทเต็มที่อยู่ในช่วงที่เติมได้ ไม่ก็ null */
@@ -188,6 +189,10 @@ export function TopupPage() {
       nav('/auth/login?next=/wallet/topup');
       return;
     }
+    if (TOPUP_MAINTENANCE) {
+      setPacksLoaded(true);
+      return;
+    }
     let cancelled = false;
     void reloadCycle();
 
@@ -216,7 +221,7 @@ export function TopupPage() {
 
   // Restore pending charge from sessionStorage (never auto-create a new charge)
   useEffect(() => {
-    if (authLoading || !user || !omisePath || restoredRef.current) return;
+    if (TOPUP_MAINTENANCE || authLoading || !user || !omisePath || restoredRef.current) return;
     restoredRef.current = true;
     const pending = loadPendingOmiseTopup();
     if (!pending?.paymentId) return;
@@ -371,6 +376,10 @@ export function TopupPage() {
   }
 
   async function sendEvidence() {
+    if (TOPUP_MAINTENANCE) {
+      toast.error('ระบบเติมเงินอยู่ระหว่างการปรับปรุง');
+      return;
+    }
     if (!live || evBusy) return;
     if (!evFile) {
       notifyCode('PAY-016');
@@ -483,6 +492,10 @@ export function TopupPage() {
   }
 
   async function startOmise() {
+    if (TOPUP_MAINTENANCE) {
+      toast.error('ระบบเติมเงินอยู่ระหว่างการปรับปรุง');
+      return;
+    }
     if (!pack || !omisePath) return;
     if (!topupTermsAccepted) {
       toast.error('กรุณายืนยันข้อตกลงการเติม Gold ก่อนดำเนินการ');
@@ -575,6 +588,10 @@ export function TopupPage() {
   }
 
   async function payMock() {
+    if (TOPUP_MAINTENANCE) {
+      toast.error('ระบบเติมเงินอยู่ระหว่างการปรับปรุง');
+      return;
+    }
     if (!pack || !mockPath) return;
     if (!topupTermsAccepted) {
       toast.error('กรุณายืนยันข้อตกลงการเติม Gold ก่อนดำเนินการ');
@@ -602,10 +619,47 @@ export function TopupPage() {
     }
   }
 
-  if (authLoading || restoring) {
-    return <PageLoading variant="full" label={restoring ? 'กำลังกู้สถานะการชำระ…' : 'กำลังตรวจสอบเซสชัน…'} />;
+  if (authLoading) {
+    return <PageLoading variant="full" label="กำลังตรวจสอบเซสชัน…" />;
   }
   if (!user) return null;
+  if (TOPUP_MAINTENANCE) {
+    return (
+      <div className="topup-page">
+        <Topbar
+          title={(
+            <span className="topup-page-title">
+              <span>เติม</span>
+              <img src={goldIcon} alt="" width={22} height={22} decoding="async" />
+            </span>
+          )}
+          back="/wallet"
+          showCoin={false}
+        />
+        <div className="topup-body">
+          <div className="pad form-narrow">
+            <div className="card center mt-3" role="status" style={{ padding: 28 }}>
+              <div className="pay-status-ic" style={{ color: 'var(--primary)', marginBottom: 8 }}>
+                <IconX size={48} />
+              </div>
+              <h1 style={{ fontSize: 22, color: 'var(--text)', marginBottom: 8 }}>
+                ระบบเติมเงินอยู่ระหว่างการปรับปรุง
+              </h1>
+              <p className="muted mt-3" style={{ lineHeight: 1.7 }}>
+                ขออภัยในความไม่สะดวก ขณะนี้ไม่สามารถสร้างรายการเติมเงินหรือส่งสลิปได้
+                <br />
+                กรุณากลับมาใช้บริการใหม่ภายหลัง
+              </p>
+            </div>
+            <Link to="/wallet" className="btn btn-ghost btn-block mt-3">กลับไปกระเป๋า</Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+  if (restoring) {
+    return <PageLoading variant="full" label="กำลังกู้สถานะการชำระ…" />;
+  }
 
   const showQr = !isBankTransfer && (omisePath ? live : (pack && mockPath));
   const qrSrc = omisePath ? (live?.qrImage || '') : mockQr;
