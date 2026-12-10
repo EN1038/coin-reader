@@ -185,12 +185,12 @@ export function TopupPage() {
 
   useEffect(() => {
     if (authLoading) return;
-    if (!user) {
-      nav('/auth/login?next=/wallet/topup');
-      return;
-    }
     if (TOPUP_MAINTENANCE) {
       setPacksLoaded(true);
+      return;
+    }
+    if (!user) {
+      nav('/auth/login?next=/wallet/topup');
       return;
     }
     let cancelled = false;
@@ -622,7 +622,6 @@ export function TopupPage() {
   if (authLoading) {
     return <PageLoading variant="full" label="กำลังตรวจสอบเซสชัน…" />;
   }
-  if (!user) return null;
   if (TOPUP_MAINTENANCE) {
     return (
       <div className="topup-page">
@@ -657,6 +656,7 @@ export function TopupPage() {
       </div>
     );
   }
+  if (!user) return null;
   if (restoring) {
     return <PageLoading variant="full" label="กำลังกู้สถานะการชำระ…" />;
   }
