@@ -2845,6 +2845,20 @@ export const realApi: CoinReaderApi = {
       active: input.active,
     };
     if (!payload.image_url) throw appErr('UPL-023', 400);
+    // A picked image arrives as a data: URI; store the file in the public `banners` bucket
+    // and keep only its URL in the row (the row is sent to every visitor of the home page).
+    if (payload.image_url.startsWith('data:')) {
+      const blob = await (await fetch(payload.image_url)).blob();
+      const ext = blob.type === 'image/png' ? 'png' : blob.type === 'image/jpeg' ? 'jpg' : 'webp';
+      const path = `hero/${crypto.randomUUID()}.${ext}`;
+      const { error: upErr } = await client.storage.from('banners').upload(path, blob, {
+        upsert: false,
+        contentType: blob.type || 'image/webp',
+        cacheControl: '31536000',
+      });
+      if (upErr) throw toAppError(upErr, { scope: 'upsertBanner.upload' });
+      payload.image_url = client.storage.from('banners').getPublicUrl(path).data.publicUrl;
+    }
 
     if (input.id && input.id !== 'fallback-hero') {
       const { data, error } = await client.from('hero_banners').update(payload).eq('id', input.id).select('*').maybeSingle();
