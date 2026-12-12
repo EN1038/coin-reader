@@ -3466,6 +3466,10 @@ html[data-theme='light'] .writer-register-panel .writer-form-back{
 }
 .admin-search input::placeholder{color:color-mix(in srgb,var(--text-muted) 75%,transparent)}
 .admin-table-card{overflow:auto;padding:16px}
+/* Card hosts dropdowns (PillMenu / DateRangePicker): don't clip them; scroll the table wrapper instead */
+.admin-table-card.has-menus{overflow:visible}
+.admin-table-card.has-menus > .admin-table-toolbar{z-index:5}
+.admin-table-scroll{overflow-x:auto;max-width:100%}
 .admin-table{width:100%;border-collapse:separate;border-spacing:0;font-size:13px}
 .admin-table th,.admin-table td{padding:12px 14px;text-align:left;border-bottom:1px solid var(--line)}
 .admin-table th{

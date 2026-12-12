@@ -157,8 +157,8 @@ export function AdminAuthorsPage() {
         )}
       />
 
-      <div className="card admin-table-card" style={{ marginTop: 14 }}>
-        <div style={{ display: 'flex', gap: 10, marginBottom: 12, flexWrap: 'wrap', alignItems: 'center' }}>
+      <div className="card admin-table-card has-menus" style={{ marginTop: 14 }}>
+        <div className="admin-table-toolbar" style={{ display: 'flex', gap: 10, marginBottom: 12, flexWrap: 'wrap', alignItems: 'center' }}>
           <SearchInput
             variant="pill"
             size="sm"
@@ -197,6 +197,7 @@ export function AdminAuthorsPage() {
         {loading ? (
           <PageLoading variant="inline" label="กำลังโหลด Creator…" />
         ) : (
+          <div className="admin-table-scroll">
           <table className="admin-table">
             <thead>
               <tr>
@@ -266,6 +267,7 @@ export function AdminAuthorsPage() {
               )}
             </tbody>
           </table>
+          </div>
         )}
       </div>
 
