@@ -1,7 +1,7 @@
 /**
  * Email worker — ดึงคิวจาก email_log แล้วส่งผ่าน Resend
  *
- * ตอนนี้ยังไม่ตั้ง cron — เรียกด้วยมือหรือ scheduler ภายหลังได้ ด้วย
+ * เรียกอัตโนมัติทุกนาทีจาก Supabase Cron หรือเรียกด้วยมือ ด้วย
  *   Authorization: Bearer <CRON_SECRET>
  *
  * Env (Vercel):
@@ -18,7 +18,7 @@ import { env } from './_lib/env';
 import { supabaseRpc } from './_lib/supabaseAdmin';
 import { renderEventEmail, sendViaResend } from './_lib/authEmail';
 
-const JSON_HEADERS = { 'Content-Type': 'application/json' };
+const JSON_HEADERS = { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' };
 const BATCH = 12;
 const SEND_GAP_MS = 600;
 
