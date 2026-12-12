@@ -88,6 +88,7 @@ export function LegalDocumentView({ id }: { id: LegalPageId }) {
     <>
       <Topbar title={doc.title} back showCoin={false} />
       <div className="legal">
+        <h1>{doc.title}</h1>
         {id === 'guide' ? (
           loading ? <p className="ex" style={{ marginBottom: 12 }}>กำลังโหลด…</p> : null
         ) : (
@@ -107,3 +108,4 @@ export function LegalDocumentView({ id }: { id: LegalPageId }) {
     </>
   );
 }
+
