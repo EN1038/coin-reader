@@ -6,6 +6,7 @@
 export const config = { runtime: 'edge' };
 
 import { env, omiseEnabled } from './_lib/env';
+import { TOPUP_MAINTENANCE } from '../web/src/lib/topupAvailability';
 import {
   createPromptPayCharge,
   extractQrDownloadUri,
@@ -50,6 +51,10 @@ export default async function handler(req: Request): Promise<Response> {
 
   if (req.method !== 'POST') {
     return json({ ok: false, error: 'METHOD_NOT_ALLOWED' }, 405, headers);
+  }
+
+  if (TOPUP_MAINTENANCE) {
+    return json({ ok: false, error: 'TOPUP_MAINTENANCE' }, 503, headers);
   }
 
   if (!omiseEnabled()) {

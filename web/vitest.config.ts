@@ -9,11 +9,7 @@ export default defineConfig({
   resolve: {
     alias: {
       // api/ uses extensionless imports (Vercel edge); resolve from repo root
-      '@api': path.resolve(__dirname, '../api'),
+      '@api': path.resolve(import.meta.dirname, '../api'),
     },
-  },
-  // TopupPage pulls React/router — allow importing pure helpers under test
-  esbuild: {
-    jsx: 'automatic',
   },
 });

@@ -2,7 +2,7 @@ import {PGlite} from '@electric-sql/pglite';
 import {readFile} from 'node:fs/promises';
 import assert from 'node:assert/strict';
 const db=new PGlite();
-const read=p=>readFile(new URL(p,import.meta.url),'utf8');
+const read=async p=>(await readFile(new URL(p,import.meta.url),'utf8')).replace(/\r\n/g,'\n');
 const q=sql=>db.query(sql);
 let passed=0;
 const ok=(condition,label)=>{assert.ok(condition,label); console.log(`PASS ${++passed}: ${label}`)};
