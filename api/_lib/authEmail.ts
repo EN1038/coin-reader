@@ -148,7 +148,10 @@ export function buildAuthEmail(
   } else {
     const tokenHash = (data.token_hash ?? '').trim();
     if (!tokenHash) return null;
-    const redirectTo = (data.redirect_to ?? '').trim() || 'https://stockcomic.com';
+    const fallbackRedirect = type === 'recovery'
+      ? 'https://stockcomic.com/auth/reset'
+      : 'https://stockcomic.com';
+    const redirectTo = (data.redirect_to ?? '').trim() || fallbackRedirect;
     const link = `${supabaseUrl.replace(/\/+$/, '')}/auth/v1/verify?token=${encodeURIComponent(tokenHash)}&type=${type}&redirect_to=${encodeURIComponent(redirectTo)}`;
     inner = `<p style="margin:0 0 20px;text-align:center;"><a href="${escapeHtml(link)}" style="display:inline-block;padding:12px 24px;border-radius:999px;background:#1d1d1f;color:#ffffff;text-decoration:none;font-weight:600;">ดำเนินการต่อ</a></p>`;
     text = `${copy.heading}\n\n${copy.intro}\n\n${link}\n`;

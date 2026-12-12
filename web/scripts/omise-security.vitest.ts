@@ -154,6 +154,29 @@ describe('QR countdown helpers', () => {
   });
 });
 
+describe('top-up maintenance', () => {
+  it('blocks new charges before any provider or database request', async () => {
+    const { default: createCharge } = await import('../../api/omise-create-charge');
+    const originalFetch = globalThis.fetch;
+    let calls = 0;
+    globalThis.fetch = async () => {
+      calls++;
+      throw new Error('Maintenance must not call an upstream service');
+    };
+    try {
+      const response = await createCharge(new Request('https://stockcomic.com/api/omise-create-charge', {
+        method: 'POST',
+        body: JSON.stringify({ payment_id: '22222222-2222-2222-2222-222222222222' }),
+      }));
+      expect(response.status).toBe(503);
+      expect(await response.json()).toMatchObject({ error: 'TOPUP_MAINTENANCE' });
+      expect(calls).toBe(0);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+});
+
 describe('Omise helpers', () => {
   let isOmiseChargeSuccessful: typeof import('../../api/_lib/omise').isOmiseChargeSuccessful;
   let chargeMatchesGatewayPayment: typeof import('../../api/_lib/omise').chargeMatchesGatewayPayment;

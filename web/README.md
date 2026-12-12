@@ -33,53 +33,21 @@ npm run preview  # ดูผล build
 Soft-launch: **ปิดเติมสาธารณะ** — Gold เข้าเฉพาะ `admin_grant_gold` ที่ `/admin/users` (ต้องเป็น `superadmin`)  
 ดู seed: `../backend/scripts/seed_superadmin.sql` และ checklist ใน root `README.md`
 
-## ยืนยันอีเมล OTP (Supabase Auth + TaxiMail SMTP)
+## อีเมลยืนยันและรีเซ็ตรหัสผ่าน (Supabase Auth + Resend)
 
-แอปเรียก `signInWithOtp` / `verifyOtp` ที่ `/auth/verify` — **Supabase Auth จัดการรหัสและเซสชัน**  
-**TaxiMail ส่งเมลจริง** ผ่าน Custom SMTP (ไม่ใส่ SMTP secret ใน `VITE_*` / frontend)
+อีเมล Auth ของโปรดักชันส่งผ่าน Supabase **Send Email Hook** ที่ `api/auth-email-hook.ts` และ Resend ไม่ได้ส่งจากเบราว์เซอร์
 
-### A. TaxiMail
+1. ใน Vercel ตั้ง `AUTH_EMAIL_HOOK_SECRET`, `RESEND_API_KEY` และ (ถ้าใช้ผู้ส่งอื่น) `AUTH_EMAIL_FROM` ห้ามใส่ secrets ใน `VITE_*`
+2. ใน Supabase → **Authentication → Hooks → Send Email** ตั้ง URL เป็น `https://stockcomic.com/api/auth-email-hook` และใช้ secret คู่กับ `AUTH_EMAIL_HOOK_SECRET`
+3. เปิด Email provider และ **Confirm email** ใน Supabase
+4. ใน **Authentication → URL Configuration** ตั้ง Site URL เป็นโดเมนโปรดักชัน และเพิ่ม Redirect URLs อย่างน้อย `https://stockcomic.com/auth/verify` กับ `https://stockcomic.com/auth/reset` (รวมโดเมนจริงที่ใช้งานด้วย)
+5. ตรวจสถานะการส่งใน Resend และประวัติ `email_log` หลังทดสอบสมัคร/ขอรีเซ็ตรหัสผ่าน หากไม่มีรายการ `auth.signup` หรือขึ้น error ให้ตรวจว่า Hook เปิดอยู่และ secrets ตรงกัน
 
-1. เข้า [taximail.com](https://www.taximail.com) → **Integration / SMTP Relay**
-2. คัดลอกค่าที่จะใส่ใน Supabase:
-   - Host — มักเป็น `smtp.taximail.com` (ยืนยันในแดชบอร์ด)
-   - Port — มัก `587` + TLS / STARTTLS (หรือตามที่ TaxiMail แสดง)
-   - Username / Password ของ SMTP
-   - ที่อยู่ **From** ที่โดเมนยืนยันแล้ว (อย่าใช้เมลสุ่ม)
-3. ถ้าเมนู SMTP Relay **ไม่มี** ในแพ็ก Free — ต้องเปิด/อัปเกรดแพ็กที่มี SMTP หรือติดต่อซัพพอร์ต TaxiMail ก่อน (แผนนี้ไม่ใช้ TaxiMail REST API)
+สมัครและ OTP ใช้รหัส 6 หลักที่ `/auth/verify`; กู้รหัสผ่านใช้ลิงก์ที่ต้องกลับมาหน้า `/auth/reset` แล้วตั้งรหัสใหม่ได้โดยไม่ต้องกรอกรหัสเก่า ส่วนการเปลี่ยนรหัสในหน้าความปลอดภัยยังยืนยันรหัสปัจจุบัน
 
-**ห้าม** commit username/password SMTP ลง git หรือใส่ใน `.env` ของ Vite
+หากไม่ได้เปิด Send Email Hook ให้กำหนด Custom SMTP และเทมเพลต Auth ใน Supabase แทน โดยอย่าเปิดการส่งซ้ำซ้อนสองเส้นทาง
 
-### B. Supabase Dashboard
-
-1. **Authentication → Providers → Email** — เปิด Email + **Confirm email**
-2. **Authentication → Email Templates** — เทมเพลต Confirm signup / Magic Link ต้องมีรหัส เช่น:
-
-   ```html
-   <h2>รหัสยืนยันอีเมล</h2>
-   <p>กรอกรหัสนี้ในแอป: {{ .Token }}</p>
-   ```
-
-3. **Authentication → URL Configuration** — Site URL + Redirect URLs ของโปรดักชัน (เช่น `https://stockcomic.vercel.app`)
-4. **Authentication → SMTP Settings** — เปิด **Custom SMTP** แล้วใส่ค่าจาก TaxiMail:
-   - Host / Port / User / Pass
-   - Sender email = ที่อยู่ From ที่ยืนยันใน TaxiMail
-   - Sender name เช่น `Stock Comic`
-5. **Authentication → Rate Limits** — หลังมี custom SMTP ให้เพิ่มเพดานส่งอีเมล (ค่าเริ่มต้นหลังเปิด SMTP มัก ~30/ชม. — ปรับให้พอ soft launch)  
-   เมลในbuilt-in ของ Supabase จำกัด ~2 ฉบับ/ชม. และส่งได้เฉพาะอีเมลทีม — **อย่าใช้กับผู้ใช้จริง**
-
-### C. ทดสอบ
-
-1. `VITE_USE_MOCK=false` + URL/anon ของโปรเจกต์จริง
-2. สมัครด้วยอีเมลจริง → ถูกพาไป `/auth/verify?email=...`
-3. เปิดกล่องจดหมาย — ควรได้เมลจากโดเมน TaxiMail / Sender ที่ตั้งไว้ (มีรหัส 6 หลัก)
-4. กรอกรหัส → เข้าแอปได้
-5. กด «ส่งรหัสอีกครั้ง» หลัง cooldown ~60 วินาที (แอปจำกัดตรงนี้แล้ว)
-
-โฟลว์: สมัคร → OTP ผ่าน TaxiMail → `verifyOtp` → เซสชัน  
-ถ้าปิด Confirm email สมัครจะได้เซสชันทันทีโดยไม่ต้อง OTP (ไม่แนะนำบนโปรดักชัน)
-
-Mock (`VITE_USE_MOCK=true`) ไม่เรียก SMTP — ใช้รหัส `123456` ที่ `/auth/verify`
+Mock (`VITE_USE_MOCK=true`) ไม่ส่งอีเมลจริง — ใช้รหัส `123456` ที่ `/auth/verify`
 
 ## บัญชี mock
 

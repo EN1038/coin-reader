@@ -1,4 +1,8 @@
-import type { ReactNode } from 'react';
+import { useEffect as useSeoEffect } from 'react';
+import { useLocation as useSeoLocation } from 'react-router-dom';
+import { applyClientSeo } from './lib/clientSeo';
+import { BRAND_TITLE, publicPage } from './lib/publicSeo';
+import { lazy, Suspense, type ComponentType, type ReactNode } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { PageLoading } from './components/PageLoading';
 import { AppProvider, useApp } from './context/AppContext';
@@ -13,79 +17,88 @@ import { getSupabase } from './lib/supabase';
 import { HomePage } from './pages/HomePage';
 import { SearchPage } from './pages/SearchPage';
 import { SeriesPage } from './pages/SeriesPage';
-import { ReadNovelPage } from './pages/ReadNovelPage';
-import { ReadMangaPage } from './pages/ReadMangaPage';
-import { LoginPage } from './pages/LoginPage';
-import { SignupPage } from './pages/SignupPage';
-import { TopupPage } from './pages/TopupPage';
-import { PayResultPage } from './pages/PayResultPage';
-import { WalletPage } from './pages/WalletPage';
-import { LibraryPage } from './pages/LibraryPage';
-import { HistoryPage } from './pages/HistoryPage';
-import { NotificationsPage } from './pages/NotificationsPage';
-import { RankingPage } from './pages/RankingPage';
-import { MePage } from './pages/MePage';
-import { ProfilePage } from './pages/ProfilePage';
-import { LegalTosPage } from './pages/LegalTosPage';
-import { LegalPrivacyPage } from './pages/LegalPrivacyPage';
-import { LegalCoinsPage } from './pages/LegalCoinsPage';
-import { GuidePage } from './pages/GuidePage';
-import { LegalTakedownPage } from './pages/LegalTakedownPage';
-import { HelpPage } from './pages/HelpPage';
-import { ReportPage } from './pages/ReportPage';
-import { SettingsPage } from './pages/SettingsPage';
-import { DevicesPage } from './pages/DevicesPage';
-import { DeleteAccountPage } from './pages/DeleteAccountPage';
-import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
-import { ResetPasswordPage } from './pages/ResetPasswordPage';
-import { VerifyEmailPage } from './pages/VerifyEmailPage';
-import { AuthorPage } from './pages/AuthorPage';
-import { WriterLayout } from './pages/writer/WriterLayout';
-import { WriterDashboard } from './pages/writer/WriterDashboard';
-import { WriterWorksPage } from './pages/writer/WriterWorksPage';
-import { WriterWorkDetailPage } from './pages/writer/WriterWorkDetailPage';
-import { WriterWorkForm } from './pages/writer/WriterWorkForm';
-import { WriterChapterForm } from './pages/writer/WriterChapterForm';
-import { WriterPayoutPage } from './pages/writer/WriterPayoutPage';
-import { WriterRegisterPage } from './pages/writer/WriterRegisterPage';
-import { WriterCommissionPage } from './pages/writer/WriterCommissionPage';
-import { WriterReportsPage } from './pages/writer/WriterReportsPage';
-import { WriterCommentsPage } from './pages/writer/WriterCommentsPage';
-import { WriterNotificationsPage } from './pages/writer/WriterNotificationsPage';
-import { WriterTermsPage } from './pages/writer/WriterTermsPage';
-import { AdminLayout } from './pages/admin/AdminLayout';
-import { AdminDashboard } from './pages/admin/AdminDashboard';
-import { AdminAuthorsPage } from './pages/admin/AdminAuthorsPage';
-import { AdminWorksPage } from './pages/admin/AdminWorksPage';
-import { AdminReportsPage } from './pages/admin/AdminReportsPage';
-import { AdminCommentsPage } from './pages/admin/AdminCommentsPage';
-import { AdminTakedownsPage } from './pages/admin/AdminTakedownsPage';
-import { AdminLedgerPage } from './pages/admin/AdminLedgerPage';
-import { AdminPayoutsPage } from './pages/admin/AdminPayoutsPage';
-import { AdminRefundsPage } from './pages/admin/AdminRefundsPage';
-import { AdminTopupSlipsPage } from './pages/admin/AdminTopupSlipsPage';
-import { AdminFreeCoinsPage } from './pages/admin/AdminFreeCoinsPage';
-import { AdminEmailsPage } from './pages/admin/AdminEmailsPage';
-import { AdminLinePage } from './pages/admin/AdminLinePage';
-import { LineAccountPage } from './pages/LineAccountPage';
-import { LineCallbackPage } from './pages/LineCallbackPage';
-import { LineCompletePage } from './pages/LineCompletePage';
-import { GoogleCallbackPage } from './pages/GoogleCallbackPage';
-import { AdminCategoriesPage } from './pages/admin/AdminCategoriesPage';
-import { AdminWorkTypesPage } from './pages/admin/AdminWorkTypesPage';
-import { AdminBannersPage } from './pages/admin/AdminBannersPage';
-import { AdminAssetsPage } from './pages/admin/AdminAssetsPage';
-import { AdminAuthorDetailPage } from './pages/admin/AdminAuthorDetailPage';
-import { AdminActivityPage } from './pages/admin/AdminActivityPage';
-import { AdminUsersPage } from './pages/admin/AdminUsersPage';
-import { AdminGoldCodesPage } from './pages/admin/AdminGoldCodesPage';
-import { AdminCoinPacksPage } from './pages/admin/AdminCoinPacksPage';
-import { AdminTiersPage } from './pages/admin/AdminTiersPage';
-import { AdminReaderRanksPage } from './pages/admin/AdminReaderRanksPage';
-import { AdminTopupCyclePage } from './pages/admin/AdminTopupCyclePage';
-import { AdminLegalPagesPage } from './pages/admin/AdminLegalPagesPage';
-import { AdminContactLinksPage } from './pages/admin/AdminContactLinksPage';
-// TWILIGHT_COLLECTION_HIDDEN — restore these page imports when un-hiding routes below
+
+/**
+ * Route-level code splitting: only the landing pages (home, discover, work) ship in the
+ * entry bundle; every other page is fetched the first time its route is visited.
+ */
+function lazyPage<M, K extends keyof M>(load: () => Promise<M>, name: K) {
+  return lazy(() => load().then((m) => ({ default: m[name] as unknown as ComponentType })));
+}
+const ReadNovelPage = lazyPage(() => import('./pages/ReadNovelPage'), 'ReadNovelPage');
+const ReadMangaPage = lazyPage(() => import('./pages/ReadMangaPage'), 'ReadMangaPage');
+const NotFoundPage = lazyPage(() => import('./pages/NotFoundPage'), 'NotFoundPage');
+const LoginPage = lazyPage(() => import('./pages/LoginPage'), 'LoginPage');
+const SignupPage = lazyPage(() => import('./pages/SignupPage'), 'SignupPage');
+const TopupPage = lazyPage(() => import('./pages/TopupPage'), 'TopupPage');
+const PayResultPage = lazyPage(() => import('./pages/PayResultPage'), 'PayResultPage');
+const WalletPage = lazyPage(() => import('./pages/WalletPage'), 'WalletPage');
+const LibraryPage = lazyPage(() => import('./pages/LibraryPage'), 'LibraryPage');
+const HistoryPage = lazyPage(() => import('./pages/HistoryPage'), 'HistoryPage');
+const NotificationsPage = lazyPage(() => import('./pages/NotificationsPage'), 'NotificationsPage');
+const RankingPage = lazyPage(() => import('./pages/RankingPage'), 'RankingPage');
+const MePage = lazyPage(() => import('./pages/MePage'), 'MePage');
+const ProfilePage = lazyPage(() => import('./pages/ProfilePage'), 'ProfilePage');
+const LegalTosPage = lazyPage(() => import('./pages/LegalTosPage'), 'LegalTosPage');
+const LegalPrivacyPage = lazyPage(() => import('./pages/LegalPrivacyPage'), 'LegalPrivacyPage');
+const LegalCoinsPage = lazyPage(() => import('./pages/LegalCoinsPage'), 'LegalCoinsPage');
+const GuidePage = lazyPage(() => import('./pages/GuidePage'), 'GuidePage');
+const LegalTakedownPage = lazyPage(() => import('./pages/LegalTakedownPage'), 'LegalTakedownPage');
+const HelpPage = lazyPage(() => import('./pages/HelpPage'), 'HelpPage');
+const ReportPage = lazyPage(() => import('./pages/ReportPage'), 'ReportPage');
+const SettingsPage = lazyPage(() => import('./pages/SettingsPage'), 'SettingsPage');
+const DevicesPage = lazyPage(() => import('./pages/DevicesPage'), 'DevicesPage');
+const DeleteAccountPage = lazyPage(() => import('./pages/DeleteAccountPage'), 'DeleteAccountPage');
+const ForgotPasswordPage = lazyPage(() => import('./pages/ForgotPasswordPage'), 'ForgotPasswordPage');
+const ResetPasswordPage = lazyPage(() => import('./pages/ResetPasswordPage'), 'ResetPasswordPage');
+const VerifyEmailPage = lazyPage(() => import('./pages/VerifyEmailPage'), 'VerifyEmailPage');
+const AuthorPage = lazyPage(() => import('./pages/AuthorPage'), 'AuthorPage');
+const WriterLayout = lazyPage(() => import('./pages/writer/WriterLayout'), 'WriterLayout');
+const WriterDashboard = lazyPage(() => import('./pages/writer/WriterDashboard'), 'WriterDashboard');
+const WriterWorksPage = lazyPage(() => import('./pages/writer/WriterWorksPage'), 'WriterWorksPage');
+const WriterWorkDetailPage = lazyPage(() => import('./pages/writer/WriterWorkDetailPage'), 'WriterWorkDetailPage');
+const WriterWorkForm = lazyPage(() => import('./pages/writer/WriterWorkForm'), 'WriterWorkForm');
+const WriterChapterForm = lazyPage(() => import('./pages/writer/WriterChapterForm'), 'WriterChapterForm');
+const WriterPayoutPage = lazyPage(() => import('./pages/writer/WriterPayoutPage'), 'WriterPayoutPage');
+const WriterRegisterPage = lazyPage(() => import('./pages/writer/WriterRegisterPage'), 'WriterRegisterPage');
+const WriterCommissionPage = lazyPage(() => import('./pages/writer/WriterCommissionPage'), 'WriterCommissionPage');
+const WriterReportsPage = lazyPage(() => import('./pages/writer/WriterReportsPage'), 'WriterReportsPage');
+const WriterCommentsPage = lazyPage(() => import('./pages/writer/WriterCommentsPage'), 'WriterCommentsPage');
+const WriterNotificationsPage = lazyPage(() => import('./pages/writer/WriterNotificationsPage'), 'WriterNotificationsPage');
+const WriterTermsPage = lazyPage(() => import('./pages/writer/WriterTermsPage'), 'WriterTermsPage');
+const AdminLayout = lazyPage(() => import('./pages/admin/AdminLayout'), 'AdminLayout');
+const AdminDashboard = lazyPage(() => import('./pages/admin/AdminDashboard'), 'AdminDashboard');
+const AdminAuthorsPage = lazyPage(() => import('./pages/admin/AdminAuthorsPage'), 'AdminAuthorsPage');
+const AdminWorksPage = lazyPage(() => import('./pages/admin/AdminWorksPage'), 'AdminWorksPage');
+const AdminReportsPage = lazyPage(() => import('./pages/admin/AdminReportsPage'), 'AdminReportsPage');
+const AdminCommentsPage = lazyPage(() => import('./pages/admin/AdminCommentsPage'), 'AdminCommentsPage');
+const AdminTakedownsPage = lazyPage(() => import('./pages/admin/AdminTakedownsPage'), 'AdminTakedownsPage');
+const AdminLedgerPage = lazyPage(() => import('./pages/admin/AdminLedgerPage'), 'AdminLedgerPage');
+const AdminPayoutsPage = lazyPage(() => import('./pages/admin/AdminPayoutsPage'), 'AdminPayoutsPage');
+const AdminRefundsPage = lazyPage(() => import('./pages/admin/AdminRefundsPage'), 'AdminRefundsPage');
+const AdminTopupSlipsPage = lazyPage(() => import('./pages/admin/AdminTopupSlipsPage'), 'AdminTopupSlipsPage');
+const AdminFreeCoinsPage = lazyPage(() => import('./pages/admin/AdminFreeCoinsPage'), 'AdminFreeCoinsPage');
+const AdminEmailsPage = lazyPage(() => import('./pages/admin/AdminEmailsPage'), 'AdminEmailsPage');
+const AdminLinePage = lazyPage(() => import('./pages/admin/AdminLinePage'), 'AdminLinePage');
+const LineAccountPage = lazyPage(() => import('./pages/LineAccountPage'), 'LineAccountPage');
+const LineCallbackPage = lazyPage(() => import('./pages/LineCallbackPage'), 'LineCallbackPage');
+const LineCompletePage = lazyPage(() => import('./pages/LineCompletePage'), 'LineCompletePage');
+const GoogleCallbackPage = lazyPage(() => import('./pages/GoogleCallbackPage'), 'GoogleCallbackPage');
+const AdminCategoriesPage = lazyPage(() => import('./pages/admin/AdminCategoriesPage'), 'AdminCategoriesPage');
+const AdminWorkTypesPage = lazyPage(() => import('./pages/admin/AdminWorkTypesPage'), 'AdminWorkTypesPage');
+const AdminBannersPage = lazyPage(() => import('./pages/admin/AdminBannersPage'), 'AdminBannersPage');
+const AdminAssetsPage = lazyPage(() => import('./pages/admin/AdminAssetsPage'), 'AdminAssetsPage');
+const AdminAuthorDetailPage = lazyPage(() => import('./pages/admin/AdminAuthorDetailPage'), 'AdminAuthorDetailPage');
+const AdminActivityPage = lazyPage(() => import('./pages/admin/AdminActivityPage'), 'AdminActivityPage');
+const AdminUsersPage = lazyPage(() => import('./pages/admin/AdminUsersPage'), 'AdminUsersPage');
+const AdminGoldCodesPage = lazyPage(() => import('./pages/admin/AdminGoldCodesPage'), 'AdminGoldCodesPage');
+const AdminCoinPacksPage = lazyPage(() => import('./pages/admin/AdminCoinPacksPage'), 'AdminCoinPacksPage');
+const AdminTiersPage = lazyPage(() => import('./pages/admin/AdminTiersPage'), 'AdminTiersPage');
+const AdminReaderRanksPage = lazyPage(() => import('./pages/admin/AdminReaderRanksPage'), 'AdminReaderRanksPage');
+const AdminTopupCyclePage = lazyPage(() => import('./pages/admin/AdminTopupCyclePage'), 'AdminTopupCyclePage');
+const AdminLegalPagesPage = lazyPage(() => import('./pages/admin/AdminLegalPagesPage'), 'AdminLegalPagesPage');
+const AdminContactLinksPage = lazyPage(() => import('./pages/admin/AdminContactLinksPage'), 'AdminContactLinksPage');
+// TWILIGHT_COLLECTION_HIDDEN — restore these page imports (as lazyPage) when un-hiding routes below
 // import { MyCollectionPage } from './pages/collection/MyCollectionPage';
 // import { ProfileCollectionPickerPage } from './pages/collection/ProfileCollectionPickerPage';
 // import { ReaderStatsPage } from './pages/collection/ReaderStatsPage';
@@ -126,6 +139,18 @@ setErrorReporter(createErrorReporter({
 }));
 window.addEventListener('unhandledrejection', (ev) => { notifyError(ev.reason, { scope: 'unhandled' }); });
 
+function RouteSeo() {
+  const { pathname } = useSeoLocation();
+  useSeoEffect(() => {
+    const p = pathname.replace(/\/+$/, '') || '/';
+    const page = publicPage(p === '/search' ? '/discover' : p);
+    if (page) applyClientSeo(page[0], page[1], p === '/search' ? '/discover' : p);
+    else if (!/^\/(?:works|authors)\/[^/]+$/.test(p)) applyClientSeo(BRAND_TITLE, '', undefined, true);
+    else applyClientSeo(BRAND_TITLE, '', undefined);
+  }, [pathname]);
+  return null;
+}
+
 export default function App() {
   return (
     <ThemeProvider>
@@ -134,8 +159,10 @@ export default function App() {
     <ToastProvider>
       <ErrorBoundary>
       <BrowserRouter>
+        <RouteSeo />
         <AuthHydrationGate>
         <AdultCatalogProvider>
+        <Suspense fallback={<PageLoading variant="full" label="กำลังโหลด…" />}>
         <Routes>
           <Route element={<AppShell />}>
             <Route index element={<HomePage />} />
@@ -251,9 +278,11 @@ export default function App() {
               <Route path="identity" element={<Navigate to="/admin" replace />} />
             </Route>
 
-            <Route path="*" element={<Navigate to="/" replace />} />
+            {/* Unknown paths: real "not found" page (noindex via RouteSeo; server answers 404) */}
+            <Route path="*" element={<NotFoundPage />} />
           </Route>
         </Routes>
+        </Suspense>
         </AdultCatalogProvider>
         </AuthHydrationGate>
       </BrowserRouter>

@@ -1,3 +1,4 @@
+import { useItemSeo } from '../lib/clientSeo';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../lib/supabase';
@@ -57,6 +58,13 @@ export function SeriesPage() {
   const [followBusy, setFollowBusy] = useState(false);
   const [creator, setCreator] = useState<Author | null>(null);
   const [error, setError] = useState('');
+  const seoWork = work && (work.slug === slug || work.id === slug) ? work : null;
+  const hideWork = Boolean(seoWork && (seoWork.rating === '18+' || seoWork.age_rating === '18' || seoWork.category?.trim() === '18+' || seoWork.tags?.some((tag) => tag.trim() === '18+')
+    || (seoWork.country_access_mode && seoWork.country_access_mode !== 'none')));
+  useItemSeo(seoWork && !hideWork ? '/works/' + encodeURIComponent(seoWork.slug) : undefined,
+    seoWork && !hideWork ? seoWork.title : undefined,
+    seoWork && !hideWork ? seoWork.synopsis : undefined, hideWork || Boolean(error && !seoWork));
+
 
   useEffect(() => {
     if (!tipOpen) return;

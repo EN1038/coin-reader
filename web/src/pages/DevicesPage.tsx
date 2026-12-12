@@ -164,7 +164,7 @@ export function DevicesPage() {
       <section className="security-section">
         <div className="security-section-head">
           <h2>รหัสผ่าน</h2>
-          <p>เปลี่ยนรหัสผ่านของบัญชีนี้ — ต้องยืนยันรหัสผ่านปัจจุบันก่อน</p>
+          <p>เปลี่ยนจากหน้านี้ต้องยืนยันรหัสผ่านปัจจุบัน หากจำรหัสเดิมไม่ได้ ให้ใช้ลิงก์รีเซ็ตทางอีเมลด้านล่างแทน</p>
         </div>
         <form className="security-password-card" onSubmit={(e) => { void onChangePassword(e); }}>
           <div className="field">
@@ -217,8 +217,8 @@ export function DevicesPage() {
             {pwBusy ? 'กำลังบันทึก…' : 'บันทึกรหัสผ่านใหม่'}
           </button>
           <p className="security-password-forgot">
-            ลืมรหัสผ่านปัจจุบัน?{' '}
-            <Link to="/auth/forgot">ขอลิงก์รีเซ็ตทางอีเมล</Link>
+            จำรหัสผ่านปัจจุบันไม่ได้?{' '}
+            <Link to="/auth/forgot">ตั้งรหัสใหม่โดยไม่ต้องใช้รหัสเดิม</Link>
           </p>
         </form>
       </section>

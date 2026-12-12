@@ -1304,6 +1304,30 @@ export const realApi: CoinReaderApi = {
     return (rows ?? []).map(mapCoinPack);
   },
 
+  async readerTopupPricing() {
+    const { data, error } = await sb().rpc('reader_topup_pricing');
+    if (error) throw toAppError(error, { scope: 'readerTopupPricing' });
+    return data as import('../api').ReaderTopupPricingSettings;
+  },
+
+  async adminGetReaderTopupPricing() {
+    const { data, error } = await sb().rpc('admin_get_reader_topup_pricing');
+    if (error) {
+      if ((error.message || '').includes('FORBIDDEN')) throw appErr('PERM-001', 403);
+      throw toAppError(error, { scope: 'adminGetReaderTopupPricing' });
+    }
+    return data as import('../api').ReaderTopupPricingSettings;
+  },
+
+  async adminUpdateReaderTopupPricing(input) {
+    const { data, error } = await sb().rpc('admin_update_reader_topup_pricing', { p_patch: input });
+    if (error) {
+      if ((error.message || '').includes('FORBIDDEN')) throw appErr('PERM-001', 403);
+      throw toAppError(error, { scope: 'adminUpdateReaderTopupPricing' });
+    }
+    return data as import('../api').ReaderTopupPricingSettings;
+  },
+
   async adminListCoinPacks() {
     const { data, error } = await sb().rpc('admin_list_coin_packs');
     if (error) {
@@ -3372,6 +3396,14 @@ export const realApi: CoinReaderApi = {
     }
     const cats = await this.listCategories(false).catch(() => []);
     return hydrateWriterWorkCover(mapWriterWork((data ?? {}) as Record<string, unknown>, cats));
+  },
+
+  async setWriterWorkPublication(workId, status) {
+    const { error } = await sb().rpc('writer_set_work_publication', {
+      p_work_id: workId,
+      p_status: status,
+    });
+    if (error) throw toAppError(error, { scope: 'setWriterWorkPublication' });
   },
 
   async saveWriterWork(input) {

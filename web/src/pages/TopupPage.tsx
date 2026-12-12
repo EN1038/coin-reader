@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, getSupabase, isMockMode, newIdempotencyKey } from '../lib/supabase';
 import type { CoinPack, TopupCycleStatusInfo } from '../lib/types';
+import type { ReaderTopupPricingSettings } from '../lib/api';
 import { CoinAmount } from '../components/CoinAmount';
 import { MockBanner } from '../components/MockBanner';
 import { PageLoading } from '../components/PageLoading';
@@ -14,9 +15,8 @@ import { IconDownload, IconUpload, IconX } from '../components/icons';
 import { TextInput } from '../components/TextInput';
 import { downloadQrImage, qrFilename } from '../lib/qrImage';
 import { prepareSlipImage } from '../lib/slipImage';
+import { TOPUP_MAINTENANCE } from '../lib/topupAvailability';
 import {
-  CUSTOM_TOPUP_MAX_THB,
-  CUSTOM_TOPUP_MIN_THB,
   CUSTOM_TOPUP_PACK_ID,
   clearPendingOmiseTopup,
   createOmisePromptPayCharge,
@@ -59,10 +59,10 @@ function fakeQr(seed: string): string {
 const CUSTOM_SELECT = '__custom__';
 
 /** คืนจำนวนบาทเต็มที่อยู่ในช่วงที่เติมได้ ไม่ก็ null */
-function parseCustomAmount(raw: string): number | null {
+function parseCustomAmount(raw: string, min: number, max: number): number | null {
   if (!/^\d+$/.test(raw)) return null;
   const n = Number(raw);
-  return n >= CUSTOM_TOPUP_MIN_THB && n <= CUSTOM_TOPUP_MAX_THB ? n : null;
+  return n >= min && n <= max ? n : null;
 }
 
 type LiveCharge = {
@@ -85,7 +85,11 @@ export function TopupPage() {
   const nav = useNavigate();
   const [packs, setPacks] = useState<CoinPack[]>([]);
   const [packsLoaded, setPacksLoaded] = useState(false);
+  const [pricing, setPricing] = useState<ReaderTopupPricingSettings | null>(null);
+  const [pricingUnavailable, setPricingUnavailable] = useState(false);
   const [selected, setSelected] = useState('');
+  const [topupTermsAccepted, setTopupTermsAccepted] = useState(false);
+  const [paymentChannel, setPaymentChannel] = useState<'promptpay' | 'bank'>('promptpay');
   /** ยอดบาทที่ผู้ใช้กรอกเอง (เฉพาะตอน selected === CUSTOM_SELECT) */
   const [customAmount, setCustomAmount] = useState('');
   const [slipName, setSlipName] = useState('');
@@ -105,6 +109,8 @@ export function TopupPage() {
   const [evBusy, setEvBusy] = useState(false);
   const [evSent, setEvSent] = useState(0);
   const [evInputKey, setEvInputKey] = useState(0);
+  const [evDragging, setEvDragging] = useState(false);
+  const evInputRef = useRef<HTMLInputElement | null>(null);
   const [ref] = useState(() => `SM${Date.now().toString().slice(-8)}`);
   const pollTimerRef = useRef<number | null>(null);
   const pollFailRef = useRef(0);
@@ -179,6 +185,10 @@ export function TopupPage() {
 
   useEffect(() => {
     if (authLoading) return;
+    if (TOPUP_MAINTENANCE) {
+      setPacksLoaded(true);
+      return;
+    }
     if (!user) {
       nav('/auth/login?next=/wallet/topup');
       return;
@@ -187,9 +197,16 @@ export function TopupPage() {
     void reloadCycle();
 
     (async () => {
-      const list = await api.listPacks().catch(() => [] as CoinPack[]);
+      const [list, pricingSettings] = await Promise.all([
+        api.listPacks().catch(() => [] as CoinPack[]),
+        api.readerTopupPricing().catch(() => null),
+      ]);
       if (cancelled) return;
-      const active = list.filter((p) => p.active !== false);
+      setPricing(pricingSettings);
+      setPricingUnavailable(!pricingSettings);
+      const active = pricingSettings
+        ? list.filter((p) => p.active !== false && p.amount_thb >= pricingSettings.minimum_thb && p.amount_thb <= pricingSettings.maximum_thb)
+        : [];
       setPacks(active);
       setPacksLoaded(true);
       setSelected((prev) => {
@@ -204,7 +221,7 @@ export function TopupPage() {
 
   // Restore pending charge from sessionStorage (never auto-create a new charge)
   useEffect(() => {
-    if (authLoading || !user || !omisePath || restoredRef.current) return;
+    if (TOPUP_MAINTENANCE || authLoading || !user || !omisePath || restoredRef.current) return;
     restoredRef.current = true;
     const pending = loadPendingOmiseTopup();
     if (!pending?.paymentId) return;
@@ -316,11 +333,18 @@ export function TopupPage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps -- restore once per session user
   }, [authLoading, user, omisePath]);
 
-  const customThb = parseCustomAmount(customAmount);
+  const isBankTransfer = paymentChannel === 'bank';
+  const customMinThb = pricing?.custom_minimum_thb ?? 0;
+  const customMaxThb = pricing?.maximum_thb ?? 0;
+  const customThb = pricing ? parseCustomAmount(customAmount, customMinThb, customMaxThb) : null;
+  const amountToGold = (amount: number) => Math.max(
+    0,
+    amount - (pricing && amount < pricing.fee_threshold_thb ? pricing.fee_gold : 0),
+  );
   const customPack: CoinPack | null = customThb == null ? null : ({
     id: CUSTOM_TOPUP_PACK_ID,
     name: 'เติมตามจำนวน',
-    coins: customThb,
+    coins: amountToGold(customThb),
     bonus_coins: 0,
     bonus_claim_limit: 0,
     bonus_eligible: false,
@@ -331,6 +355,10 @@ export function TopupPage() {
   const pack = selected === CUSTOM_SELECT
     ? (customPack ?? undefined)
     : packs.find((p) => p.id === selected);
+  const visiblePacks = pricing ? packs.filter((p) => p.amount_thb >= pricing.minimum_thb) : [];
+  const shownCoins = (selectedPack: CoinPack) => pricing
+    ? Math.max(0, selectedPack.amount_thb - (selectedPack.amount_thb < pricing.fee_threshold_thb ? pricing.fee_gold : 0))
+    : 0;
   const mockQr = pack && mockPath ? fakeQr(`${ref}-${pack.amount_thb}`) : '';
 
   function onSlip(file: File | undefined) {
@@ -348,6 +376,10 @@ export function TopupPage() {
   }
 
   async function sendEvidence() {
+    if (TOPUP_MAINTENANCE) {
+      notifyCode('PAY-102');
+      return;
+    }
     if (!live || evBusy) return;
     if (!evFile) {
       notifyCode('PAY-016');
@@ -361,11 +393,24 @@ export function TopupPage() {
     try {
       const blob = await prepareSlipImage(evFile);
       await api.submitTopupSlip({ payment_id: live.paymentId, file: blob, note: evNote });
+      const charge = encodeURIComponent(live.chargeId || live.paymentId.slice(0, 8));
+      const paymentStatus = await syncOmisePayment(live.paymentId, { maxAttempts: 2 }).catch(() => null);
+      if (paymentStatus?.status === 'successful') {
+        stopPoll();
+        clearPendingOmiseTopup();
+        setBalance(paymentStatus.balance);
+        await reloadCycle();
+        nav(`/wallet/pay/success?charge=${charge}`, {
+          replace: true,
+          state: { coins: live.coins + live.bonusCoins, balance: paymentStatus.balance },
+        });
+        return;
+      }
       setEvSent((n) => n + 1);
       pickEvidence(undefined);
       setEvNote('');
       setEvInputKey((k) => k + 1);
-      toast.ok('ส่งสลิปแล้ว ทีมงานจะตรวจสอบให้ หากชำระสำเร็จ Gold จะเข้าอัตโนมัติ');
+      nav(`/wallet/pay/submitted?charge=${charge}`, { replace: true, state: { slipSubmitted: true } });
     } catch (e) {
       notifyError(e, { scope: 'topup' });
     } finally {
@@ -447,7 +492,15 @@ export function TopupPage() {
   }
 
   async function startOmise() {
+    if (TOPUP_MAINTENANCE) {
+      notifyCode('PAY-102');
+      return;
+    }
     if (!pack || !omisePath) return;
+    if (!topupTermsAccepted) {
+      notifyCode('PAY-126');
+      return;
+    }
     if (!getSupabase()) {
       notifyCode('SYS-001');
       return;
@@ -535,7 +588,15 @@ export function TopupPage() {
   }
 
   async function payMock() {
+    if (TOPUP_MAINTENANCE) {
+      notifyCode('PAY-102');
+      return;
+    }
     if (!pack || !mockPath) return;
+    if (!topupTermsAccepted) {
+      notifyCode('PAY-126');
+      return;
+    }
     if (!slipName) {
       notifyCode('PAY-016');
       return;
@@ -558,15 +619,52 @@ export function TopupPage() {
     }
   }
 
-  if (authLoading || restoring) {
-    return <PageLoading variant="full" label={restoring ? 'กำลังกู้สถานะการชำระ…' : 'กำลังตรวจสอบเซสชัน…'} />;
+  if (authLoading) {
+    return <PageLoading variant="full" label="กำลังตรวจสอบเซสชัน…" />;
+  }
+  if (TOPUP_MAINTENANCE) {
+    return (
+      <div className="topup-page">
+        <Topbar
+          title={(
+            <span className="topup-page-title">
+              <span>เติม</span>
+              <img src={goldIcon} alt="" width={22} height={22} decoding="async" />
+            </span>
+          )}
+          back="/wallet"
+          showCoin={false}
+        />
+        <div className="topup-body">
+          <div className="pad form-narrow">
+            <div className="card center mt-3" role="status" style={{ padding: 28 }}>
+              <div className="pay-status-ic" style={{ color: 'var(--primary)', marginBottom: 8 }}>
+                <IconX size={48} />
+              </div>
+              <h1 style={{ fontSize: 22, color: 'var(--text)', marginBottom: 8 }}>
+                ระบบเติมเงินอยู่ระหว่างการปรับปรุง
+              </h1>
+              <p className="muted mt-3" style={{ lineHeight: 1.7 }}>
+                ขออภัยในความไม่สะดวก ขณะนี้ไม่สามารถสร้างรายการเติมเงินหรือส่งสลิปได้
+                <br />
+                กรุณากลับมาใช้บริการใหม่ภายหลัง
+              </p>
+            </div>
+            <Link to="/wallet" className="btn btn-ghost btn-block mt-3">กลับไปกระเป๋า</Link>
+          </div>
+        </div>
+      </div>
+    );
   }
   if (!user) return null;
+  if (restoring) {
+    return <PageLoading variant="full" label="กำลังกู้สถานะการชำระ…" />;
+  }
 
-  const showQr = omisePath ? live : (pack && mockPath);
+  const showQr = !isBankTransfer && (omisePath ? live : (pack && mockPath));
   const qrSrc = omisePath ? (live?.qrImage || '') : mockQr;
   const payAmount = omisePath ? (live?.amountThb ?? pack?.amount_thb) : pack?.amount_thb;
-  const canCreateQr = Boolean(pack) && !busy && (!waitingPay || qrExpired);
+  const canCreateQr = !isBankTransfer && Boolean(pricing && pack) && topupTermsAccepted && !busy && (!waitingPay || qrExpired);
 
   return (
     <div className="topup-page">
@@ -587,9 +685,69 @@ export function TopupPage() {
             <p className="muted topup-balance-line" style={{ marginBottom: 12 }}>
               <span>ยอดตอนนี้</span>
               <CoinAmount value={balance} size={16} />
-              {omisePath ? <span> · PromptPay ผ่าน Omise</span> : <span> · ไม่มีการเรียกเก็บเงินจริง</span>}
             </p>
-            {omisePath ? (
+            <div
+              role="group"
+              aria-label="เลือกช่องทางเติมเงิน"
+              style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 260px), 1fr))', gap: 10, padding: '0 16px 12px' }}
+            >
+              <button
+                type="button"
+                className="topup-channel"
+                aria-pressed={paymentChannel === 'promptpay'}
+                onClick={() => setPaymentChannel('promptpay')}
+                style={{
+                  width: '100%', margin: 0, minHeight: 84, cursor: 'pointer', textAlign: 'left', font: 'inherit',
+                  borderColor: paymentChannel === 'promptpay' ? 'var(--primary)' : 'var(--line)',
+                  boxShadow: paymentChannel === 'promptpay' ? '0 0 0 2px color-mix(in srgb, var(--primary) 18%, transparent)' : undefined,
+                }}
+              >
+                <img src="/brand/promptpay-oip.webp" alt="พร้อมเพย์ PromptPay" width={132} height={42} style={{ width: 132, height: "auto" }} />
+                <span>
+                  <strong>พร้อมเพย์</strong>
+                </span>
+              </button>
+              <button
+                type="button"
+                className="topup-channel"
+                aria-pressed={paymentChannel === 'bank'}
+                disabled={Boolean(live && !qrExpired)}
+                onClick={() => {
+                  setPaymentChannel('bank');
+                  const eligiblePacks = visiblePacks;
+                  if (selected !== CUSTOM_SELECT && !eligiblePacks.some((p) => p.id === selected)) {
+                    setSelected(eligiblePacks[0]?.id ?? '');
+                  }
+                }}
+                style={{
+                  width: '100%', margin: 0, minHeight: 84, cursor: live && !qrExpired ? 'not-allowed' : 'pointer',
+                  textAlign: 'left', font: 'inherit', opacity: live && !qrExpired ? 0.62 : 1,
+                  borderColor: paymentChannel === 'bank' ? 'var(--primary)' : 'var(--line)',
+                  boxShadow: paymentChannel === 'bank' ? '0 0 0 2px color-mix(in srgb, var(--primary) 18%, transparent)' : undefined,
+                }}
+              >
+                <span aria-hidden="true" style={{ display: 'flex', flex: '0 0 132px', flexWrap: 'wrap', alignContent: 'center', justifyContent: 'center', gap: 5 }}>
+                  {[
+                    ['bbl', 'ธนาคารกรุงเทพ', '#1e4598'],
+                    ['kbank', 'ธนาคารกสิกรไทย', '#138f2d'],
+                    ['scb', 'ธนาคารไทยพาณิชย์', '#4e2e7f'],
+                    ['ktb', 'ธนาคารกรุงไทย', '#1ba5e1'],
+                    ['bay', 'ธนาคารกรุงศรีอยุธยา', '#7f6500'],
+                    ['ttb', 'ทีเอ็มบีธนชาต', '#1279be'],
+                    ['gsb', 'ธนาคารออมสิน', '#eb198d'],
+                    ['baac', 'ธนาคารเพื่อการเกษตรและสหกรณ์การเกษตร', '#4b9b1d'],
+                  ].map(([bank, name, color]) => (
+                    <span key={bank} title={name} style={{ width: 30, height: 30, display: 'grid', placeItems: 'center', borderRadius: 8, background: color, overflow: 'hidden', flex: '0 0 auto' }}>
+                      <img src={`/banks/brand/${bank}.svg`} alt="" width={20} height={20} style={{ width: 20, height: 20, objectFit: 'contain' }} />
+                    </span>
+                  ))}
+                </span>
+                <span>
+                  <strong>โอนผ่านธนาคาร</strong>
+                </span>
+              </button>
+            </div>
+            {isBankTransfer ? null : omisePath ? (
               <MockBanner>
                 สแกน QR PromptPay ด้วยแอปธนาคาร · ระบบเข้า Gold อัตโนมัติหลังชำระสำเร็จ ·{' '}
                 <Link to="/legal/coins">นโยบายเหรียญ</Link>
@@ -606,7 +764,14 @@ export function TopupPage() {
             )}
           </div>
 
-          {packsLoaded && packs.length === 0 ? (
+          {pricingUnavailable ? (
+            <div className="pad">
+              <div className="card" style={{ maxWidth: 520, margin: '0 auto', padding: 20 }}>
+                <h2 style={{ fontSize: 18, marginBottom: 8 }}>โหลดกติกาการเติมเงินไม่สำเร็จ</h2>
+                <p className="muted" style={{ fontSize: 14, marginBottom: 0 }}>ลองรีเฟรชหน้าอีกครั้งก่อนเลือกแพ็ก</p>
+              </div>
+            </div>
+          ) : packsLoaded && packs.length === 0 ? (
             <div className="pad">
               <div className="card" style={{ maxWidth: 520, margin: '0 auto', padding: 20 }}>
                 <h2 style={{ fontSize: 18, marginBottom: 8 }}>ยังไม่มีแพ็กเกจเติม</h2>
@@ -618,7 +783,7 @@ export function TopupPage() {
           ) : (
             <>
               <div className="pack-grid">
-                {packs.map((pk) => (
+                {visiblePacks.map((pk) => (
                   <button
                     key={pk.id}
                     type="button"
@@ -638,7 +803,7 @@ export function TopupPage() {
                     <div className="pack-copy">
                       <div className="pack-name">{pk.name || 'แพ็กเติม'}</div>
                       <div className="amt">
-                        <CoinAmount value={pk.coins} size={22} />
+                        <CoinAmount value={shownCoins(pk)} size={22} />
                       </div>
                       {pk.bonus_coins > 0 && (pk.bonus_eligible !== false) && (
                         <div className="bonus pack-bonus-row">
@@ -660,7 +825,7 @@ export function TopupPage() {
                     <div className="baht">{pk.amount_thb.toLocaleString('th-TH')} บาท</div>
                   </button>
                 ))}
-                {omisePath && (
+                {(omisePath || isBankTransfer) && (
                   <button
                     type="button"
                     className={`pack${selected === CUSTOM_SELECT ? ' on' : ''}`}
@@ -677,25 +842,25 @@ export function TopupPage() {
                       <div className="pack-name">กำหนดยอดเอง</div>
                       <div className="amt">
                         {customThb != null
-                          ? <CoinAmount value={customThb} size={22} />
+                          ? <CoinAmount value={amountToGold(customThb)} size={22} />
                           : <span className="muted">—</span>}
                       </div>
                     </div>
                     <div className="baht">
                       {customThb != null
                         ? `${customThb.toLocaleString('th-TH')} บาท`
-                        : `${CUSTOM_TOPUP_MIN_THB.toLocaleString('th-TH')}–${CUSTOM_TOPUP_MAX_THB.toLocaleString('th-TH')} บาท`}
+                        : `${customMinThb.toLocaleString('th-TH')}–${customMaxThb.toLocaleString('th-TH')} บาท`}
                     </div>
                   </button>
                 )}
               </div>
-              {omisePath && selected === CUSTOM_SELECT && (
+              {(omisePath || isBankTransfer) && selected === CUSTOM_SELECT && (
                 <div style={{ maxWidth: 520, margin: '12px auto 0', display: 'grid', gap: 6 }}>
                   <TextInput
                     id="topup-custom-amount"
                     inputMode="numeric"
                     value={customAmount}
-                    placeholder={`ใส่จำนวนบาท ${CUSTOM_TOPUP_MIN_THB}–${CUSTOM_TOPUP_MAX_THB.toLocaleString('th-TH')}`}
+                    placeholder={`ใส่จำนวนบาท ${customMinThb}–${customMaxThb.toLocaleString('th-TH')}`}
                     maxLength={5}
                     disabled={(waitingPay && !qrExpired) || busy}
                     aria-label="จำนวนเงินที่ต้องการเติม (บาท)"
@@ -706,19 +871,17 @@ export function TopupPage() {
                     }}
                   />
                   <p className="fine-print" style={{ margin: 0 }}>
-                    1 บาท = 1 Gold · ไม่มีโบนัสแพ็ก · ยอดนับเข้าหลอดโบนัสเติมเหมือนแพ็กปกติ
+                    {customThb != null && pricing
+                      ? `${amountToGold(customThb).toLocaleString('th-TH')} Gold`
+                      : pricing ? `${customMinThb}–${customMaxThb.toLocaleString('th-TH')} บาท` : 'กำลังโหลดเงื่อนไขการเติมเงิน'}
                   </p>
                   {customAmount !== '' && customThb == null && (
                     <p className="fine-print" style={{ margin: 0 }}>
-                      กรอกเป็นจำนวนเต็ม {CUSTOM_TOPUP_MIN_THB}–{CUSTOM_TOPUP_MAX_THB.toLocaleString('th-TH')} บาท
+                      กรอกเป็นจำนวนเต็ม {customMinThb}–{customMaxThb.toLocaleString('th-TH')} บาท
                     </p>
                   )}
                 </div>
               )}
-              <p className="fine-print">
-                ค่าที่แสดงมาจาก CMS · ยอดฐานนับเข้าหลอดโบนัส · โบนัสแพ็กเครดิตแยก (ไม่นับหลอด)
-              </p>
-
               {showQr && pack && (
                 <section className="qr-card">
                   <h2>{omisePath ? 'QR PromptPay' : 'QR PromptPay จำลอง'}</h2>
@@ -783,9 +946,7 @@ export function TopupPage() {
                   </p>
                   {omisePath && waitingPay && !qrExpired && (
                     <p className="muted" style={{ marginTop: 8 }}>
-                      {live?.chargeId?.includes('_test_')
-                        ? 'โหมดทดสอบ Omise — สแกนแอปธนาคารจริงจะไม่ตัดเงิน ให้ไปที่ Omise Dashboard → Charges → Actions → Mark as successful'
-                        : 'รอการชำระจากแอปธนาคาร… หน้านี้จะอัปเดตเองเมื่อสำเร็จ'}
+                      'รอการชำระจากแอปธนาคาร… หน้านี้จะอัปเดตเองเมื่อสำเร็จ'
                     </p>
                   )}
                   {omisePath && live && !qrExpired && (
@@ -813,20 +974,64 @@ export function TopupPage() {
                     </>
                   )}
                   {omisePath && live && (
-                    <div className="slip-evidence">
-                      <label className="slip-drop">
-                        <span className="slip-drop-label">
-                          <IconUpload size={18} />
-                          <span>{evFile ? evFile.name : 'เลือกรูปสลิป (JPEG / PNG / WebP)'}</span>
-                        </span>
-                        <input
-                          key={evInputKey}
-                          type="file"
-                          accept="image/jpeg,image/png,image/webp"
-                          onChange={(e) => pickEvidence(e.target.files?.[0])}
-                        />
-                      </label>
-                      {evPreview && <img className="slip-preview" src={evPreview} alt="ตัวอย่างสลิปที่เลือก" />}
+                    <div className="slip-evidence" id="topup-slip-evidence">
+                      {evFile ? (
+                        <div className="slip-selected">
+                          {evPreview && (
+                            <img className="slip-preview" src={evPreview} alt="ตัวอย่างสลิปที่เลือก" />
+                          )}
+                          <p className="slip-selected-name">{evFile.name}</p>
+                          <button
+                            type="button"
+                            className="slip-remove"
+                            onClick={() => pickEvidence(undefined)}
+                            aria-label="ลบรูปสลิปที่เลือก"
+                          >
+                            <IconX size={16} />
+                            <span>ลบรูป</span>
+                          </button>
+                        </div>
+                      ) : (
+                        <div
+                          className={`slip-drop slip-dropzone${evDragging ? ' is-dragging' : ''}`}
+                          onClick={(e) => {
+                            if (e.target !== evInputRef.current) evInputRef.current?.click();
+                          }}
+                          onDragOver={(e) => {
+                            e.preventDefault();
+                            setEvDragging(true);
+                          }}
+                          onDragLeave={() => setEvDragging(false)}
+                          onDrop={(e) => {
+                            e.preventDefault();
+                            setEvDragging(false);
+                            const file = e.dataTransfer.files.item(0);
+                            if (!file) return;
+                            if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+                              notifyCode('UPL-002');
+                              return;
+                            }
+                            pickEvidence(file);
+                          }}
+                        >
+                          <span className="slip-drop-label">
+                            <span className="slip-drop-icon"><IconUpload size={24} /></span>
+                            <span>เลือกรูปสลิป (JPEG / PNG / WebP)</span>
+                          </span>
+                          <span className="slip-drop-hint">หรือลากไฟล์มาวางตรงนี้</span>
+                          <input
+                            ref={evInputRef}
+                            key={evInputKey}
+                            type="file"
+                            accept="image/jpeg,image/png,image/webp"
+                            onChange={(e) => {
+                              pickEvidence(e.target.files?.[0]);
+                              e.currentTarget.value = '';
+                            }}
+                            hidden
+                          />
+                        </div>
+                      )}
                       <TextInput
                         value={evNote}
                         onChange={(e) => setEvNote(e.target.value)}
@@ -857,20 +1062,49 @@ export function TopupPage() {
               )}
 
               <div className="notice">
-                เหรียญที่เติมแล้วคืนเงินสดไม่ได้ ไม่โอน และหายเมื่อปิดบัญชี · <Link to="/legal/coins">อ่านนโยบาย</Link>
+                <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
+                  <input
+                    id="topup-terms-accepted"
+                    type="checkbox"
+                    checked={topupTermsAccepted}
+                    onChange={(e) => setTopupTermsAccepted(e.target.checked)}
+                    aria-label="ยืนยันว่าอ่านและยอมรับเงื่อนไขการใช้งานและนโยบายความเป็นส่วนตัวก่อนเติมเงิน"
+                    style={{ width: 20, height: 20, flex: '0 0 20px', margin: '2px 0 0', accentColor: 'var(--primary)' }}
+                  />
+                  <span>
+                    <label htmlFor="topup-terms-accepted">ฉันได้อ่านและยอมรับ</label>{' '}
+                    <Link to="/legal/tos" style={{ color: 'var(--primary)', textDecoration: 'underline', textUnderlineOffset: 3 }}>
+                      เงื่อนไขและข้อตกลงการใช้งาน
+                    </Link>{' '}และ{' '}
+                    <Link to="/legal/privacy" style={{ color: 'var(--primary)', textDecoration: 'underline', textUnderlineOffset: 3 }}>
+                      นโยบายความเป็นส่วนตัว
+                    </Link>{' '}ก่อนดำเนินการเติมเงิน
+                  </span>
+                </div>
               </div>
               <div className="pay-bar">
-                {omisePath ? (
+                {isBankTransfer ? (
+                  <button type="button" className="btn btn-coin btn-block" disabled>
+                    โอนผ่านธนาคาร
+                  </button>
+                ) : omisePath ? (
                   <button
                     type="button"
                     className="btn btn-coin btn-block"
-                    disabled={!canCreateQr}
-                    onClick={() => { void startOmise(); }}
+                    disabled={waitingPay && !qrExpired ? evBusy : !canCreateQr}
+                    onClick={() => {
+                      if (waitingPay && !qrExpired && live) {
+                        document.getElementById('topup-slip-evidence')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                        if (evFile) void sendEvidence();
+                        return;
+                      }
+                      void startOmise();
+                    }}
                   >
                     {busy
                       ? 'กำลังสร้าง QR…'
                       : waitingPay && !qrExpired
-                        ? 'รอชำระเงิน…'
+                        ? 'ส่งสลิป'
                         : !pack
                           ? (selected === CUSTOM_SELECT ? 'ระบุยอดที่ต้องการ' : 'เลือกแพ็ก')
                           : qrExpired || live
@@ -881,7 +1115,7 @@ export function TopupPage() {
                   <button
                     type="button"
                     className="btn btn-coin btn-block"
-                    disabled={!pack || busy}
+                    disabled={!pack || !topupTermsAccepted || busy}
                     onClick={() => { void payMock(); }}
                   >
                     {busy
@@ -899,3 +1133,5 @@ export function TopupPage() {
     </div>
   );
 }
+
+

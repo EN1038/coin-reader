@@ -20,7 +20,7 @@ import {
   mockUploadPayoutDocument,
 } from './payoutIdentity';
 import { mockCollection } from './collection';
-import type { CoinReaderApi } from '../api';
+import type { CoinReaderApi, ReaderTopupPricingSettings } from '../api';
 import { filterVisibleNotifications } from '../notifications';
 
 function requireUser(): SessionUser {
@@ -30,6 +30,13 @@ function requireUser(): SessionUser {
 }
 
 const MOCK_CONTACT_STORAGE_KEY = 'sc_mock_site_contact_links';
+let mockReaderTopupPricing: ReaderTopupPricingSettings = {
+  minimum_thb: 50,
+  custom_minimum_thb: 100,
+  maximum_thb: 30000,
+  fee_threshold_thb: 100,
+  fee_gold: 5,
+};
 
 function readMockContactValues(): SiteContactValues {
   const out = emptyContactValues();
@@ -367,6 +374,21 @@ export const mockApi: CoinReaderApi = {
   async listPacks() {
     const u = mockDb.getState().user;
     return mockDb.listCoinPacks(true, u?.id);
+  },
+
+  async readerTopupPricing() {
+    return { ...mockReaderTopupPricing };
+  },
+
+  async adminGetReaderTopupPricing() {
+    requireUser();
+    return { ...mockReaderTopupPricing };
+  },
+
+  async adminUpdateReaderTopupPricing(input) {
+    requireUser();
+    mockReaderTopupPricing = { ...input };
+    return { ...mockReaderTopupPricing };
   },
 
   async adminListCoinPacks() {

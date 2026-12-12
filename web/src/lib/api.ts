@@ -94,6 +94,14 @@ export interface AdminPayoutIdentityRow {
   submitted_at: string | null;
 }
 
+export interface ReaderTopupPricingSettings {
+  minimum_thb: number;
+  custom_minimum_thb: number;
+  maximum_thb: number;
+  fee_threshold_thb: number;
+  fee_gold: number;
+}
+
 export interface CoinReaderApi {
   isMock: boolean;
   getSession(): Promise<SessionUser | null>;
@@ -118,6 +126,7 @@ export interface CoinReaderApi {
   getChapter(chapterId: string): Promise<Chapter>;
   getChapterContent(chapterId: string): Promise<ChapterContent>;
   listPacks(): Promise<CoinPack[]>;
+  readerTopupPricing(): Promise<ReaderTopupPricingSettings>;
   myWallet(): Promise<WalletInfo>;
   listLedger(): Promise<LedgerEntry[]>;
   /** Admin global coin ledger (wallet / writer_payable / platform_revenue) */
@@ -336,6 +345,7 @@ export interface CoinReaderApi {
   adminDashboardStats?(): Promise<AdminDashboardStats>;
   getWriterWork(workId: string): Promise<WriterWork>;
   saveWriterWork(input: SaveWriterWorkInput): Promise<WriterWork>;
+  setWriterWorkPublication?(workId: string, status: 'draft' | 'pending_review'): Promise<void>;
   saveWriterWorkAccess?(input: SaveWriterWorkAccessInput): Promise<WriterWork>;
   listWriterChapters(workId: string): Promise<WriterChapter[]>;
   /** Batch list chapters for many works (lite — no page signed URLs). */
@@ -574,6 +584,8 @@ export interface CoinReaderApi {
     amount_thb: number;
     active?: boolean;
   }): Promise<import('./types').CoinPack>;
+  adminGetReaderTopupPricing?(): Promise<ReaderTopupPricingSettings>;
+  adminUpdateReaderTopupPricing?(input: ReaderTopupPricingSettings): Promise<ReaderTopupPricingSettings>;
   adminListGoldPromoCodes?(): Promise<GoldPromoCodeRow[]>;
   adminUpsertGoldPromoCode?(input: {
     code: string;
@@ -1365,3 +1377,4 @@ export interface AdminDashboardStats {
   /** Last 12 Bangkok months (ascending). */
   series_12m?: AdminDashboardMonth[];
 }
+

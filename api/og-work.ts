@@ -7,6 +7,8 @@
  *   /read/manga|novel/:workId/...   → ?workId=
  */
 
+import { SITE_ORIGIN } from '../web/src/lib/publicSeo';
+
 export const config = { runtime: 'edge' };
 
 const PRODUCT_NAME = 'Stock Comic';
@@ -153,7 +155,7 @@ function renderOgHtml(opts: {
 
 export default async function handler(request: Request): Promise<Response> {
   const reqUrl = new URL(request.url);
-  const origin = `${reqUrl.protocol}//${reqUrl.host}`;
+  const origin = SITE_ORIGIN;
   const slug = (reqUrl.searchParams.get('slug') || '').trim();
   const workId = (reqUrl.searchParams.get('workId') || '').trim();
   const defaultImage = absoluteUrl(origin, '/brand/cover-default.webp');
@@ -205,6 +207,7 @@ export default async function handler(request: Request): Promise<Response> {
       'Content-Type': 'text/html; charset=utf-8',
       'Cache-Control': 'public, s-maxage=600, stale-while-revalidate=86400',
       'X-Robots-Tag': 'noindex',
+      'Vary': 'User-Agent',
     },
   });
 }

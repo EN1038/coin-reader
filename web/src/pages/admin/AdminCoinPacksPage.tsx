@@ -10,6 +10,7 @@ import { TextInput } from '../../components/TextInput';
 import { useApp } from '../../context/AppContext';
 import type { CoinPack } from '../../lib/types';
 import { api, isMockMode } from '../../lib/supabase';
+import type { ReaderTopupPricingSettings } from '../../lib/api';
 import { toast } from '../../components/Toast';
 import { notifyError, notifyCode } from '../../lib/errors';
 
@@ -39,10 +40,15 @@ export function AdminCoinPacksPage() {
   const [form, setForm] = useState(emptyForm);
   const [busy, setBusy] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
+  const [pricing, setPricing] = useState<ReaderTopupPricingSettings | null>(null);
+  const [pricingBusy, setPricingBusy] = useState(false);
+  const [pricingSaving, setPricingSaving] = useState(false);
+
+  const baseGold = Math.max(0, Number(form.thb) - (pricing && Number(form.thb) < pricing.fee_threshold_thb ? pricing.fee_gold : 0));
 
   const totalGold = useMemo(
-    () => Math.round((Number(form.coins) + Number(form.bonus)) * 100) / 100,
-    [form.coins, form.bonus],
+    () => Math.round((baseGold + Number(form.bonus)) * 100) / 100,
+    [baseGold, form.bonus],
   );
 
   async function load() {
@@ -57,8 +63,34 @@ export function AdminCoinPacksPage() {
     }
   }
 
+  async function loadPricing() {
+    if (!api.adminGetReaderTopupPricing) return;
+    setPricingBusy(true);
+    try {
+      setPricing(await api.adminGetReaderTopupPricing());
+    } catch (e) {
+      notifyError(e);
+    } finally {
+      setPricingBusy(false);
+    }
+  }
+
+  async function savePricing() {
+    if (!api.adminUpdateReaderTopupPricing || !pricing) return;
+    setPricingSaving(true);
+    try {
+      setPricing(await api.adminUpdateReaderTopupPricing(pricing));
+      toast.ok('บันทึกกติกาการคิด Gold แล้ว');
+    } catch (e) {
+      notifyError(e);
+    } finally {
+      setPricingSaving(false);
+    }
+  }
+
   useEffect(() => {
     void load();
+    void loadPricing();
   }, []);
 
   function openCreate() {
@@ -88,12 +120,16 @@ export function AdminCoinPacksPage() {
 
   async function save() {
     if (!api.adminUpsertCoinPack) return;
+    if (!pricing) {
+      notifyCode('ADM-035');
+      return;
+    }
     const name = form.name.trim();
     if (!name) {
       notifyCode('VAL-112');
       return;
     }
-    const coins = Math.round(Number(form.coins) * 100) / 100;
+    const coins = Math.round(baseGold * 100) / 100;
     const bonus = Math.round(Number(form.bonus) * 100) / 100;
     const thb = Math.round(Number(form.thb) * 100) / 100;
     const bonusClaimLimit = form.bonusMode === 'every'
@@ -109,6 +145,10 @@ export function AdminCoinPacksPage() {
     }
     if (!(thb >= 0.01)) {
       notifyCode('VAL-115');
+      return;
+    }
+    if (form.active && (thb < pricing.minimum_thb || thb > pricing.maximum_thb)) {
+      notifyCode('ADM-036', { min: pricing.minimum_thb.toLocaleString('th-TH'), max: pricing.maximum_thb.toLocaleString('th-TH') });
       return;
     }
     if (bonus > 0 && form.bonusMode === 'limited' && !(bonusClaimLimit >= 1)) {
@@ -143,8 +183,8 @@ export function AdminCoinPacksPage() {
     try {
       await api.adminUpsertCoinPack({
         id: row.id,
-        name: row.name,
-        coins: row.coins,
+      name: row.name,
+      coins: row.amount_thb,
         bonus_coins: row.bonus_coins ?? 0,
         bonus_claim_limit: row.bonus_claim_limit ?? 0,
         amount_thb: row.amount_thb,
@@ -161,7 +201,7 @@ export function AdminCoinPacksPage() {
     <div className="admin-page">
       <AdminPageHeader
         title="แพ็กเกจเติมเหรียญ"
-        desc="ชื่อแพ็ก · ราคาบาท · ยอดฐาน · โบนัสแพ็ก · เปิด/ปิด — ค่าเหล่านี้โชว์หน้า /wallet/topup ตามที่ตั้ง"
+        desc="ตั้งราคากับโบนัสแพ็ก และกำหนดกติกาหัก Gold จากยอดชำระได้ที่หน้านี้"
         action={(
           <button type="button" className="btn btn-primary" onClick={openCreate}>
             <IconPlus size={18} />
@@ -174,6 +214,49 @@ export function AdminCoinPacksPage() {
       )}
 
       <div className="card admin-table-card" style={{ marginTop: 14 }}>
+        <section style={{ padding: 16, borderBottom: '1px solid var(--line)', display: 'grid', gap: 12 }}>
+          <div className="row-between" style={{ gap: 12, flexWrap: 'wrap' }}>
+            <div>
+              <h3 style={{ margin: 0, fontSize: 15 }}>กติกาการเติมเงิน (ใช้ร่วมกันทุกช่องทาง)</h3>
+              <p className="muted" style={{ margin: '4px 0 0', fontSize: 12 }}>ระบบคำนวณซ้ำที่ฐานข้อมูลก่อนสร้างรายการชำระ เพื่อให้ยอด Gold ตรงกับค่าหลังบ้าน</p>
+            </div>
+            <button type="button" className="btn btn-ghost btn-sm" disabled={pricingBusy} onClick={() => void loadPricing()}>โหลดค่า</button>
+          </div>
+          {pricing ? (
+            <>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10 }}>
+                {([
+                  ['minimum_thb', 'ขั้นต่ำของแพ็ก (บาท)'],
+                  ['custom_minimum_thb', 'ขั้นต่ำกำหนดยอดเอง (บาท)'],
+                  ['maximum_thb', 'ยอดเติมสูงสุด (บาท)'],
+                  ['fee_threshold_thb', 'คิดค่าหักเมื่อยอดต่ำกว่า (บาท)'],
+                  ['fee_gold', 'หัก Gold ต่อรายการ'],
+                ] as const).map(([key, label]) => (
+                  <label key={key} style={{ display: 'grid', gap: 5, fontSize: 12 }}>
+                    <span className="muted">{label}</span>
+                    <TextInput
+                      type="number"
+                      min={key === 'fee_gold' ? 0 : 1}
+                      step={1}
+                      inputMode="numeric"
+                      value={String(pricing[key])}
+                      onChange={(e) => setPricing((p) => p ? { ...p, [key]: Number(e.target.value) } : p)}
+                      aria-label={label}
+                    />
+                  </label>
+                ))}
+              </div>
+              <div className="row-between" style={{ gap: 12, flexWrap: 'wrap' }}>
+                <p className="muted" style={{ margin: 0, fontSize: 12 }}>
+                  ตัวอย่างตามค่าปัจจุบัน: {pricing.minimum_thb} บาท → {Math.max(0, pricing.minimum_thb - (pricing.minimum_thb < pricing.fee_threshold_thb ? pricing.fee_gold : 0))} Gold · {pricing.fee_threshold_thb} บาท → {pricing.fee_threshold_thb} Gold
+                </p>
+                <button type="button" className="btn btn-primary btn-sm" disabled={pricingSaving || pricingBusy} onClick={() => void savePricing()}>
+                  {pricingSaving ? 'กำลังบันทึก…' : 'บันทึกกติกา'}
+                </button>
+              </div>
+            </>
+          ) : <p className="muted" style={{ margin: 0 }}>กำลังโหลดค่ากติกาจากหลังบ้าน…</p>}
+        </section>
         <div className="row-between" style={{ marginBottom: 12 }}>
           <h3 style={{ margin: 0, fontSize: 15 }}>รายการแพ็ก</h3>
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => void load()}>รีเฟรช</button>
@@ -183,7 +266,7 @@ export function AdminCoinPacksPage() {
             <tr>
               <th>ชื่อ (หน้าเติม)</th>
               <th>ราคา</th>
-              <th>ยอดฐาน</th>
+              <th>Gold ที่ได้</th>
               <th>โบนัส</th>
               <th>ครั้งโบนัส</th>
               <th>รวม</th>
@@ -198,12 +281,12 @@ export function AdminCoinPacksPage() {
                 <tr key={r.id}>
                   <td style={{ fontWeight: 700 }}>{r.name}</td>
                   <td>฿{r.amount_thb.toLocaleString('th-TH', { maximumFractionDigits: 2 })}</td>
-                  <td>{r.coins.toLocaleString('th-TH', { maximumFractionDigits: 2 })}</td>
+                  <td>{Math.max(0, r.amount_thb - (pricing && r.amount_thb < pricing.fee_threshold_thb ? pricing.fee_gold : 0)).toLocaleString('th-TH', { maximumFractionDigits: 2 })}</td>
                   <td>{bonus.toLocaleString('th-TH', { maximumFractionDigits: 2 })}</td>
                   <td className="muted" style={{ fontSize: 12 }}>
                     {bonus > 0 ? bonusLimitLabel(r.bonus_claim_limit) : '—'}
                   </td>
-                  <td>{(r.coins + bonus).toLocaleString('th-TH', { maximumFractionDigits: 2 })}</td>
+                  <td>{(Math.max(0, r.amount_thb - (pricing && r.amount_thb < pricing.fee_threshold_thb ? pricing.fee_gold : 0)) + bonus).toLocaleString('th-TH', { maximumFractionDigits: 2 })}</td>
                   <td>
                     <Badge kind={r.active ? 'ok' : 'note'}>{r.active ? 'เปิด' : 'ปิด'}</Badge>
                   </td>
@@ -260,17 +343,9 @@ export function AdminCoinPacksPage() {
                 aria-label="ราคาบาท"
               />
             </div>
-            <div style={{ flex: '1 1 120px' }}>
-              <div className="muted" style={{ fontSize: 12, marginBottom: 4 }}>ยอดฐาน (เหรียญ) *</div>
-              <TextInput
-                type="number"
-                min={0.01}
-                step={0.01}
-                inputMode="decimal"
-                value={String(form.coins)}
-                onChange={(e) => setForm((f) => ({ ...f, coins: Number(e.target.value) }))}
-                aria-label="ยอดฐานเหรียญ"
-              />
+            <div style={{ flex: '1 1 120px', display: 'grid', alignContent: 'center' }}>
+              <div className="muted" style={{ fontSize: 12, marginBottom: 4 }}>Gold หลังหักค่าธรรมเนียม</div>
+              <strong>{baseGold.toLocaleString('th-TH', { maximumFractionDigits: 2 })} Gold</strong>
             </div>
             <div style={{ flex: '1 1 120px' }}>
               <div className="muted" style={{ fontSize: 12, marginBottom: 4 }}>โบนัสแพ็ก (เหรียญ)</div>
@@ -333,7 +408,7 @@ export function AdminCoinPacksPage() {
             <div className="pack-copy">
               <div className="pack-name">{form.name.trim() || 'ชื่อแพ็ก'}</div>
               <div className="amt" style={{ fontSize: 18, fontWeight: 700 }}>
-                {Number(form.coins).toLocaleString('th-TH', { maximumFractionDigits: 2 })} เหรียญ
+                {baseGold.toLocaleString('th-TH', { maximumFractionDigits: 2 })} เหรียญ
               </div>
               {Number(form.bonus) > 0 && (
                 <div className="bonus">
@@ -353,7 +428,7 @@ export function AdminCoinPacksPage() {
             <strong style={{ color: 'var(--text)' }}>฿{Number(form.thb).toLocaleString('th-TH', { maximumFractionDigits: 2 })}</strong>
             {' '}→ ได้รวม{' '}
             <strong style={{ color: 'var(--text)' }}>{totalGold.toLocaleString('th-TH', { maximumFractionDigits: 2 })} เหรียญ</strong>
-            {Number(form.bonus) > 0 ? ` (ฐาน ${form.coins} + โบนัส ${form.bonus})` : ''}
+            {Number(form.bonus) > 0 ? ` (Gold ${baseGold} + โบนัส ${form.bonus})` : ''}
           </p>
           <div className="admin-modal-actions">
             <button type="button" className="btn btn-ghost" onClick={closeModal}>ยกเลิก</button>
@@ -366,3 +441,4 @@ export function AdminCoinPacksPage() {
     </div>
   );
 }
+

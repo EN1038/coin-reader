@@ -115,6 +115,7 @@ export function WriterWorkForm({
   const [workStatus, setWorkStatus] = useState<WorkAdminStatus>(
     isNew ? 'pending_review' : 'draft',
   );
+  const [savedWorkStatus, setSavedWorkStatus] = useState<WorkAdminStatus>(isNew ? 'pending_review' : 'draft');
   const [countryMode, setCountryMode] = useState<CountryAccessMode>('none');
   const [countryCodes, setCountryCodes] = useState<string[]>([]);
   const [confirmAction, setConfirmAction] = useState<'delete' | 'archive' | null>(null);
@@ -138,7 +139,8 @@ export function WriterWorkForm({
         setKind(w.kind);
         setOrigin(w.origin === 'translation' ? 'translation' : 'original');
         setRightsAttested(Boolean(w.rights_attested_at));
-        setWorkStatus((w.status as WorkAdminStatus) || 'draft');
+        setWorkStatus(w.status || 'draft');
+        setSavedWorkStatus(w.status || 'draft');
         setAgeRating(normalizeAgeRating(w.age_rating));
         setLanguage(w.language || 'th');
         setSeriesStatus(w.series_status || 'ongoing');
@@ -260,12 +262,37 @@ export function WriterWorkForm({
         setSlug(attemptSlug);
         toast.info(`ลิงก์ /works/${cleanSlug} ถูกใช้แล้ว จึงใช้ /works/${attemptSlug} แทน`);
       }
+      if (!isNew && workId && workStatus !== savedWorkStatus) {
+        if (!api.setWriterWorkPublication) throw new Error('ไม่สามารถเปลี่ยนสถานะเผยแพร่ได้ กรุณาลองใหม่ภายหลัง');
+        if (workStatus !== 'draft' && workStatus !== 'pending_review') throw new Error('สถานะเผยแพร่ไม่ถูกต้อง');
+        await api.setWriterWorkPublication(workId, workStatus);
+        setSavedWorkStatus(workStatus);
+      }
       toast.ok(isNew ? 'ส่งการ์ตูนเข้าคิวรอตรวจสอบแล้ว' : 'บันทึกเรื่องแล้ว');
       if (embedded) {
         onSaved?.();
       } else {
         nav(saved?.id ? `/writer/works/${saved.id}` : '/writer/works');
       }
+    } catch (err) {
+      notifyError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function archiveWork() {
+    if (!workId || isNew || busy) return;
+    setBusy(true);
+    try {
+      if (!api.setWriterWorkPublication) throw new Error('ไม่สามารถเก็บผลงานได้ กรุณาลองใหม่ภายหลัง');
+      await api.setWriterWorkPublication(workId, 'draft');
+      setWorkStatus('draft');
+      setSavedWorkStatus('draft');
+      setConfirmAction(null);
+      toast.ok('เก็บงานเป็นแบบร่างและหยุดเผยแพร่แล้ว');
+      if (embedded) onSaved?.();
+      else nav('/writer/works');
     } catch (err) {
       notifyError(err);
     } finally {
@@ -418,7 +445,7 @@ export function WriterWorkForm({
               <Select
                 value={origin}
                 onChange={(v) => setOrigin(v)}
-                disabled={workStatus === 'published'}
+                disabled={savedWorkStatus === 'published'}
                 options={[
                   { value: 'original', label: 'ต้นฉบับของฉัน (Original)' },
                   { value: 'translation', label: 'งานแปล / มีสิทธิ์จากเจ้าของต้นฉบับ' },
@@ -464,9 +491,15 @@ export function WriterWorkForm({
               <label>สถานะเผยแพร่</label>
               <Select
                 value={workStatus}
-                onChange={() => {}}
-                disabled
-                options={WORK_STATUS_OPTIONS}
+                onChange={setWorkStatus}
+                disabled={isNew || busy || savedWorkStatus === 'suspended' || savedWorkStatus === 'takedown'}
+                options={WORK_STATUS_OPTIONS
+                  .filter((option) => option.value === savedWorkStatus
+                    || option.value === 'draft'
+                    || (savedWorkStatus === 'draft' && option.value === 'pending_review'))
+                  .map((option) => option.value === 'draft'
+                    ? { ...option, label: 'หยุดเผยแพร่ / แบบร่าง' }
+                    : option)}
                 aria-label="สถานะเผยแพร่"
               />
               <div className="hint">
@@ -476,7 +509,7 @@ export function WriterWorkForm({
                     ? 'บันทึกแล้วเข้าคิวรอแอดมินตรวจสอบ · ยังไม่โชว์สาธารณะจนกว่าจะอนุมัติ'
                     : workStatus === 'suspended' || workStatus === 'takedown'
                       ? 'ถูกระงับ · ติดต่อแอดมินหากต้องการอุทธรณ์'
-                      : 'รอส่งเข้าคิวตรวจสอบ'}
+                      : 'เก็บเป็นแบบร่างและไม่แสดงสาธารณะ · เลือกรออนุมัติแล้วบันทึกเพื่อขอเผยแพร่อีกครั้ง'}
               </div>
             </div>
           </section>
@@ -564,6 +597,7 @@ export function WriterWorkForm({
                   <button
                     type="button"
                     className="btn btn-ghost"
+                    disabled={busy || savedWorkStatus === 'suspended' || savedWorkStatus === 'takedown'}
                     onClick={() => setConfirmAction('archive')}
                   >
                     <IconArchive size={16} />
@@ -599,14 +633,11 @@ export function WriterWorkForm({
       <ConfirmDialog
         open={confirmAction === 'archive'}
         title="เก็บถาวรผลงานนี้?"
-        description="ผลงานจะถูกซ่อนจากรายการใช้งานปกติจนกว่าจะดึงกลับมา"
+        description="เก็บผลงานเป็นแบบร่างและหยุดแสดงบนหน้าสาธารณะ คุณยังแก้ไขได้จากรายการผลงาน และส่งตรวจเพื่อขอเผยแพร่อีกครั้งได้"
         confirmLabel="เก็บถาวร"
         cancelLabel="ยกเลิก"
         onCancel={() => setConfirmAction(null)}
-        onConfirm={() => {
-          setConfirmAction(null);
-          toast.info('ยังไม่มี API เก็บถาวรผลงาน');
-        }}
+        onConfirm={() => { void archiveWork(); }}
       />
     </div>
   );

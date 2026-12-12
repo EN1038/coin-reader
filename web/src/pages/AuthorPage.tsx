@@ -1,3 +1,4 @@
+import { useItemSeo } from '../lib/clientSeo';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../lib/supabase';
@@ -82,6 +83,10 @@ export function AuthorPage() {
   const [category, setCategory] = useState<string>('all');
   const [workQuery, setWorkQuery] = useState('');
   const [purchaseByWork, setPurchaseByWork] = useState<Map<string, number>>(() => new Map());
+  const seoAuthor = author?.id === authorId ? author : null;
+  useItemSeo(seoAuthor ? '/authors/' + encodeURIComponent(seoAuthor.id) : undefined,
+    seoAuthor?.display_name, seoAuthor?.bio, !loading && !seoAuthor);
+
 
   useEffect(() => {
     let cancelled = false;
