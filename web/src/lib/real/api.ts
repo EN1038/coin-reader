@@ -2,6 +2,7 @@ import { ApiError, type ApiErrorCode } from '../types';
 import { appErrorFromResponse, extractToken, isCode, toAppError } from '../errors/translate';
 import { AppError, appErr } from '../errors/AppError';
 import { newLineClientNonce } from '../lineClient';
+import { normalizePenName } from '../penName';
 import { saveGoogleNext } from '../googleLogin';
 import type {
   AdminAuthorIdentity,
@@ -3150,6 +3151,17 @@ export const realApi: CoinReaderApi = {
       p_reason: why.length >= 10 ? why : null,
     });
     if (error) throw rpcErr(error, 'setAuthorStatus');
+    const { data: row, error: readErr } = await sb().from('authors').select('*').eq('id', authorId).single();
+    if (readErr || !row) throw appErr('CNT-001', 404);
+    return mapAuthor(row as Record<string, unknown>);
+  },
+
+  async adminSetAuthorPenName(authorId, displayName) {
+    const { error } = await sb().rpc('admin_set_author_pen_name', {
+      p_author: authorId,
+      p_display_name: normalizePenName(displayName),
+    });
+    if (error) throw rpcErr(error, 'adminSetAuthorPenName');
     const { data: row, error: readErr } = await sb().from('authors').select('*').eq('id', authorId).single();
     if (readErr || !row) throw appErr('CNT-001', 404);
     return mapAuthor(row as Record<string, unknown>);
