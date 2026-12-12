@@ -3398,6 +3398,14 @@ export const realApi: CoinReaderApi = {
     return hydrateWriterWorkCover(mapWriterWork((data ?? {}) as Record<string, unknown>, cats));
   },
 
+  async setWriterWorkPublication(workId, status) {
+    const { error } = await sb().rpc('writer_set_work_publication', {
+      p_work_id: workId,
+      p_status: status,
+    });
+    if (error) throw toAppError(error, { scope: 'setWriterWorkPublication' });
+  },
+
   async saveWriterWork(input) {
     const client = sb();
     const { data: auth } = await client.auth.getUser();
