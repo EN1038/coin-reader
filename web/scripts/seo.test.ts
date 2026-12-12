@@ -89,7 +89,8 @@ globalThis.fetch = async (input) => {
   assert.equal(url.searchParams.get('status'), 'eq.published');
   assert.equal(url.searchParams.get('country_access_mode'), 'eq.none');
   const slug = url.searchParams.get('slug');
-  return Response.json(slug ? fixtures.filter(x => slug === 'eq."' + x.slug + '"') : fixtures);
+  // Like real PostgREST: a plain eq filter is literal, so quotes would be part of the value.
+  return Response.json(slug ? fixtures.filter(x => slug === 'eq.' + x.slug) : fixtures);
 };
 const fetchWork = (slug: string, domain = 'stockcomic.com') => searchPage(new Request('https://' + domain + '/api/public-search?slug=' + encodeURIComponent(slug)));
 const work = await fetchWork(approved.slug);

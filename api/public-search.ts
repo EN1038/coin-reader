@@ -107,7 +107,9 @@ export default async function handler(request: Request): Promise<Response> {
     if (slug) {
       const filter = UUID_PATTERN.test(slug)
         ? { or: `(slug.${eqLiteral(slug)},id.eq.${slug})` }
-        : { slug: eqLiteral(slug) };
+        // A plain `col=eq.value` takes the rest of the string literally: quotes here would become
+        // part of the value and match nothing (every work page answered 404). Quote only inside or=().
+        : { slug: 'eq.' + slug };
       const [work] = await readWorks({ ...filter, limit: '1' });
       if (!work) return noPage(shell, 404);
       const name = cleanSeoText(work.author_name, 120);

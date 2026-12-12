@@ -46,6 +46,7 @@ export async function signCoverUrl(config: SearchCatalogConfig, coverPath: strin
   return `${config.url}/storage/v1${signed.startsWith('/') ? signed : `/${signed}`}`;
 }
 
+// For use inside logic trees (or=(...)) only; a plain `col=eq.value` must NOT be quoted.
 // PostgREST reserves punctuation in filter values; quote and escape the literal.
 export function eqLiteral(value: string): string {
   return 'eq."' + value.replaceAll('\\', '\\\\').replaceAll('"', '\\"') + '"';
