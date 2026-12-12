@@ -76,6 +76,7 @@ export function HelpPage() {
   return (
     <>
       <Topbar title="ศูนย์ช่วยเหลือ" back="/" showCoin={false} />
+      <h1 style={{ margin: '20px 16px 4px', fontSize: 24 }}>ศูนย์ช่วยเหลือ Stock Comic</h1>
       <div style={{ padding: '10px 16px' }}>
         <div
           className="card"
@@ -132,3 +133,4 @@ export function HelpPage() {
     </>
   );
 }
+

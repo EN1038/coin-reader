@@ -3,7 +3,7 @@ export const BRAND_TITLE = 'Stock Comic';
 export const DEFAULT_SHARE_IMAGE = SITE_ORIGIN + '/brand/hero-banner.webp';
 
 export const PUBLIC_PAGES = {
-  '/': ['Stock Comic | อ่านคอมิกและนิยายออนไลน์', 'ค้นพบคอมิกและนิยายจากครีเอเตอร์บน Stock Comic เลือกเรื่องตามหมวดหมู่และอ่านตอนที่เปิดให้อ่านได้'],
+  '/': ['Stock Comic | อ่านคอมิกและนิยายออนไลน์จากครีเอเตอร์', 'สำรวจคอมิกและนิยายออนไลน์จากครีเอเตอร์บน Stock Comic เลือกเรื่องตามหมวดหมู่ ติดตามผลงานที่สนใจ และอ่านตอนที่เปิดให้อ่านได้'],
   '/discover': ['ค้นหาคอมิกและนิยาย | Stock Comic', 'ค้นหาเรื่องที่อยากอ่าน และเลือกดูคอมิกกับนิยายตามหมวดหมู่บน Stock Comic'],
   '/ranking': ['อันดับคอมิกและนิยาย | Stock Comic', 'ดูอันดับเรื่องยอดนิยมและค้นพบคอมิกกับนิยายที่ผู้อ่านสนใจบน Stock Comic'],
   '/help': ['ศูนย์ช่วยเหลือ | Stock Comic', 'คำแนะนำเกี่ยวกับบัญชี การอ่าน และการติดต่อทีม Stock Comic'],
@@ -63,3 +63,4 @@ export function seoHead(input: {
     input.structured ? `<script type="application/ld+json">${safeJsonLd(input.structured)}</script>` : '',
   ].filter(Boolean).join('\n');
 }
+
