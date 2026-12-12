@@ -15,6 +15,7 @@ import { IconDownload, IconUpload, IconX } from '../components/icons';
 import { TextInput } from '../components/TextInput';
 import { downloadQrImage, qrFilename } from '../lib/qrImage';
 import { prepareSlipImage } from '../lib/slipImage';
+import { TOPUP_MAINTENANCE } from '../lib/topupAvailability';
 import {
   CUSTOM_TOPUP_PACK_ID,
   clearPendingOmiseTopup,
@@ -55,7 +56,6 @@ function fakeQr(seed: string): string {
 }
 
 /** ค่า selected ของการ์ด "กำหนดยอดเอง" (ไม่ใช่ id ในฐานข้อมูล) */
-const TOPUP_MAINTENANCE = true;
 const CUSTOM_SELECT = '__custom__';
 
 /** คืนจำนวนบาทเต็มที่อยู่ในช่วงที่เติมได้ ไม่ก็ null */
@@ -377,7 +377,7 @@ export function TopupPage() {
 
   async function sendEvidence() {
     if (TOPUP_MAINTENANCE) {
-      toast.error('ระบบเติมเงินอยู่ระหว่างการปรับปรุง');
+      notifyCode('PAY-102');
       return;
     }
     if (!live || evBusy) return;
@@ -493,12 +493,12 @@ export function TopupPage() {
 
   async function startOmise() {
     if (TOPUP_MAINTENANCE) {
-      toast.error('ระบบเติมเงินอยู่ระหว่างการปรับปรุง');
+      notifyCode('PAY-102');
       return;
     }
     if (!pack || !omisePath) return;
     if (!topupTermsAccepted) {
-      toast.error('กรุณายืนยันข้อตกลงการเติม Gold ก่อนดำเนินการ');
+      notifyCode('PAY-126');
       return;
     }
     if (!getSupabase()) {
@@ -589,12 +589,12 @@ export function TopupPage() {
 
   async function payMock() {
     if (TOPUP_MAINTENANCE) {
-      toast.error('ระบบเติมเงินอยู่ระหว่างการปรับปรุง');
+      notifyCode('PAY-102');
       return;
     }
     if (!pack || !mockPath) return;
     if (!topupTermsAccepted) {
-      toast.error('กรุณายืนยันข้อตกลงการเติม Gold ก่อนดำเนินการ');
+      notifyCode('PAY-126');
       return;
     }
     if (!slipName) {

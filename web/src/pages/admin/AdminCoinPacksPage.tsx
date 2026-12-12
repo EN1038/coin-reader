@@ -121,7 +121,7 @@ export function AdminCoinPacksPage() {
   async function save() {
     if (!api.adminUpsertCoinPack) return;
     if (!pricing) {
-      toast.error('โหลดกติกาการเติมเงินไม่สำเร็จ กรุณาลองใหม่');
+      notifyCode('ADM-035');
       return;
     }
     const name = form.name.trim();
@@ -148,7 +148,7 @@ export function AdminCoinPacksPage() {
       return;
     }
     if (form.active && (thb < pricing.minimum_thb || thb > pricing.maximum_thb)) {
-      toast.error(`แพ็กที่เปิดขายต้องอยู่ในช่วง ${pricing.minimum_thb.toLocaleString('th-TH')}–${pricing.maximum_thb.toLocaleString('th-TH')} บาท`);
+      notifyCode('ADM-036', { min: pricing.minimum_thb.toLocaleString('th-TH'), max: pricing.maximum_thb.toLocaleString('th-TH') });
       return;
     }
     if (bonus > 0 && form.bonusMode === 'limited' && !(bonusClaimLimit >= 1)) {

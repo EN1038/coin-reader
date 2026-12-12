@@ -16,6 +16,9 @@ export interface ErrorDef {
 }
 
 export const ERRORS = {
+  'ADM-035': { th: 'โหลดกติกาการเติมเงินไม่สำเร็จ กรุณาลองใหม่', audience: 'admin', retryable: true },
+  'ADM-036': { th: 'แพ็กที่เปิดขายต้องอยู่ในช่วง {min}–{max} บาท', audience: 'admin' },
+  'PAY-126': { th: 'กรุณายืนยันข้อตกลงการเติม Gold ก่อนดำเนินการ', audience: 'reader' },
   'ADM-001': { th: 'สถานะที่เลือกไม่ถูกต้องสำหรับรายการนี้', audience: 'admin' },
   'ADM-002': { th: 'ใบสมัครนี้ถูกพิจารณาไปแล้ว', audience: 'admin' },
   'ADM-003': { th: 'การพิจารณาต้องระบุสถานะและหมายเหตุให้ครบ', audience: 'admin' },
@@ -820,6 +823,7 @@ export const HTTP_STATUS_TO_CODE: Record<string, ErrorCode> = {
 export const API_ERROR_TO_CODE: Record<string, ErrorCode> = {
   'METHOD_NOT_ALLOWED': 'SYS-013',
   'OMISE_DISABLED': 'PAY-102',
+  'TOPUP_MAINTENANCE': 'PAY-102',
   'NO_TOKEN': 'AUTH-004',
   'AUTH_INVALID': 'AUTH-004',
   'LOGIN_REQUIRED': 'AUTH-003',
