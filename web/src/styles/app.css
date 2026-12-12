@@ -8311,3 +8311,8 @@ a.ww-ov-buyer:focus-visible{
 .slip-selected-name{max-width:100%;overflow-wrap:anywhere;color:var(--muted);font-size:13px}
 .slip-remove{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--danger);font:inherit;cursor:pointer}
 .slip-remove:focus-visible{outline:2px solid var(--primary);outline-offset:3px}
+
+/* Turnstile (lib/captcha.ts): invisible unless Cloudflare asks the visitor for a check */
+.captcha-overlay{position:fixed;inset:0;z-index:1500;display:flex;align-items:center;justify-content:center;pointer-events:none;opacity:0}
+.captcha-overlay.visible{pointer-events:auto;opacity:1;background:rgba(0,0,0,.35)}
+.captcha-overlay.visible .captcha-panel{padding:16px;border-radius:14px;background:var(--surface,#fff);box-shadow:var(--glass-shadow)}

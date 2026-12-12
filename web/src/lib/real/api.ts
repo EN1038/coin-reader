@@ -3,6 +3,8 @@ import { appErrorFromResponse, extractToken, isCode, toAppError } from '../error
 import { AppError, appErr } from '../errors/AppError';
 import { newLineClientNonce } from '../lineClient';
 import { normalizePenName } from '../penName';
+import { getCaptchaToken } from '../captcha';
+import { isDisposableEmail } from '../disposableEmail';
 import { saveGoogleNext } from '../googleLogin';
 import type {
   AdminAuthorIdentity,
@@ -996,7 +998,11 @@ export const realApi: CoinReaderApi = {
   },
 
   async login(email, password) {
-    const { error } = await sb().auth.signInWithPassword({ email, password });
+    const { error } = await sb().auth.signInWithPassword({
+      email,
+      password,
+      options: { captchaToken: await getCaptchaToken('login') },
+    });
     if (error) {
       const authErr = toAppError(error, { scope: 'login' });
       if (authErr.code === 'AUTH-002') {
@@ -1027,10 +1033,12 @@ export const realApi: CoinReaderApi = {
       isAdult = isAdultFromBirthDate(birth);
     }
     const normalized = email.trim();
+    if (isDisposableEmail(normalized)) throw appErr('VAL-211', 400);
+    const captchaToken = await getCaptchaToken('signup');
     const { data, error } = await sb().auth.signUp({
       email: normalized,
       password,
-      options: { data: { display_name: displayName, is_adult: isAdult, birth_date: birth } },
+      options: { data: { display_name: displayName, is_adult: isAdult, birth_date: birth }, captchaToken },
     });
     if (error) throw toAppError(error, { scope: 'signup' });
     if (data.user) {
@@ -1063,7 +1071,7 @@ export const realApi: CoinReaderApi = {
     if (!normalized) throw appErr('VAL-004', 400);
     const { error } = await sb().auth.signInWithOtp({
       email: normalized,
-      options: { shouldCreateUser: false },
+      options: { shouldCreateUser: false, captchaToken: await getCaptchaToken('otp') },
     });
     if (error) throw toAppError(error, { scope: 'otp' });
   },
@@ -2596,7 +2604,10 @@ export const realApi: CoinReaderApi = {
 
   async requestPasswordReset(email) {
     const redirectTo = `${window.location.origin}/auth/reset`;
-    const { error } = await sb().auth.resetPasswordForEmail(email.trim(), { redirectTo });
+    const { error } = await sb().auth.resetPasswordForEmail(email.trim(), {
+      redirectTo,
+      captchaToken: await getCaptchaToken('reset'),
+    });
     if (error) throw toAppError(error, { scope: 'reset' });
   },
 
@@ -2607,6 +2618,7 @@ export const realApi: CoinReaderApi = {
       const { error: authErr } = await sb().auth.signInWithPassword({
         email: u.email,
         password: currentPassword,
+        options: { captchaToken: await getCaptchaToken('reauth') },
       });
       if (authErr) throw toAppError(authErr, { scope: 'change_password' });
     }
@@ -2693,6 +2705,7 @@ export const realApi: CoinReaderApi = {
     const { error: authErr } = await sb().auth.signInWithPassword({
       email: u.email,
       password,
+      options: { captchaToken: await getCaptchaToken('reauth') },
     });
     if (authErr) throw toAppError(authErr, { scope: 'close_account' });
     const { error } = await sb().rpc('close_my_account');
