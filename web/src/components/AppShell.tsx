@@ -1,5 +1,6 @@
-import { useEffect, useRef } from 'react';
+import { Suspense, useEffect, useRef } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
+import { PageLoading } from './PageLoading';
 import { BottomNav } from './BottomNav';
 import { ReaderHeader } from './ReaderHeader';
 import { ScrollToTopButton } from './ScrollToTopButton';
@@ -110,7 +111,10 @@ export function AppShell() {
       {!hideMainHeader && <ReaderHeader />}
       <div className="content" ref={contentRef}>
         <div key={pathname} className="page-motion">
-          <Outlet />
+          {/* Lazy route chunks load here so the header/nav stay on screen */}
+          <Suspense fallback={<PageLoading label="กำลังโหลด…" />}>
+            <Outlet />
+          </Suspense>
         </div>
       </div>
       {showBottomNav && <BottomNav />}

@@ -1,5 +1,5 @@
 import { Link, NavLink, Outlet, Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useApp } from '../../context/AppContext';
 import { MockBanner } from '../../components/MockBanner';
 import { PRODUCT_NAME } from '../../lib/brand';
@@ -266,7 +266,7 @@ export function WriterLayout() {
         </div>
       );
     }
-    return <Outlet context={outletContext} />;
+    return <Suspense fallback={<PageLoading variant="inline" />}><Outlet context={outletContext} /></Suspense>;
   }
 
   if (!user) {
@@ -294,7 +294,7 @@ export function WriterLayout() {
         <Topbar title="โซน Creator" back={mePath} showCoin={false} />
         <div className="desk-body">
           {authorReady ? (
-            <Outlet context={outletContext} />
+            <Suspense fallback={<PageLoading variant="inline" />}><Outlet context={outletContext} /></Suspense>
           ) : (
             <PageLoading label="กำลังโหลดโซน Creator…" />
           )}
@@ -441,7 +441,7 @@ export function WriterLayout() {
           </div>
         )}
         <div className="creator-body">
-          <Outlet context={outletContext} />
+          <Suspense fallback={<PageLoading variant="inline" />}><Outlet context={outletContext} /></Suspense>
         </div>
       </div>
 

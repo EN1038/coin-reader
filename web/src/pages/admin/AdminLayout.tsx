@@ -1,5 +1,5 @@
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
-import { useEffect, useState, type ReactNode } from 'react';
+import { Suspense, useEffect, useState, type ReactNode } from 'react';
 import { useApp } from '../../context/AppContext';
 import { MockBanner } from '../../components/MockBanner';
 import { PRODUCT_NAME } from '../../lib/brand';
@@ -243,7 +243,9 @@ export function AdminLayout() {
           </div>
         )}
         <div className="creator-body admin-body">
-          <Outlet />
+          <Suspense fallback={<PageLoading variant="inline" />}>
+            <Outlet />
+          </Suspense>
         </div>
       </div>
     </div>

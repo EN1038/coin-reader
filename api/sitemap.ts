@@ -4,9 +4,16 @@ import { isSearchableWork, SEARCH_WORK_FILTERS, searchCatalogConfig, searchCatal
 export const config = { runtime: 'edge' };
 const PAGE_SIZE = 500;
 const MAX_PAGES = 10;
-const SELECT = 'id,slug,status,rating,age_rating,tags,country_access_mode,category,author_id,updated_at,latest_at';
+const SELECT = 'id,slug,status,rating,age_rating,tags,country_access_mode,category,author_id,published_at,latest_at';
 
-type SitemapRow = { path: string; lastmod?: string };
+/** Pages that list works. Help/legal pages carry no lastmod: there is no reliable edit date. */
+const LISTING_PAGES = new Set(['/', '/discover', '/ranking']);
+function later(a?: string, b?: string): string | undefined {
+  if (!a) return b;
+  if (!b) return a;
+  return a > b ? a : b;
+}
+type SitemapRow ={ path: string; lastmod?: string };
 function dateOnly(value: string | null | undefined): string | undefined {
   const date = value?.slice(0, 10);
   return date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : undefined;
@@ -14,7 +21,9 @@ function dateOnly(value: string | null | undefined): string | undefined {
 
 export default async function handler(): Promise<Response> {
   const rows: SitemapRow[] = Object.keys(PUBLIC_PAGES).map((path) => ({ path }));
-  const authorIds = new Set<string>();
+  // Accurate lastmod only: a listing / author page changes when one of its works does.
+  const authorLastmod = new Map<string, string | undefined>();
+  let newestWork: string | undefined;
   const seenPaths = new Set(rows.map((row) => row.path));
   const cfg = searchCatalogConfig();
   let catalogHealthy = false;
@@ -31,11 +40,15 @@ export default async function handler(): Promise<Response> {
         const works = await result.json() as SearchWork[];
         for (const work of works.filter(isSearchableWork)) {
           const path = '/works/' + encodeURIComponent(work.slug);
+          const lastmod = dateOnly(work.latest_at || work.published_at);
+          newestWork = later(newestWork, lastmod);
           if (!seenPaths.has(path)) {
-            rows.push({ path, lastmod: dateOnly(work.latest_at || work.updated_at) });
+            rows.push({ path, lastmod });
             seenPaths.add(path);
           }
-          if (work.author_id && UUID_PATTERN.test(work.author_id)) authorIds.add(work.author_id);
+          if (work.author_id && UUID_PATTERN.test(work.author_id)) {
+            authorLastmod.set(work.author_id, later(authorLastmod.get(work.author_id), lastmod));
+          }
         }
         if (works.length < PAGE_SIZE) break;
       }
@@ -44,7 +57,10 @@ export default async function handler(): Promise<Response> {
       // Core pages remain available. Use a short cache TTL to recover catalog entries promptly.
     }
   }
-  for (const id of authorIds) rows.push({ path: '/authors/' + id });
+  for (const row of rows) {
+    if (LISTING_PAGES.has(row.path)) row.lastmod = newestWork;
+  }
+  for (const [id, lastmod] of authorLastmod) rows.push({ path: '/authors/' + id, lastmod });
   const xml = '<?xml version="1.0" encoding="UTF-8"?>\n' +
     '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
     rows.map(({ path, lastmod }) => `  <url><loc>${escapeSeo(publicUrl(path))}</loc>${lastmod ? `<lastmod>${lastmod}</lastmod>` : ''}</url>`).join('\n') +

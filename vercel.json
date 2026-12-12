@@ -5,6 +5,28 @@
   "framework": "vite",
   "redirects": [
     {
+      "source": "/:path((?!api/).*)",
+      "has": [
+        {
+          "type": "host",
+          "value": "www.stockcomic.com"
+        }
+      ],
+      "destination": "https://stockcomic.com/:path",
+      "permanent": true
+    },
+    {
+      "source": "/:path((?!api/).*)",
+      "has": [
+        {
+          "type": "host",
+          "value": "stockcomic.vercel.app"
+        }
+      ],
+      "destination": "https://stockcomic.com/:path",
+      "permanent": true
+    },
+    {
       "source": "/login",
       "destination": "/auth/login",
       "permanent": false
@@ -22,36 +44,11 @@
     },
     {
       "source": "/works/:slug",
-      "has": [
-        {
-          "type": "header",
-          "key": "user-agent",
-          "value": ".*(Googlebot|bingbot|Baiduspider|DuckDuckBot|Slurp|Applebot|OAI-SearchBot|ChatGPT-User|Claude-SearchBot|PerplexityBot).*"
-        }
-      ],
       "destination": "/api/public-search?slug=:slug"
     },
     {
       "source": "/authors/:authorId",
-      "has": [
-        {
-          "type": "header",
-          "key": "user-agent",
-          "value": ".*(Googlebot|bingbot|Baiduspider|DuckDuckBot|Slurp|Applebot|OAI-SearchBot|ChatGPT-User|Claude-SearchBot|PerplexityBot).*"
-        }
-      ],
       "destination": "/api/public-search?author=:authorId"
-    },
-    {
-      "source": "/works/:slug",
-      "has": [
-        {
-          "type": "header",
-          "key": "user-agent",
-          "value": ".*(facebookexternalhit|Facebot|Twitterbot|LinkedInBot|Slackbot|Discordbot|TelegramBot|LineBot|Linespider|WhatsApp|Pinterest|vkShare|redditbot|Embedly|Iframely|OpenGraph|meta-externalagent|SkypeUriPreview).*"
-        }
-      ],
-      "destination": "/api/og-work?slug=:slug"
     },
     {
       "source": "/read/manga/:workId/:chapterId",
@@ -112,19 +109,20 @@
       "destination": "/seo-pages/legal-takedown.html"
     },
     {
-      "source": "/works/:slug",
-      "destination": "/seo-pages/dynamic.html"
-    },
-    {
-      "source": "/authors/:authorId",
-      "destination": "/seo-pages/dynamic.html"
-    },
-    {
-      "source": "/((?!index\\.html$|api/|assets/|seo-pages/|brand/|banks/|data/|docs/|icons\\.svg$|robots\\.txt$|sitemap\\.xml$|favicon\\.|manifest\\.).*)",
+      "source": "/:path((?:search|discover|ranking|check-in|referral|works|read|login|signup|auth|wallet|library|history|notifications|me|u|share|events|help|guide|authors|legal|writer|admin)(?:/.*)?)",
       "destination": "/seo-pages/spa.html"
     }
   ],
   "headers": [
+    {
+      "source": "/assets/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    },
     {
       "source": "/:scope(auth|admin|writer|me|wallet|library|history|notifications|read|share|u|events)/:path*",
       "headers": [
@@ -143,5 +141,6 @@
         }
       ]
     }
-  ]
+  ],
+  "trailingSlash": false
 }
