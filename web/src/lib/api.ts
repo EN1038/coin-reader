@@ -330,6 +330,8 @@ export interface CoinReaderApi {
     status: 'approved' | 'suspended' | 'rejected',
     reason?: string,
   ): Promise<AuthorRecord>;
+  /** Admin: change a Creator's pen name (follows on every work). */
+  adminSetAuthorPenName?(authorId: string, displayName: string): Promise<AuthorRecord>;
   listWriterWorks(): Promise<WriterWork[]>;
   listAuthorWorksForAdmin?(authorId: string): Promise<WriterWork[]>;
   setWorkStatus?(

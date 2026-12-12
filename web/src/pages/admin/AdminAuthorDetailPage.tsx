@@ -19,6 +19,7 @@ import {
 import { api, isMockMode } from '../../lib/supabase';
 import type { AuthorRecord, WriterChapter, WriterWork } from '../../lib/types';
 import { notifyError, notifyCode } from '../../lib/errors';
+import { isEmailLike, isValidPenName, normalizePenName, PEN_NAME_MAX } from '../../lib/penName';
 
 export function AdminAuthorDetailPage() {
   const { authorId } = useParams();
@@ -35,6 +36,8 @@ export function AdminAuthorDetailPage() {
   const [busy, setBusy] = useState(false);
   const [suspendReason, setSuspendReason] = useState('ระงับโดยแอดมิน · ตรวจพฤติกรรม/เอกสาร');
   const [suspendOpen, setSuspendOpen] = useState(false);
+  const [penOpen, setPenOpen] = useState(false);
+  const [penDraft, setPenDraft] = useState('');
   const [suspendWork, setSuspendWork] = useState<WriterWork | null>(null);
   const [workSuspendReason, setWorkSuspendReason] = useState('เนื้อหาไม่เหมาะสม / ละเมิดเงื่อนไข');
 
@@ -186,6 +189,36 @@ export function AdminAuthorDetailPage() {
     }
   }
 
+  function openPenName() {
+    if (!author) return;
+    // An e-mail pen name must be replaced, so start empty instead of prefilling it.
+    setPenDraft(isEmailLike(author.display_name) ? '' : author.display_name);
+    setPenOpen(true);
+  }
+
+  async function savePenName() {
+    if (!author || !api.adminSetAuthorPenName) {
+      notifyCode('SYS-015');
+      return;
+    }
+    if (!isValidPenName(penDraft)) {
+      notifyCode('WRT-015');
+      return;
+    }
+    setBusy(true);
+    try {
+      const updated = await api.adminSetAuthorPenName(author.id, normalizePenName(penDraft));
+      setRealAuthor(updated);
+      toast.ok(`เปลี่ยนนามปากกาเป็น "${updated.display_name}" แล้ว · อัปเดตบนทุกเรื่อง`);
+      setPenOpen(false);
+      setTick((n) => n + 1);
+    } catch (e) {
+      notifyError(e);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function reactivateAuthor() {
     if (!author || !api.setAuthorStatus) {
       notifyCode('SYS-015');
@@ -277,6 +310,9 @@ export function AdminAuthorDetailPage() {
               <IconBack size={16} />
               <span>กลับ</span>
             </Link>
+            <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={openPenName}>
+              แก้นามปากกา
+            </button>
             {author.status === 'approved' && (
               <button type="button" className="btn btn-danger btn-sm" disabled={busy} onClick={() => setSuspendOpen(true)}>
                 ระงับ Creator
@@ -384,6 +420,33 @@ export function AdminAuthorDetailPage() {
           </tbody>
         </table>
       </div>
+
+      <AdminModal open={penOpen} title="แก้นามปากกา" onClose={() => setPenOpen(false)}>
+        <form
+          className="admin-detail"
+          onSubmit={(e) => { e.preventDefault(); void savePenName(); }}
+        >
+          <p className="muted" style={{ fontSize: 13, margin: '0 0 12px', lineHeight: 1.45 }}>
+            นามปากกาปัจจุบัน: <strong>{author.display_name}</strong>
+            <br />
+            ชื่อใหม่จะแสดงบนทุกเรื่องของ Creator นี้ทันที · 1–80 ตัวอักษร ห้ามใช้อีเมล · ระบบบันทึกใน audit log
+          </p>
+          <div className="muted" style={{ fontSize: 12, marginBottom: 4 }}>นามปากกาใหม่</div>
+          <TextInput
+            value={penDraft}
+            maxLength={PEN_NAME_MAX}
+            onChange={(e) => setPenDraft(e.target.value)}
+            aria-label="นามปากกาใหม่"
+            autoFocus
+          />
+          <div className="admin-modal-actions">
+            <button type="button" className="btn btn-ghost" onClick={() => setPenOpen(false)}>ยกเลิก</button>
+            <button type="submit" className="btn btn-primary" disabled={busy || !penDraft.trim()}>
+              บันทึก
+            </button>
+          </div>
+        </form>
+      </AdminModal>
 
       <AdminModal open={suspendOpen} title="ระงับ Creator" onClose={() => setSuspendOpen(false)}>
         <div className="admin-detail">

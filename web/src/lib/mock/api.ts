@@ -1488,6 +1488,18 @@ export const mockApi: CoinReaderApi = {
     return list.filter((a) => a.status === status);
   },
 
+  async adminSetAuthorPenName(authorId, displayName) {
+    requireUser();
+    const display_name = normalizePenName(displayName);
+    if (!isValidPenName(display_name)) throw appErr('WRT-015', 400);
+    try {
+      return mockDb.setAuthorPenName(authorId, display_name);
+    } catch (e) {
+      if (e instanceof Error && e.message === 'NOT_FOUND') throw appErr('CNT-001', 404);
+      throw e;
+    }
+  },
+
   async setAuthorStatus(authorId, status, reason) {
     requireUser();
     try {

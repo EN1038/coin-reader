@@ -1759,6 +1759,18 @@ export const mockDb = {
     return state.payoutProfiles[authorId];
   },
 
+  /** Admin pen-name change; like the DB trigger, every work follows the new name. */
+  setAuthorPenName(authorId: string, displayName: string): AuthorRecord {
+    const i = state.authorsRegistry.findIndex((a) => a.id === authorId);
+    if (i < 0) throw new Error('NOT_FOUND');
+    state.authorsRegistry[i] = { ...state.authorsRegistry[i], display_name: displayName };
+    state.writerWorks = state.writerWorks.map((w) => (
+      w.author_id === authorId ? { ...w, author_name: displayName } : w
+    ));
+    save(state);
+    return state.authorsRegistry[i];
+  },
+
   setAuthorStatus(
     authorId: string,
     status: 'approved' | 'suspended' | 'rejected',
