@@ -32,6 +32,7 @@ import { UserAvatar } from '../components/UserAvatar';
 import { PageLoading } from '../components/PageLoading';
 import { TWILIGHT_COLLECTION_HIDDEN } from '../lib/hiddenFeatures';
 import { notifyError, notifyCode } from '../lib/errors';
+import { isValidPenName, normalizePenName, PEN_NAME_MAX } from '../lib/penName';
 
 function pageUrlLabel(raw: string): string {
   try {
@@ -113,6 +114,8 @@ export function ProfilePage() {
   const [nameBusy, setNameBusy] = useState(false);
   const [bio, setBio] = useState('');
   const [bioBusy, setBioBusy] = useState(false);
+  const [penName, setPenName] = useState('');
+  const [penNameBusy, setPenNameBusy] = useState(false);
   const [collectionLook, setCollectionLook] = useState<CollectionPublicEquipment | null>(null);
   const [lookPickerOpen, setLookPickerOpen] = useState(false);
 
@@ -158,6 +161,10 @@ export function ProfilePage() {
     if (author?.status === 'approved') setBio(author.bio ?? '');
     else setBio('');
   }, [author?.id, author?.status, author?.bio]);
+
+  useEffect(() => {
+    setPenName(author?.status === 'approved' ? author.display_name ?? '' : '');
+  }, [author?.id, author?.status, author?.display_name]);
 
   function reloadCollectionLook() {
     // TWILIGHT_COLLECTION_HIDDEN
@@ -261,6 +268,33 @@ export function ProfilePage() {
       notifyError(err);
     } finally {
       setNameBusy(false);
+    }
+  }
+
+  /** Pen name = authors.display_name (shown on every work card), not the account name above. */
+  async function savePenName() {
+    if (!api.updateAuthorProfile || author?.status !== 'approved') return;
+    const next = normalizePenName(penName);
+    if (next === normalizePenName(author.display_name ?? '')) {
+      setPenName(author.display_name ?? '');
+      return;
+    }
+    if (!isValidPenName(next)) {
+      notifyCode('WRT-015');
+      setPenName(author.display_name ?? '');
+      return;
+    }
+    setPenNameBusy(true);
+    try {
+      const saved = await api.updateAuthorProfile({ display_name: next });
+      setMyAuthor((prev) => (prev ? { ...prev, display_name: saved.display_name } : prev));
+      setPenName(saved.display_name ?? '');
+      toast.ok('เปลี่ยนนามปากกาแล้ว · อัปเดตบนทุกเรื่องของคุณ');
+    } catch (e) {
+      setPenName(author.display_name ?? '');
+      notifyError(e);
+    } finally {
+      setPenNameBusy(false);
     }
   }
 
@@ -453,6 +487,19 @@ export function ProfilePage() {
 
   const cardCreatorFields = canEditCreatorProfile ? (
     <div className="profile-card-creator-fields">
+      <label className="profile-card-bio-label" htmlFor="profile-card-pen-name">นามปากกา (แสดงบนทุกเรื่อง)</label>
+      <input
+        id="profile-card-pen-name"
+        className="profile-card-bio"
+        value={penName}
+        onChange={(e) => setPenName(e.target.value)}
+        onBlur={() => { void savePenName(); }}
+        onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
+        maxLength={PEN_NAME_MAX}
+        disabled={penNameBusy}
+        placeholder="นามปากกาที่ผู้อ่านจะเห็น"
+        autoComplete="off"
+      />
       <label className="profile-card-bio-label" htmlFor="profile-card-bio">คำแนะนำตัว Creator</label>
       <textarea
         id="profile-card-bio"
