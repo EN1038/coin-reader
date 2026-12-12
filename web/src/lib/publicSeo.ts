@@ -1,6 +1,7 @@
 export const SITE_ORIGIN = 'https://stockcomic.com';
 export const BRAND_TITLE = 'Stock Comic';
-export const DEFAULT_SHARE_IMAGE = SITE_ORIGIN + '/brand/hero-banner.webp';
+export const DEFAULT_SHARE_IMAGE = SITE_ORIGIN + '/brand/og-share.jpg'; // 1200×630
+export const DEFAULT_SHARE_IMAGE_SIZE = { width: 1200, height: 630 } as const;
 
 export const PUBLIC_PAGES = {
   '/': ['Stock Comic | อ่านคอมิกและนิยายออนไลน์', 'ค้นพบคอมิกและนิยายจากครีเอเตอร์บน Stock Comic เลือกเรื่องตามหมวดหมู่และอ่านตอนที่เปิดให้อ่านได้'],
@@ -56,6 +57,8 @@ export function seoHead(input: {
     `<meta property="og:description" content="${d}">`,
     u ? `<meta property="og:url" content="${u}">` : '',
     `<meta property="og:image" content="${image}">`,
+    input.image ? '' : `<meta property="og:image:width" content="${DEFAULT_SHARE_IMAGE_SIZE.width}">`,
+    input.image ? '' : `<meta property="og:image:height" content="${DEFAULT_SHARE_IMAGE_SIZE.height}">`,
     '<meta name="twitter:card" content="summary_large_image">',
     `<meta name="twitter:title" content="${t}">`,
     `<meta name="twitter:description" content="${d}">`,
