@@ -3436,6 +3436,8 @@ html[data-theme='light'] .writer-register-panel .writer-form-back{
   animation:deskNavDrop .16s var(--ease);
 }
 .pill-menu-panel.right{left:auto;right:0}
+/* Rendered in document.body (PillMenu portal): never clipped by cards/tables, above modals */
+.pill-menu-panel.pill-menu-panel-floating{z-index:1400}
 .pill-menu-panel button{
   display:flex;align-items:center;gap:10px;width:100%;
   padding:10px 12px;border-radius:10px;border:0;background:transparent;cursor:pointer;
@@ -6891,8 +6893,9 @@ a.ww-ov-buyer:focus-visible{
 .creator-shell .admin-asset-card,
 .creator-shell .admin-todo a,
 .creator-shell .admin-search,
-.creator-shell .pill-menu-panel{
-  background:var(--glass-bg);border-color:var(--glass-border);color:var(--creator-text);
+.creator-shell .pill-menu-panel,
+.pill-menu-panel.in-creator-shell{
+  background:var(--glass-bg);border-color:var(--glass-border);color:var(--creator-text,var(--text));
   backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);box-shadow:var(--glass-shadow);
 }
 /* Admin modal stays solid — glass makes form copy hard to read */
