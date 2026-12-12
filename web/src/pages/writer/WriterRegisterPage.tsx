@@ -16,6 +16,7 @@ import { LEGAL_PAGE_DEFAULTS, isPlaceholderLegalBody } from '../../lib/legalDefa
 import { sanitizeRichHtml } from '../../lib/richText';
 import type { AuthorRecord, LegalPageDoc } from '../../lib/types';
 import { validateLightApply } from '../../lib/writerApply';
+import { isEmailLike, normalizePenName, penNameProblem } from '../../lib/penName';
 import {
   hasAcceptedWriterPolicy,
   markWriterPolicyAccepted,
@@ -49,7 +50,11 @@ export function WriterRegisterPage() {
   }>();
   const author = ctxAuthor;
   const [step, setStep] = useState<Step>('policy');
-  const [name, setName] = useState(user?.display_name ?? '');
+  // Account names often default to the e-mail; never prefill that as a (public) pen name.
+  const [name, setName] = useState(() => {
+    const initial = user?.display_name ?? '';
+    return isEmailLike(initial) ? '' : initial;
+  });
   const [marketingCode, setMarketingCode] = useState('');
   const [portfolioUrl, setPortfolioUrl] = useState('');
   const [busy, setBusy] = useState(false);
@@ -145,6 +150,12 @@ export function WriterRegisterPage() {
       notifyCode(invalid);
       return;
     }
+    const penProblem = penNameProblem(name);
+    if (penProblem) {
+      toast.error(penProblem);
+      return;
+    }
+    payload.display_name = normalizePenName(name);
     setBusy(true);
     try {
       await api.applyAuthor(payload);
@@ -314,7 +325,7 @@ export function WriterRegisterPage() {
                   onChange={(e) => setName(e.target.value)}
                   placeholder="เช่น ฝนโปรย"
                 />
-                <p className="field-note">ควรสอดคล้องกับชื่อเพจ/บัญชีโซเชียลตามข้อ 7</p>
+                <p className="field-note">ควรสอดคล้องกับชื่อเพจ/บัญชีโซเชียลตามข้อ 7 · แสดงต่อสาธารณะ ห้ามใช้อีเมล · เปลี่ยนภายหลังได้ที่หน้าโปรไฟล์</p>
               </div>
 
               <div className="field">
