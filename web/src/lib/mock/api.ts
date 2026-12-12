@@ -11,7 +11,7 @@ import { getShowAdultCatalog, workIsAdult } from '../adultCatalog';
 import { isAdultFromBirthDate, validateSignupBirthDate } from '../age';
 import { deviceRegisterPayload, getDeviceKey, MAX_USER_DEVICES } from '../device';
 import { mockDb } from './store';
-import { normalizePenName, penNameProblem } from '../penName';
+import { isValidPenName, normalizePenName } from '../penName';
 import {
   mockAdminAuthorIdentity,
   mockAdminListPayoutIdentities,
@@ -1121,7 +1121,7 @@ export const mockApi: CoinReaderApi = {
     }
     if (Object.prototype.hasOwnProperty.call(input, 'display_name')) {
       const display_name = normalizePenName(input.display_name ?? '');
-      if (penNameProblem(display_name)) {
+      if (!isValidPenName(display_name)) {
         throw appErr('WRT-015', 400);
       }
       next.display_name = display_name;

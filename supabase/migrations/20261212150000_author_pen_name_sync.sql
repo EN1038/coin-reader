@@ -5,7 +5,6 @@
 --   (author_set_profile already lets an approved Creator rename themselves; the copy on
 --   each work was a snapshot taken at work creation and never refreshed).
 
-begin;
 
 create or replace function public.tg_author_pen_name_validate()
 returns trigger
@@ -65,4 +64,3 @@ update public.works w
 
 notify pgrst, 'reload schema';
 
-commit;

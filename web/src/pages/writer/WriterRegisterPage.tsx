@@ -16,7 +16,7 @@ import { LEGAL_PAGE_DEFAULTS, isPlaceholderLegalBody } from '../../lib/legalDefa
 import { sanitizeRichHtml } from '../../lib/richText';
 import type { AuthorRecord, LegalPageDoc } from '../../lib/types';
 import { validateLightApply } from '../../lib/writerApply';
-import { isEmailLike, normalizePenName, penNameProblem } from '../../lib/penName';
+import { isEmailLike, isValidPenName, normalizePenName } from '../../lib/penName';
 import {
   hasAcceptedWriterPolicy,
   markWriterPolicyAccepted,
@@ -150,9 +150,8 @@ export function WriterRegisterPage() {
       notifyCode(invalid);
       return;
     }
-    const penProblem = penNameProblem(name);
-    if (penProblem) {
-      toast.error(penProblem);
+    if (!isValidPenName(name)) {
+      notifyCode('WRT-015');
       return;
     }
     payload.display_name = normalizePenName(name);

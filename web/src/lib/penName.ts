@@ -1,4 +1,7 @@
-/** Creator pen name rules (mirrors author_set_profile / authors trigger in the DB). */
+/**
+ * Creator pen name rules (mirrors the authors pen-name trigger in the DB).
+ * Invalid input is reported with WRT-015, whose message states these rules.
+ */
 export const PEN_NAME_MAX = 80;
 
 const EMAIL_LIKE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
@@ -13,11 +16,9 @@ export function isEmailLike(value: string): boolean {
   return EMAIL_LIKE.test(value.trim());
 }
 
-/** Thai message for an invalid pen name, or null when it is fine. */
-export function penNameProblem(value: string): string | null {
+/** 1–80 characters after normalising, and not an e-mail address. */
+export function isValidPenName(value: string): boolean {
   const name = normalizePenName(value);
-  if (!name) return 'กรุณากรอกนามปากกา';
-  if (Array.from(name).length > PEN_NAME_MAX) return `นามปากกายาวได้ไม่เกิน ${PEN_NAME_MAX} ตัวอักษร`;
-  if (isEmailLike(name)) return 'ห้ามใช้อีเมลเป็นนามปากกา เพราะนามปากกาจะแสดงต่อสาธารณะ';
-  return null;
+  const length = Array.from(name).length;
+  return length >= 1 && length <= PEN_NAME_MAX && !isEmailLike(name);
 }

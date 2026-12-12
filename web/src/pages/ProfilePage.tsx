@@ -32,7 +32,7 @@ import { UserAvatar } from '../components/UserAvatar';
 import { PageLoading } from '../components/PageLoading';
 import { TWILIGHT_COLLECTION_HIDDEN } from '../lib/hiddenFeatures';
 import { notifyError, notifyCode } from '../lib/errors';
-import { normalizePenName, PEN_NAME_MAX, penNameProblem } from '../lib/penName';
+import { isValidPenName, normalizePenName, PEN_NAME_MAX } from '../lib/penName';
 
 function pageUrlLabel(raw: string): string {
   try {
@@ -279,9 +279,8 @@ export function ProfilePage() {
       setPenName(author.display_name ?? '');
       return;
     }
-    const problem = penNameProblem(next);
-    if (problem) {
-      toast.error(problem);
+    if (!isValidPenName(next)) {
+      notifyCode('WRT-015');
       setPenName(author.display_name ?? '');
       return;
     }
