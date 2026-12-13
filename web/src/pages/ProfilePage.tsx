@@ -347,8 +347,8 @@ export function ProfilePage() {
 
   const profile = viewed;
   const handle = profileSlugFor(profile);
-  const cardBannerUrl =
-    author?.status === 'approved' ? (author.banner_url?.trim() || '') : '';
+  const cardBannerUrl = profile.banner_url?.trim()
+    || (author?.status === 'approved' ? (author.banner_url?.trim() || '') : '');
   // TWILIGHT_COLLECTION_HIDDEN
   const collectionBgUrl = TWILIGHT_COLLECTION_HIDDEN
     ? ''

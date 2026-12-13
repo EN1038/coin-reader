@@ -843,6 +843,7 @@ async function mapUser(opts?: { allowInactive?: boolean }): Promise<SessionUser 
     display_name?: string;
     watermark_id?: string;
     avatar_url?: string | null;
+    banner_url?: string | null;
     is_adult?: boolean;
     birth_date?: string | null;
     status?: string;
@@ -861,7 +862,7 @@ async function mapUser(opts?: { allowInactive?: boolean }): Promise<SessionUser 
     ? withTimeout(
       client
         .from('profiles')
-        .select('display_name,watermark_id,avatar_url,is_adult,status')
+        .select('display_name,watermark_id,avatar_url,banner_url,is_adult,status')
         .eq('id', sessionUserId)
         .maybeSingle()
         .then((r) => r),
@@ -963,6 +964,7 @@ async function mapUser(opts?: { allowInactive?: boolean }): Promise<SessionUser 
     display_name: (profile?.display_name || meta?.display_name || data.user.email || 'ผู้ใช้') as string,
     watermark_id: profile?.watermark_id ?? data.user.id.slice(0, 8),
     avatar_url: avatar,
+    banner_url: profile?.banner_url ?? null,
     is_adult: Boolean(profile?.is_adult),
     birth_date: birthFromProfile || birthFromMeta,
     phone: profile?.phone ?? null,
@@ -1152,7 +1154,7 @@ export const realApi: CoinReaderApi = {
       throw appErr('VAL-011', 400);
     }
 
-    const patch: { display_name: string; avatar_url?: string | null } = { display_name: name };
+    const patch: { display_name: string; avatar_url?: string | null; banner_url?: string | null } = { display_name: name };
     const path = `${userId}/avatar.jpg`;
 
     if (input.clear_avatar) {
@@ -1178,6 +1180,22 @@ export const realApi: CoinReaderApi = {
         const { data: pub } = client.storage.from('avatars').getPublicUrl(path);
         patch.avatar_url = `${pub.publicUrl}?v=${Date.now()}`;
       }
+    }
+
+    const bannerPath = `${userId}/profile-banner.webp`;
+    if (input.clear_banner) {
+      patch.banner_url = null;
+      const { error: removeErr } = await client.storage.from('avatars').remove([bannerPath]);
+      if (removeErr) throw toAppError(removeErr, { scope: 'delete:profileBanner' });
+    } else if (input.banner_blob) {
+      const { error: uploadErr } = await client.storage.from('avatars').upload(bannerPath, input.banner_blob, {
+        upsert: true,
+        contentType: input.banner_blob.type || 'image/webp',
+        cacheControl: '3600',
+      });
+      if (uploadErr) throw toAppError(uploadErr, { scope: 'upload:profileBanner' });
+      const { data: publicBanner } = client.storage.from('avatars').getPublicUrl(bannerPath);
+      patch.banner_url = `${publicBanner.publicUrl}?v=${Date.now()}`;
     }
 
     const { error } = await client.from('profiles').update(patch).eq('id', userId);
