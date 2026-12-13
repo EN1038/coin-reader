@@ -1297,6 +1297,7 @@ export const realApi: CoinReaderApi = {
       .select('*')
       .eq('work_id', workId)
       .eq('status', 'published')
+      .lte('publish_at', new Date().toISOString())
       .order('number');
     if (error) throw toAppError(error, { scope: 'listChapters' });
     return (data as Record<string, unknown>[] ?? []).map(mapChapter);
