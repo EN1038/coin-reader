@@ -2119,6 +2119,7 @@ button.author-stat:hover span{color:var(--primary)}
     var(--profile-card-banner) center / cover no-repeat;
 }
 .profile-hero-inner{max-width:560px;margin:0 auto}
+.profile-hero.has-toolbar .profile-id{padding-right:44px}
 .profile-hero-guest{padding:40px 16px 48px;text-align:center}
 .profile-hero-guest h1{font-size:24px;margin:8px 0 0}
 .profile-hero-sub{margin:8px auto 0;max-width:280px;font-size:14px;line-height:1.5;opacity:.88}
