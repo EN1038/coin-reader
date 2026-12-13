@@ -3790,6 +3790,12 @@ export const realApi: CoinReaderApi = {
     return typeof data === 'number' ? data : Number(data ?? 0);
   },
 
+  async recordWorkView(workId) {
+    const { data, error } = await sb().rpc('record_work_view', { p_work: workId });
+    if (error) throw toAppError(error, { scope: 'recordWorkView' });
+    return Number(data ?? 0);
+  },
+
   async adminGrantGold(userId, amount, reason, opts) {
     const { data, error } = await sb().rpc('admin_grant_gold', {
       p_user: userId,

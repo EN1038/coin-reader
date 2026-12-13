@@ -363,6 +363,7 @@ export interface CoinReaderApi {
   hideChapter(chapterId: string): Promise<WriterChapter>;
   listChapterEditLog(chapterId: string): Promise<ChapterEditLogEntry[]>;
   recordChapterView?(chapterId: string): Promise<number>;
+  recordWorkView?(workId: string): Promise<number>;
 
   /** Soft-launch finance (admin credit + tiers + payout) */
   adminGrantGold?(

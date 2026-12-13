@@ -78,6 +78,24 @@ export function SeriesPage() {
   async function load(nextSlug: string) {
     const w = await api.getWorkBySlug(nextSlug);
     setWork(w);
+    // Count a visit to the work itself, including works without a readable chapter.
+    // Count at most once per work per tab every 30 minutes, including reloads.
+    const viewKey = `stockcomic:work-view:${w.id}`;
+    let shouldRecordView = true;
+    try {
+      const lastViewedAt = Number(sessionStorage.getItem(viewKey) ?? 0);
+      shouldRecordView = Date.now() - lastViewedAt >= 30 * 60 * 1000;
+      if (shouldRecordView) sessionStorage.setItem(viewKey, String(Date.now()));
+    } catch {
+      // Storage may be unavailable in private browsing; the page still works.
+    }
+    if (shouldRecordView && api.recordWorkView) {
+      void api.recordWorkView(w.id).then((views) => {
+        setWork((current) => current?.id === w.id ? { ...current, views } : current);
+      }).catch(() => {
+        try { sessionStorage.removeItem(viewKey); } catch { /* storage unavailable */ }
+      });
+    }
     const chs = await api.listChapters(w.id);
     setChapters(chs);
     const shelf = user ? await api.inBookshelf(w.id) : false;

@@ -2008,6 +2008,10 @@ export const mockApi: CoinReaderApi = {
     return 0;
   },
 
+  async recordWorkView(workId) {
+    return mockDb.works.find((work) => work.id === workId)?.views ?? 0;
+  },
+
   async adminListGoldPromoCodes() {
     requireUser();
     return mockDb.listGoldPromoCodes();
