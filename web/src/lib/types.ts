@@ -873,6 +873,10 @@ export interface ReaderComment {
   display_name: string;
   /** Profile photo — same as header avatar when set */
   avatar_url?: string | null;
+  /** Optional public profile background displayed behind the comment. */
+  banner_url?: string | null;
+  /** False for deleted or inactive accounts. */
+  profile_available?: boolean;
   /** Cosmetic comment frame from reader rank / top-up cycle */
   comment_frame?: string | null;
   body: string;
