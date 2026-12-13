@@ -25,7 +25,7 @@ import { formatCount } from '../lib/format';
 import { PageLoading } from '../components/PageLoading';
 import { CreatorFanRewardsPanel } from '../components/CreatorFanRewardsPanel';
 import { TWILIGHT_COLLECTION_HIDDEN } from '../lib/hiddenFeatures';
-import { profilePathFor, profileSlugFor } from '../lib/profileSlug';
+import { profileSlugFor } from '../lib/profileSlug';
 import { notifyError, notifyCode } from '../lib/errors';
 
 type TabId = 'home' | 'works';
@@ -253,7 +253,7 @@ export function AuthorPage() {
         display_name: author.profile_display_name || author.display_name,
       }
     : null;
-  const profilePath = profileUser ? profilePathFor(profileUser) : null;
+  const profilePath = profileUser ? `/u/${profileUser.id}` : null;
   const atHandle = profileUser
     ? `@${profileSlugFor(profileUser)}`
     : `@${author.display_name.replace(/\s+/g, '')}`;

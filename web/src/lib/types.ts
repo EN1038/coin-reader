@@ -341,6 +341,7 @@ export interface SessionUser {
   /** Public URL or data URL for profile photo */
   avatar_url?: string | null;
   banner_url?: string | null;
+  bio?: string | null;
   /** Confirmed 18+ at reader signup (unlocks adult categories) */
   is_adult?: boolean;
   /** YYYY-MM-DD from signup; drives is_adult */
@@ -351,6 +352,7 @@ export interface SessionUser {
 
 export interface UpdateProfileInput {
   display_name: string;
+  bio?: string | null;
   /** Compressed image blob; omit to keep current photo */
   avatar_blob?: Blob | null;
   /** Clear photo without uploading a new one */

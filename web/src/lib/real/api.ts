@@ -841,6 +841,7 @@ async function mapUser(opts?: { allowInactive?: boolean }): Promise<SessionUser 
   const sessionUserId = session.user?.id;
   type ProfileRow = {
     display_name?: string;
+    bio?: string | null;
     watermark_id?: string;
     avatar_url?: string | null;
     banner_url?: string | null;
@@ -862,7 +863,7 @@ async function mapUser(opts?: { allowInactive?: boolean }): Promise<SessionUser 
     ? withTimeout(
       client
         .from('profiles')
-        .select('display_name,watermark_id,avatar_url,banner_url,is_adult,status')
+        .select('display_name,watermark_id,avatar_url,banner_url,bio,is_adult,status')
         .eq('id', sessionUserId)
         .maybeSingle()
         .then((r) => r),
@@ -965,6 +966,7 @@ async function mapUser(opts?: { allowInactive?: boolean }): Promise<SessionUser 
     watermark_id: profile?.watermark_id ?? data.user.id.slice(0, 8),
     avatar_url: avatar,
     banner_url: profile?.banner_url ?? null,
+    bio: profile?.bio ?? null,
     is_adult: Boolean(profile?.is_adult),
     birth_date: birthFromProfile || birthFromMeta,
     phone: profile?.phone ?? null,
@@ -974,6 +976,22 @@ async function mapUser(opts?: { allowInactive?: boolean }): Promise<SessionUser 
 
 export const realApi: CoinReaderApi = {
   isMock: false,
+
+  async getPublicReaderProfile(slug) {
+    const { data, error } = await sb().rpc('get_public_reader_profile', { p_slug: slug });
+    if (error) throw rpcErr(error, 'getPublicReaderProfile');
+    if (!data) return null;
+    const row = data as Record<string, unknown>;
+    return {
+      id: String(row.id),
+      slug: String(row.slug ?? ''),
+      display_name: String(row.display_name ?? 'นักอ่าน'),
+      avatar_url: row.avatar_url ? String(row.avatar_url) : null,
+      banner_url: row.banner_url ? String(row.banner_url) : null,
+      bio: row.bio ? String(row.bio) : null,
+      author_id: row.author_id ? String(row.author_id) : null,
+    };
+  },
 
   async getSession() {
     const read = async () => {
@@ -1154,7 +1172,8 @@ export const realApi: CoinReaderApi = {
       throw appErr('VAL-011', 400);
     }
 
-    const patch: { display_name: string; avatar_url?: string | null; banner_url?: string | null } = { display_name: name };
+    const patch: { display_name: string; avatar_url?: string | null; banner_url?: string | null; bio?: string | null } = { display_name: name };
+    if (input.bio !== undefined) patch.bio = input.bio?.trim() || null;
     const path = `${userId}/avatar.jpg`;
 
     if (input.clear_avatar) {

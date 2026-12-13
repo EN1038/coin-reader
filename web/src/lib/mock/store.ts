@@ -1479,6 +1479,7 @@ export const mockDb = {
 
   updateProfile(input: {
     display_name: string;
+    bio?: string | null;
     avatar_url?: string | null;
     banner_url?: string | null;
     clear_avatar?: boolean;
@@ -1499,6 +1500,7 @@ export const mockDb = {
     const next: SessionUser = {
       ...u,
       display_name: name,
+      bio: input.bio === undefined ? u.bio ?? null : input.bio?.trim() || null,
       avatar_url,
       banner_url,
       is_adult: input.is_adult !== undefined ? Boolean(input.is_adult) : u.is_adult,

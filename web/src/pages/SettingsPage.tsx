@@ -26,6 +26,7 @@ export function SettingsPage() {
   const nav = useNavigate();
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(user?.display_name ?? '');
+  const [bio, setBio] = useState(user?.bio ?? '');
   const [saving, setSaving] = useState(false);
   const [imageBusy, setImageBusy] = useState<'avatar' | 'banner' | null>(null);
   const [myAuthor, setMyAuthor] = useState<AuthorRecord | null>(null);
@@ -33,6 +34,7 @@ export function SettingsPage() {
   useEffect(() => {
     if (!editing && user) {
       setName(user.display_name);
+      setBio(user.bio ?? '');
     }
   }, [user, editing]);
 
@@ -72,12 +74,14 @@ export function SettingsPage() {
     if (!user) return;
     setEditing(true);
     setName(user.display_name);
+    setBio(user.bio ?? '');
   }
 
   function cancelEdit() {
     if (!user) return;
     setEditing(false);
     setName(user.display_name);
+    setBio(user.bio ?? '');
   }
 
   async function saveProfile(e: React.FormEvent) {
@@ -86,6 +90,7 @@ export function SettingsPage() {
     try {
       const next = await api.updateProfile({
         display_name: name,
+        bio,
       });
       await refresh();
       toast.ok('บันทึกแล้ว');
@@ -164,6 +169,10 @@ export function SettingsPage() {
                   autoComplete="nickname"
                 />
               </div>
+              <div className="field">
+                <label htmlFor="settings-reader-bio">คำแนะนำตัวบนโปรไฟล์สาธารณะ</label>
+                <textarea id="settings-reader-bio" value={bio} onChange={(e) => setBio(e.target.value)} maxLength={500} rows={3} placeholder="เล่าเกี่ยวกับตัวคุณสั้น ๆ" />
+              </div>
               <div className="sub">เปลี่ยนรูปโปรไฟล์และภาพพื้นหลังได้ด้านล่าง</div>
               <div className="settings-edit-actions">
                 <button type="submit" className="btn btn-primary" disabled={saving}>
@@ -180,6 +189,7 @@ export function SettingsPage() {
               <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
                 {hasRealEmail(user.email) ? user.email : 'บัญชี LINE · ยังไม่ได้ผูกอีเมล'}
               </div>
+              {user.bio && <div className="sub" style={{ marginTop: 6 }}>{user.bio}</div>}
               {isMock && <Badge kind="ex">บัญชีตัวอย่าง</Badge>}
             </>
           )}
