@@ -1,6 +1,13 @@
 -- Public reader pages load owner-selected banners. Keep those URLs in our own
 -- storage bucket so a profile cannot make visitors request an external tracker.
-alter table public.profiles
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint
+    where conrelid = 'public.profiles'::regclass
+      and conname = 'profiles_banner_public_url_check'
+  ) then
+    alter table public.profiles
   add constraint profiles_banner_public_url_check
   check (
     banner_url is null
@@ -10,3 +17,6 @@ alter table public.profiles
       and banner_url !~ '\.\.'
     )
   );
+  end if;
+end;
+$$;

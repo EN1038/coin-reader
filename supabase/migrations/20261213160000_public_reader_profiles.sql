@@ -2,7 +2,18 @@
 -- Private profile columns, wallet data, and reading history stay under their
 -- existing owner-only policies.
 alter table public.profiles add column if not exists bio text;
-alter table public.profiles add constraint profiles_bio_length check (char_length(coalesce(bio, '')) <= 500);
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint
+    where conrelid = 'public.profiles'::regclass
+      and conname = 'profiles_bio_length'
+  ) then
+    alter table public.profiles
+      add constraint profiles_bio_length check (char_length(coalesce(bio, '')) <= 500);
+  end if;
+end;
+$$;
 grant update (bio) on public.profiles to authenticated;
 
 create or replace function public.profile_public_slug(p_email text, p_name text, p_id uuid)
