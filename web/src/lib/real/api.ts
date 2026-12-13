@@ -1221,8 +1221,8 @@ export const realApi: CoinReaderApi = {
 
   async listWorks(params) {
     try {
-      // The catalog excludes a work until at least one chapter is released.
-      // Owner/admin previews continue to use the works table directly.
+      // Published works appear even before their first episode is released.
+      // The public view supplies counts and dates for released episodes only.
       let q = sb().from('public_catalog_works').select('*').eq('status', 'published');
       if (params?.kind) q = q.eq('kind', params.kind);
       if (params?.category && params.category !== 'ทั้งหมด') q = q.eq('category', params.category);
@@ -1233,7 +1233,11 @@ export const realApi: CoinReaderApi = {
       const { data, error } = await q;
       if (error) throw toAppError(error, { scope: 'listWorks' });
       const rows = (data as Record<string, unknown>[] ?? []);
-      let list = rows.map(mapWork);
+      let list = rows.map((row) => mapWork({
+        ...row,
+        chapter_count: row.public_chapter_count,
+        latest_at: row.public_latest_at,
+      }));
       if (params?.status) list = list.filter((w) => w.status === params.status);
       switch (params?.sort) {
         case 'views':

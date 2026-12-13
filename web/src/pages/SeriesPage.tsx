@@ -420,7 +420,7 @@ export function SeriesPage() {
             {updatedLabel && (
               <span><IconCalendar size={14} /> {updatedLabel}</span>
             )}
-            <span><IconBook size={14} /> {work.chapter_count} รายการตอน</span>
+            <span><IconBook size={14} /> {chapters.length} รายการตอน</span>
             <span>{statusLabel(work.status)}</span>
             {work.rating === '18+' && <span>18+</span>}
           </div>
