@@ -1,4 +1,4 @@
-import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { useApp } from '../context/AppContext';
 import { ThemeToggle } from '../components/ThemeToggle';
@@ -106,6 +106,7 @@ function ProfileLink({
 
 export function ProfilePage() {
   const { slug: rawSlug } = useParams();
+  const [searchParams] = useSearchParams();
   const slug = decodeProfileSlug(rawSlug ?? '');
   const { user, gold, diamond, logout, loading, isMock, refresh } = useApp();
   const nav = useNavigate();
@@ -127,14 +128,15 @@ export function ProfilePage() {
     return findAccountUserBySlug(slug);
   }, [user, slug]);
 
-  const isOwn = !!(user && viewed && user.id === viewed.id);
+  const isOwner = !!(user && viewed && user.id === viewed.id);
+  const isOwn = isOwner && searchParams.get('view') !== 'public';
   const mockAuthor = viewed ? mockDb.authorForUser(viewed.id) : undefined;
-  const author = isOwn
+  const author = isOwner
     ? (myAuthor === undefined ? mockAuthor : myAuthor)
     : mockAuthor;
 
   useEffect(() => {
-    if (!isOwn || !user) {
+    if (!isOwner || !user) {
       setShowAdmin(false);
       setMyAuthor(undefined);
       return;
@@ -154,7 +156,7 @@ export function ProfilePage() {
       .then((ok) => { if (!cancelled) setShowAdmin(ok); })
       .catch(() => { if (!cancelled) setShowAdmin(false); });
     return () => { cancelled = true; };
-  }, [isOwn, user, isMock]);
+  }, [isOwner, user, isMock]);
 
   useEffect(() => {
     if (user && isOwn) setName(user.display_name);
@@ -520,10 +522,9 @@ export function ProfilePage() {
     </nav>
   );
 
-  const publicProfileTo =
-    author?.status === 'approved' ? `/authors/${author.id}` : null;
+  const publicProfileTo = `${profilePathFor(profile)}?view=public`;
 
-  const cardToolbar = isOwn && publicProfileTo ? (
+  const cardToolbar = isOwn ? (
     <div className="profile-card-toolbar">
       <Link
         to={publicProfileTo}
@@ -642,9 +643,10 @@ export function ProfilePage() {
         <div className="profile-main">
           {/* Mobile-only hero strip (rail card hidden on small via CSS swap) */}
           <header
-            className={`profile-hero profile-hero-mobile${cardBannerUrl ? ' has-banner' : ''}${collectionBgUrl ? ' has-collection-bg' : ''}`}
+            className={`profile-hero profile-hero-mobile${cardBannerUrl ? ' has-banner' : ''}${collectionBgUrl ? ' has-collection-bg' : ''}${isOwn ? ' has-toolbar' : ''}`}
             style={cardBannerStyle}
           >
+            {cardToolbar}
             <div className="profile-hero-inner">{renderIdentity()}{imageActions}</div>
           </header>
 
@@ -654,18 +656,6 @@ export function ProfilePage() {
                 <div className="profile-sheet-top profile-sheet-top-mobile">
                   <div className="profile-sheet-top-row">
                     <ThemeToggle />
-                    {publicProfileTo ? (
-                      <div className="profile-card-toolbar profile-card-toolbar-inline">
-                        <Link
-                          to={publicProfileTo}
-                          className="profile-card-icon-btn"
-                          aria-label="ดูหน้าโปรไฟล์สาธารณะ"
-                          title="ดูหน้าโปรไฟล์"
-                        >
-                          <IconEye size={18} />
-                        </Link>
-                      </div>
-                    ) : null}
                   </div>
                   <div className="profile-card-edit-form profile-card-edit-form-mobile">
                     <div className="field">
