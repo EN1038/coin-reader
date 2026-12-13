@@ -76,6 +76,12 @@ export function ReadMangaPage() {
         const unlocked = await api.isChapterUnlocked(chapterId);
         if (cancelled) return;
 
+        if (!unlocked && (c.status !== 'published' || new Date(c.published_at).getTime() > Date.now())) {
+          setGate('error');
+          setGateMessage('ตอนนี้ยังไม่ถึงเวลาเผยแพร่');
+          return;
+        }
+
         if (!unlocked) {
           if (!user) {
             setGate('need_login');
