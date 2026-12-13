@@ -11,6 +11,7 @@ import { getShowAdultCatalog, workIsAdult } from '../adultCatalog';
 import { isAdultFromBirthDate, validateSignupBirthDate } from '../age';
 import { deviceRegisterPayload, getDeviceKey, MAX_USER_DEVICES } from '../device';
 import { mockDb } from './store';
+import { profileSlugFor, slugsMatch } from '../profileSlug';
 import { isValidPenName, normalizePenName } from '../penName';
 import {
   mockAdminAuthorIdentity,
@@ -161,6 +162,24 @@ const mockAuthorFollows = new Map<string, Set<string>>();
 export const mockApi: CoinReaderApi = {
   isMock: true,
 
+  async getPublicReaderProfile(slug) {
+    const state = mockDb.getState();
+    const row = Object.values(state.accounts).find((account) =>
+      !account.deleted && (account.user.id === slug || slugsMatch(profileSlugFor(account.user), slug)));
+    if (!row) return null;
+    const reader = row.user;
+    return {
+      id: reader.id,
+      slug: profileSlugFor(reader),
+      display_name: /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(reader.display_name)
+        ? reader.display_name.split('@')[0] : reader.display_name,
+      avatar_url: reader.avatar_url ?? null,
+      banner_url: reader.banner_url ?? null,
+      bio: reader.bio ?? null,
+      author_id: state.authorsRegistry.find((a) => a.user_id === reader.id && a.status === 'approved')?.id ?? null,
+    };
+  },
+
   async getSession() {
     const u = mockDb.getState().user;
     if (!u) return null;
@@ -288,6 +307,7 @@ export const mockApi: CoinReaderApi = {
       }
       return mockDb.updateProfile({
         display_name: input.display_name,
+        bio: input.bio,
         avatar_url,
         banner_url,
         clear_avatar: input.clear_avatar,

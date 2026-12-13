@@ -13,9 +13,11 @@ import {
   slugsMatch,
 } from '../lib/profileSlug';
 import { api, isMockMode } from '../lib/supabase';
+import type { PublicReaderProfile } from '../lib/api';
 import type { AuthorRecord, CollectionPublicEquipment, SessionUser } from '../lib/types';
 import {
   IconBook,
+  IconBack,
   IconChevronRight,
   IconClock,
   IconDevices,
@@ -122,11 +124,27 @@ export function ProfilePage() {
   const [collectionLook, setCollectionLook] = useState<CollectionPublicEquipment | null>(null);
   const [lookPickerOpen, setLookPickerOpen] = useState(false);
   const [imageBusy, setImageBusy] = useState<'avatar' | 'banner' | null>(null);
+  const [publicLookup, setPublicLookup] = useState<{ slug: string; profile: PublicReaderProfile | null } | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    void api.getPublicReaderProfile(slug)
+      .then((profile) => { if (!cancelled) setPublicLookup({ slug, profile }); })
+      .catch(() => { if (!cancelled) setPublicLookup({ slug, profile: null }); });
+    return () => { cancelled = true; };
+  }, [slug]);
 
   const viewed = useMemo(() => {
-    if (user && slugsMatch(profileSlugFor(user), slug)) return user;
-    return findAccountUserBySlug(slug);
-  }, [user, slug]);
+    if (user && (slugsMatch(profileSlugFor(user), slug) || user.id === slug)) return user;
+    if (publicLookup?.slug === slug && publicLookup.profile) {
+      const p = publicLookup.profile;
+      return {
+        id: p.id, email: '', display_name: p.display_name, watermark_id: '',
+        avatar_url: p.avatar_url, banner_url: p.banner_url, bio: p.bio,
+      } satisfies SessionUser;
+    }
+    return (isMock || isMockMode) ? findAccountUserBySlug(slug) : null;
+  }, [user, slug, publicLookup, isMock]);
 
   const isOwner = !!(user && viewed && user.id === viewed.id);
   const isOwn = isOwner && searchParams.get('view') !== 'public';
@@ -367,6 +385,10 @@ export function ProfilePage() {
     return <PageLoading variant="full" label="กำลังโหลดโปรไฟล์…" />;
   }
 
+  if (!viewed && publicLookup?.slug !== slug) {
+    return <PageLoading variant="full" label="กำลังโหลดโปรไฟล์สาธารณะ…" />;
+  }
+
   // ชื่อไทยเก่าใน URL → พาไป slug ใหม่สั้น ๆ
   if (user && !slugsMatch(profileSlugFor(user), slug)) {
     const thaiish = /[\u0e00-\u0e7f]/.test(slug);
@@ -402,6 +424,45 @@ export function ProfilePage() {
       ? { ['--collection-bg' as string]: `url(${JSON.stringify(collectionBgUrl)})` }
       : {}),
   } as CSSProperties;
+
+  if (!isOwn) {
+    const publicName = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(profile.display_name)
+      ? profile.display_name.split('@')[0] : profile.display_name;
+    const publicSlug = publicLookup?.slug === slug ? (publicLookup.profile?.slug || handle) : handle;
+    const creatorId = publicLookup?.slug === slug ? publicLookup.profile?.author_id : (author?.status === 'approved' ? author.id : null);
+    return (
+      <div className="author-page reader-public-page">
+        <div className={`author-banner${cardBannerUrl ? ' has-image' : ''}`}
+          style={cardBannerUrl ? { ['--author-banner' as string]: `url(${JSON.stringify(cardBannerUrl)})` } : undefined}>
+          <Link className="icon-btn author-page-back" to={isOwner && user ? profilePathFor(user) : '/'} aria-label={isOwner ? 'กลับไปหน้าโปรไฟล์ของฉัน' : 'กลับหน้าแรก'}>
+            <IconBack size={20} />
+          </Link>
+        </div>
+        <div className="author-page-frame author-profile-head">
+          <div className="author-identity">
+            <div className="author-av-slot">
+              <UserAvatar name={publicName} src={profile.avatar_url ?? null} className="author-page-av" size={112} />
+            </div>
+            <div className="author-profile-main">
+              <h1 className="author-page-name">{publicName}</h1>
+              <span className="author-handle">@{publicSlug}</span>
+              {profile.bio ? <p className="author-page-bio">{profile.bio}</p> : <p className="author-page-bio">นักอ่านบน Stock Comic</p>}
+            </div>
+            <div className="reader-public-role">นักอ่าน</div>
+          </div>
+        </div>
+        <div className="author-page-body">
+          <div className="author-page-frame reader-public-content">
+            {creatorId ? (
+              <Link to={`/authors/${creatorId}`} className="btn btn-primary">ดูโปรไฟล์ Creator และผลงาน</Link>
+            ) : isOwner ? (
+              <Link to="/me/settings" className="btn btn-ghost">แก้ไขโปรไฟล์ของฉัน</Link>
+            ) : null}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   function renderIdentity(opts?: { editable?: boolean }) {
     const editable = Boolean(opts?.editable && isOwn);
@@ -522,7 +583,7 @@ export function ProfilePage() {
     </nav>
   );
 
-  const publicProfileTo = `${profilePathFor(profile)}?view=public`;
+  const publicProfileTo = `/u/${profile.id}?view=public`;
 
   const cardToolbar = isOwn ? (
     <div className="profile-card-toolbar">

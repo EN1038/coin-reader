@@ -7,6 +7,16 @@ import type {
   HeroBanner, AuthorRecord, AuthorStatus, WorkType, WriterWork, SaveWriterWorkInput, SaveWriterWorkAccessInput,
   WriterChapter, SaveWriterChapterInput, ChapterEditLogEntry, UserDevice,
 } from './types';
+
+export interface PublicReaderProfile {
+  id: string;
+  slug: string;
+  display_name: string;
+  avatar_url: string | null;
+  banner_url: string | null;
+  bio: string | null;
+  author_id: string | null;
+}
 import type { SiteAssetKey, SiteAssetsMap } from './siteAssets';
 
 export interface ListWorksParams {
@@ -115,6 +125,7 @@ export interface CoinReaderApi {
   ): Promise<SessionUser>;
   logout(): Promise<void>;
   updateProfile(input: UpdateProfileInput): Promise<SessionUser>;
+  getPublicReaderProfile(slug: string): Promise<PublicReaderProfile | null>;
   /** Persist age attestation (profiles.is_adult = true) after explicit confirm */
   confirmAdult?(): Promise<SessionUser>;
   listWorks(params?: ListWorksParams): Promise<Work[]>;
