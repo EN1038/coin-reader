@@ -193,20 +193,28 @@ export function CommentThread({
             <p>{emptyBody}</p>
           </div>
         ) : (
-          rows.map((c) => (
+          rows.map((c) => {
+            const profileUrl = c.profile_available ? `/u/${c.user_id}` : null;
+            return (
             <article
               key={c.id}
-              className={`comment-item${c.comment_frame && c.comment_frame !== 'none' ? ` comment-frame-${c.comment_frame}` : ''}`}
+              className={`comment-item${c.comment_frame && c.comment_frame !== 'none' ? ` comment-frame-${c.comment_frame}` : ''}${c.banner_url ? ' has-profile-banner' : ''}`}
+              style={c.banner_url ? { ['--comment-banner' as string]: `url(${JSON.stringify(c.banner_url)})` } : undefined}
             >
-              <UserAvatar
+              {profileUrl ? <Link to={profileUrl} className="comment-avatar-link" aria-label={`ดูโปรไฟล์ ${c.display_name}`}><UserAvatar
                 name={c.display_name}
                 src={c.avatar_url}
                 className="comment-avatar"
                 size={36}
-              />
+              /></Link> : <UserAvatar
+                name={c.display_name}
+                src={c.avatar_url}
+                className="comment-avatar"
+                size={36}
+              />}
               <div className="comment-body">
                 <div className="comment-meta">
-                  <strong>{c.display_name}</strong>
+                  <strong>{profileUrl ? <Link to={profileUrl}>{c.display_name}</Link> : c.display_name}</strong>
                   {c.comment_frame && c.comment_frame !== 'none' && (
                     <span className={`comment-rank-pill frame-${c.comment_frame}`}>{c.comment_frame}</span>
                   )}
@@ -249,7 +257,7 @@ export function CommentThread({
                 </div>
               </div>
             </article>
-          ))
+          ); })
         )}
       </div>
     </section>

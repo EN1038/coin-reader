@@ -702,7 +702,7 @@ async function hydrateComments(rows: Array<Record<string, unknown>>): Promise<Re
   const userIds = [...new Set(rows.map((r) => String(r.user_id)))];
   const me = await mapUser({ allowInactive: true }).catch(() => null);
   const [{ data: profiles }, { data: likes }] = await Promise.all([
-    sb().from('profiles').select('id,display_name,avatar_url,profile_frame').in('id', userIds),
+    sb().from('profiles').select('id,display_name,avatar_url,banner_url,profile_frame').in('id', userIds),
     sb().from('comment_likes').select('comment_id,user_id').in('comment_id', ids),
   ]);
   const profileById = new Map(
@@ -710,12 +710,16 @@ async function hydrateComments(rows: Array<Record<string, unknown>>): Promise<Re
       id: string;
       display_name: string | null;
       avatar_url?: string | null;
+      banner_url?: string | null;
       profile_frame?: string | null;
     }>).map((p) => [
       p.id,
       {
-        display_name: p.display_name || 'ผู้อ่าน',
+        display_name: p.display_name
+          ? (/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(p.display_name) ? p.display_name.split('@')[0] : p.display_name)
+          : 'ผู้อ่าน',
         avatar_url: p.avatar_url ?? null,
+        banner_url: p.banner_url ?? null,
         comment_frame: p.profile_frame ?? 'none',
       },
     ]),
@@ -733,6 +737,8 @@ async function hydrateComments(rows: Array<Record<string, unknown>>): Promise<Re
       user_id: uid,
       display_name: profile?.display_name ?? 'ผู้อ่าน',
       avatar_url: profile?.avatar_url ?? null,
+      banner_url: profile?.banner_url ?? null,
+      profile_available: Boolean(profile),
       comment_frame: profile?.comment_frame ?? 'none',
       body: String(r.body ?? ''),
       created_at: String(r.created_at ?? ''),
