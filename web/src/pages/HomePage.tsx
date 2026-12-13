@@ -258,10 +258,7 @@ export function HomePage() {
     <div className="home clean-home home-v7">
       <div className="hv7-wrap">
         <HeroAccordion items={heroItems} loading={loading} />
-        <header className="hv7-intro">
-          <h1>อ่านคอมิกและนิยายออนไลน์บน Stock Comic</h1>
-          <p>สำรวจผลงานจากครีเอเตอร์ เลือกเรื่องตามหมวดหมู่ และติดตามตอนที่อยากอ่าน</p>
-        </header>
+        <h1 className="sr-only">อ่านคอมิกและนิยายออนไลน์บน Stock Comic</h1>
         <DualTrackSplitShelf
           translated={translatedShelf}
           canvas={canvasShelf}
