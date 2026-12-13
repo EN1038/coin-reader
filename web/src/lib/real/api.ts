@@ -1221,7 +1221,9 @@ export const realApi: CoinReaderApi = {
 
   async listWorks(params) {
     try {
-      let q = sb().from('works').select('*').eq('status', 'published');
+      // The catalog excludes a work until at least one chapter is released.
+      // Owner/admin previews continue to use the works table directly.
+      let q = sb().from('public_catalog_works').select('*').eq('status', 'published');
       if (params?.kind) q = q.eq('kind', params.kind);
       if (params?.category && params.category !== 'ทั้งหมด') q = q.eq('category', params.category);
       if (params?.q) q = q.ilike('title', `%${params.q}%`);
