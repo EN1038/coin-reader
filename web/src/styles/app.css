@@ -2148,6 +2148,20 @@ button.author-stat:hover span{color:var(--primary)}
   border:0;cursor:pointer;background:var(--primary);color:var(--on-primary);
   font-family:var(--font-head);font-weight:600;box-shadow:var(--sh-1);
 }
+.profile-av-edit:focus-visible,.profile-image-action:focus-visible{
+  outline:2px solid var(--on-hero);outline-offset:3px;
+}
+.profile-av-edit.is-busy,.profile-image-action.is-busy{opacity:.6;cursor:wait}
+.profile-image-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}
+.profile-image-action{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  min-height:32px;padding:5px 10px;border-radius:9px;
+  border:1px solid color-mix(in srgb, var(--on-hero) 32%, transparent);
+  background:color-mix(in srgb, var(--on-hero) 14%, transparent);
+  color:var(--on-hero);font:600 12px var(--font-head);cursor:pointer;
+}
+.profile-image-action:hover{background:color-mix(in srgb, var(--on-hero) 22%, transparent)}
+.profile-image-action:disabled{opacity:.6;cursor:wait}
 .profile-card-toolbar{
   position:absolute;top:12px;right:12px;z-index:2;
   display:flex;align-items:center;gap:6px;
