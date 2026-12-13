@@ -274,16 +274,24 @@ export const mockApi: CoinReaderApi = {
     requireUser();
     try {
       let avatar_url: string | null | undefined;
+      let banner_url: string | null | undefined;
       if (input.clear_avatar) {
         avatar_url = null;
       } else if (input.avatar_blob) {
         const { blobToDataUrl } = await import('../avatar');
         avatar_url = await blobToDataUrl(input.avatar_blob);
       }
+      if (input.clear_banner) banner_url = null;
+      else if (input.banner_blob) {
+        const { blobToDataUrl } = await import('../avatar');
+        banner_url = await blobToDataUrl(input.banner_blob);
+      }
       return mockDb.updateProfile({
         display_name: input.display_name,
         avatar_url,
+        banner_url,
         clear_avatar: input.clear_avatar,
+        clear_banner: input.clear_banner,
       });
     } catch (e) {
       if (e instanceof Error && e.message === 'VALIDATION') {

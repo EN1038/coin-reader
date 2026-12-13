@@ -16,6 +16,9 @@ import { profilePathFor } from '../lib/profileSlug';
 import { hasRealEmail } from '../lib/realEmail';
 import type { AuthorRecord } from '../lib/types';
 import { notifyError } from '../lib/errors';
+import { notifyCode } from '../lib/errors';
+import { compressAvatarFile } from '../lib/avatar';
+import { optimizeImageFile } from '../lib/optimizeImage';
 
 export function SettingsPage() {
   const { user, refresh, isMock, logout } = useApp();
@@ -24,6 +27,7 @@ export function SettingsPage() {
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(user?.display_name ?? '');
   const [saving, setSaving] = useState(false);
+  const [imageBusy, setImageBusy] = useState<'avatar' | 'banner' | null>(null);
   const [myAuthor, setMyAuthor] = useState<AuthorRecord | null>(null);
 
   useEffect(() => {
@@ -99,6 +103,33 @@ export function SettingsPage() {
     nav('/');
   }
 
+  async function changeImage(kind: 'avatar' | 'banner', file: File | null) {
+    if (!user || !file) return;
+    if (!file.type.startsWith('image/')) { notifyCode('VAL-032'); return; }
+    setImageBusy(kind);
+    try {
+      const blob = kind === 'avatar'
+        ? await compressAvatarFile(file)
+        : (await optimizeImageFile(file, { maxEdge: 1600, maxBytes: 900_000 })).blob;
+      if (blob.size > 2_000_000) { notifyCode('VAL-032'); return; }
+      await api.updateProfile({ display_name: user.display_name, ...(kind === 'avatar' ? { avatar_blob: blob } : { banner_blob: blob }) });
+      await refresh();
+      toast.ok(kind === 'avatar' ? 'เปลี่ยนรูปโปรไฟล์แล้ว' : 'เปลี่ยนภาพพื้นหลังแล้ว');
+    } catch (err) { notifyError(err); }
+    finally { setImageBusy(null); }
+  }
+
+  async function clearImage(kind: 'avatar' | 'banner') {
+    if (!user) return;
+    setImageBusy(kind);
+    try {
+      await api.updateProfile({ display_name: user.display_name, ...(kind === 'avatar' ? { clear_avatar: true } : { clear_banner: true }) });
+      await refresh();
+      toast.ok('ลบรูปแล้ว');
+    } catch (err) { notifyError(err); }
+    finally { setImageBusy(null); }
+  }
+
   const bannerUrl = myAuthor?.banner_url?.trim() || '';
 
   return (
@@ -133,7 +164,7 @@ export function SettingsPage() {
                   autoComplete="nickname"
                 />
               </div>
-              <div className="sub">รูปโปรไฟล์ กรอบ และพื้นหลังพิเศษกำหนดโดยแอดมินหรือรางวัลกิจกรรม</div>
+              <div className="sub">เปลี่ยนรูปโปรไฟล์และภาพพื้นหลังได้ด้านล่าง</div>
               <div className="settings-edit-actions">
                 <button type="submit" className="btn btn-primary" disabled={saving}>
                   {saving ? 'กำลังบันทึก…' : 'บันทึก'}
@@ -158,6 +189,31 @@ export function SettingsPage() {
             แก้ไข
           </button>
         )}
+      </div>
+
+      <div className="sec"><h2 style={{ fontSize: 16 }}>รูปโปรไฟล์และพื้นหลัง</h2></div>
+      <div className="settings-group">
+        <div className="item" style={{ gap: 16, flexWrap: 'wrap' }}>
+          <UserAvatar name={user.display_name} src={user.avatar_url ?? null} className="settings-av" />
+          <div style={{ flex: 1, minWidth: 180 }}><strong>รูปโปรไฟล์</strong><div className="sub">แสดงข้างชื่อและบนหน้าโปรไฟล์</div></div>
+          <label className="btn btn-ghost" style={{ cursor: imageBusy ? 'wait' : 'pointer' }}>
+            {imageBusy === 'avatar' ? 'กำลังอัปโหลด…' : 'เลือกรูป'}
+            <input type="file" accept="image/*" hidden disabled={Boolean(imageBusy)} onChange={(e) => { void changeImage('avatar', e.target.files?.[0] ?? null); e.target.value = ''; }} />
+          </label>
+          {user.avatar_url && <button type="button" className="btn btn-ghost" disabled={Boolean(imageBusy)} onClick={() => { void clearImage('avatar'); }}>ลบรูป</button>}
+        </div>
+        <div className="item" style={{ display: 'block' }}>
+          <strong>ภาพพื้นหลังโปรไฟล์</strong>
+          <div className="sub">แสดงบนการ์ดโปรไฟล์ ทั้งมือถือและคอมพิวเตอร์</div>
+          <div className={`settings-banner-preview${user.banner_url ? ' has-img' : ''}`} style={user.banner_url ? { backgroundImage: `url(${JSON.stringify(user.banner_url)})` } : undefined} aria-hidden />
+          <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+            <label className="btn btn-ghost" style={{ cursor: imageBusy ? 'wait' : 'pointer' }}>
+              {imageBusy === 'banner' ? 'กำลังอัปโหลด…' : 'เลือกภาพพื้นหลัง'}
+              <input type="file" accept="image/*" hidden disabled={Boolean(imageBusy)} onChange={(e) => { void changeImage('banner', e.target.files?.[0] ?? null); e.target.value = ''; }} />
+            </label>
+            {user.banner_url && <button type="button" className="btn btn-ghost" disabled={Boolean(imageBusy)} onClick={() => { void clearImage('banner'); }}>ลบพื้นหลัง</button>}
+          </div>
+        </div>
       </div>
 
       {/* TWILIGHT_COLLECTION_HIDDEN */}
@@ -197,8 +253,8 @@ export function SettingsPage() {
           <div className="settings-group">
             <div className="item settings-banner-item">
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div>ภาพพื้นหลังการ์ดโปรไฟล์</div>
-                <div className="sub">แสดงบนการ์ดโปรไฟล์ /u และหน้า Creator โดยแอดมินเป็นผู้กำหนด</div>
+                <div>ภาพพื้นหลังหน้า Creator</div>
+                <div className="sub">ภาพนี้กำหนดโดยแอดมิน ส่วนภาพพื้นหลังโปรไฟล์ของคุณเปลี่ยนได้ด้านบน</div>
                 <div
                   className={`settings-banner-preview${bannerUrl ? ' has-img' : ''}`}
                   style={bannerUrl ? { backgroundImage: `url(${JSON.stringify(bannerUrl)})` } : undefined}

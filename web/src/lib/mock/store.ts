@@ -1480,7 +1480,9 @@ export const mockDb = {
   updateProfile(input: {
     display_name: string;
     avatar_url?: string | null;
+    banner_url?: string | null;
     clear_avatar?: boolean;
+    clear_banner?: boolean;
     is_adult?: boolean;
   }): SessionUser {
     const u = state.user;
@@ -1491,10 +1493,14 @@ export const mockDb = {
     let avatar_url = u.avatar_url ?? null;
     if (input.clear_avatar) avatar_url = null;
     else if (input.avatar_url !== undefined) avatar_url = input.avatar_url;
+    let banner_url = u.banner_url ?? null;
+    if (input.clear_banner) banner_url = null;
+    else if (input.banner_url !== undefined) banner_url = input.banner_url;
     const next: SessionUser = {
       ...u,
       display_name: name,
       avatar_url,
+      banner_url,
       is_adult: input.is_adult !== undefined ? Boolean(input.is_adult) : u.is_adult,
     };
     state.user = next;

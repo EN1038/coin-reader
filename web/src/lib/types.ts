@@ -340,6 +340,7 @@ export interface SessionUser {
   watermark_id: string;
   /** Public URL or data URL for profile photo */
   avatar_url?: string | null;
+  banner_url?: string | null;
   /** Confirmed 18+ at reader signup (unlocks adult categories) */
   is_adult?: boolean;
   /** YYYY-MM-DD from signup; drives is_adult */
@@ -354,6 +355,8 @@ export interface UpdateProfileInput {
   avatar_blob?: Blob | null;
   /** Clear photo without uploading a new one */
   clear_avatar?: boolean;
+  banner_blob?: Blob | null;
+  clear_banner?: boolean;
 }
 
 export type CoinCurrency = 'gold' | 'diamond';
