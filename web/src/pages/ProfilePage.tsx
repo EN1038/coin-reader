@@ -33,6 +33,8 @@ import { PageLoading } from '../components/PageLoading';
 import { TWILIGHT_COLLECTION_HIDDEN } from '../lib/hiddenFeatures';
 import { notifyError, notifyCode } from '../lib/errors';
 import { isValidPenName, normalizePenName, PEN_NAME_MAX } from '../lib/penName';
+import { compressAvatarFile } from '../lib/avatar';
+import { optimizeImageFile } from '../lib/optimizeImage';
 
 function pageUrlLabel(raw: string): string {
   try {
@@ -118,6 +120,7 @@ export function ProfilePage() {
   const [penNameBusy, setPenNameBusy] = useState(false);
   const [collectionLook, setCollectionLook] = useState<CollectionPublicEquipment | null>(null);
   const [lookPickerOpen, setLookPickerOpen] = useState(false);
+  const [imageBusy, setImageBusy] = useState<'avatar' | 'banner' | null>(null);
 
   const viewed = useMemo(() => {
     if (user && slugsMatch(profileSlugFor(user), slug)) return user;
@@ -271,6 +274,42 @@ export function ProfilePage() {
     }
   }
 
+  async function changeImage(kind: 'avatar' | 'banner', file: File | null) {
+    if (!user || !file) return;
+    if (!file.type.startsWith('image/')) { notifyCode('VAL-032'); return; }
+    setImageBusy(kind);
+    try {
+      const blob = kind === 'avatar'
+        ? await compressAvatarFile(file)
+        : (await optimizeImageFile(file, { maxEdge: 1600, maxBytes: 900_000 })).blob;
+      if (blob.size > 2_000_000) { notifyCode('VAL-032'); return; }
+      await api.updateProfile({
+        display_name: user.display_name,
+        ...(kind === 'avatar' ? { avatar_blob: blob } : { banner_blob: blob }),
+      });
+      await refresh();
+      toast.ok(kind === 'avatar' ? 'เปลี่ยนรูปโปรไฟล์แล้ว' : 'เปลี่ยนภาพพื้นหลังแล้ว');
+    } catch (err) {
+      notifyError(err);
+    } finally {
+      setImageBusy(null);
+    }
+  }
+
+  async function clearBanner() {
+    if (!user) return;
+    setImageBusy('banner');
+    try {
+      await api.updateProfile({ display_name: user.display_name, clear_banner: true });
+      await refresh();
+      toast.ok('ลบภาพพื้นหลังแล้ว');
+    } catch (err) {
+      notifyError(err);
+    } finally {
+      setImageBusy(null);
+    }
+  }
+
   /** Pen name = authors.display_name (shown on every work card), not the account name above. */
   async function savePenName() {
     if (!api.updateAuthorProfile || author?.status !== 'approved') return;
@@ -373,6 +412,22 @@ export function ProfilePage() {
               src={profile.avatar_url ?? null}
               className="profile-av"
             />
+            {isOwn && (
+              <label
+                className={`profile-av-edit${imageBusy ? ' is-busy' : ''}`}
+                tabIndex={imageBusy ? -1 : 0}
+                aria-label="เปลี่ยนรูปโปรไฟล์"
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    e.currentTarget.querySelector('input')?.click();
+                  }
+                }}
+              >
+                {imageBusy === 'avatar' ? 'กำลังอัปโหลด…' : 'เปลี่ยนรูป'}
+                <input type="file" accept="image/*" hidden disabled={Boolean(imageBusy)} onChange={(e) => { void changeImage('avatar', e.target.files?.[0] ?? null); e.target.value = ''; }} />
+              </label>
+            )}
           </div>
           <div className="profile-id-copy">
             {editable ? (
@@ -481,6 +536,30 @@ export function ProfilePage() {
     </div>
   ) : null;
 
+  const imageActions = isOwn ? (
+    <div className="profile-image-actions">
+      <label
+        className={`profile-image-action${imageBusy ? ' is-busy' : ''}`}
+        tabIndex={imageBusy ? -1 : 0}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            e.currentTarget.querySelector('input')?.click();
+          }
+        }}
+      >
+        <IconImage size={15} />
+        {imageBusy === 'banner' ? 'กำลังอัปโหลด…' : 'เปลี่ยนพื้นหลัง'}
+        <input type="file" accept="image/*" hidden disabled={Boolean(imageBusy)} onChange={(e) => { void changeImage('banner', e.target.files?.[0] ?? null); e.target.value = ''; }} />
+      </label>
+      {profile.banner_url && (
+        <button type="button" className="profile-image-action" disabled={Boolean(imageBusy)} onClick={() => { void clearBanner(); }}>
+          ลบพื้นหลัง
+        </button>
+      )}
+    </div>
+  ) : null;
+
   const canEditCreatorProfile = Boolean(
     isOwn && author?.status === 'approved' && api.updateAuthorProfile,
   );
@@ -544,6 +623,7 @@ export function ProfilePage() {
           >
             {cardToolbar}
             {renderIdentity({ editable: true })}
+            {imageActions}
             {cardCreatorFields}
             {isOwn && (
               <>
@@ -565,7 +645,7 @@ export function ProfilePage() {
             className={`profile-hero profile-hero-mobile${cardBannerUrl ? ' has-banner' : ''}${collectionBgUrl ? ' has-collection-bg' : ''}`}
             style={cardBannerStyle}
           >
-            <div className="profile-hero-inner">{renderIdentity()}</div>
+            <div className="profile-hero-inner">{renderIdentity()}{imageActions}</div>
           </header>
 
           <div className="profile-sheet">
@@ -616,6 +696,7 @@ export function ProfilePage() {
                   <section className="profile-section">
                     <h2 className="profile-section-title">บัญชี</h2>
                     <nav className="profile-links">
+                      <ProfileLink to="/me/settings" icon={<IconImage size={18} />} label="รูปโปรไฟล์และพื้นหลัง" hint="เปลี่ยนหรือลบรูปของบัญชี" />
                       <ProfileLink
                         to="/me/settings/devices"
                         icon={<IconDevices size={18} />}
