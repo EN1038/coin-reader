@@ -629,6 +629,8 @@ html[data-theme="dark"] .home-v7 .link-arrow{color:#8DB4FF}
 .home-v7 .weekly-marquee-viewport{
   overflow:hidden; min-width:0; width:100%;
   padding:4px 2px 12px;
+  /* Card widths use cqi so one set always fills the row (no dead gap on the right). */
+  container-type:inline-size; container-name:weekly-rail;
 }
 .home-v7 .weekly-marquee-track{
   display:flex; gap:12px; width:max-content;
@@ -637,9 +639,20 @@ html[data-theme="dark"] .home-v7 .link-arrow{color:#8DB4FF}
   backface-visibility:hidden;
 }
 .home-v7 .weekly-grid .lift,
-.home-v7 .weekly-card,
-.home-v7 .weekly-marquee-track .weekly-card{
+.home-v7 .weekly-card{
   flex:0 0 148px; width:148px; min-width:0;
+}
+/*
+ * Fill the rail: card width follows viewport (cqi) and --weekly-fill (how many
+ * cards should span the row). Few catalog items still cover the strip so the
+ * marquee does not leave a dead gap on the right while auto-scrolling.
+ */
+.home-v7 .weekly-marquee-track .weekly-card{
+  --weekly-n:var(--weekly-fill, 5);
+  --weekly-gaps:calc((var(--weekly-n) - 1) * 12px);
+  flex:0 0 auto;
+  width:clamp(120px, calc((100cqi - var(--weekly-gaps)) / var(--weekly-n)), 220px);
+  min-width:0;
 }
 @media (min-width:640px){
   .home-v7 .weekly-grid .lift,

@@ -8,7 +8,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { IconCheck, IconX } from './icons';
+import { IconCheck, IconInfo, IconWarning, IconX } from './icons';
 import { setToastSink } from '../lib/errors/notify';
 
 export type ToastKind = 'ok' | 'danger' | 'note';
@@ -93,7 +93,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         {items.map((t) => (
           <div key={t.id} className={`toast toast-${t.kind}`} role={t.kind === 'danger' ? 'alert' : 'status'}>
             <span className="toast-ic" aria-hidden>
-              {t.kind === 'ok' ? <IconCheck size={16} /> : t.kind === 'danger' ? <IconX size={16} /> : null}
+              {t.kind === 'ok'
+                ? <IconCheck size={16} />
+                : t.kind === 'danger'
+                  ? <IconWarning size={16} />
+                  : <IconInfo size={16} />}
             </span>
             <span className="toast-msg">{t.message}</span>
             <button type="button" className="toast-close" aria-label="ปิด" onClick={() => dismiss(t.id)}>
