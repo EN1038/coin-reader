@@ -8,7 +8,6 @@ import {
   IconBook,
   IconChevronLeft,
   IconChevronRight,
-  IconChevronUp,
   IconFlag,
   IconMoon,
   IconSun,
@@ -42,7 +41,6 @@ export function ReadMangaPage() {
   const [retryKey, setRetryKey] = useState(0);
   const [loading, setLoading] = useState(true);
   const [chromeVisible, setChromeVisible] = useState(true);
-  const [showToTop, setShowToTop] = useState(false);
   const lastScrollY = useRef(0);
   const shellRef = useRef<HTMLDivElement>(null);
 
@@ -130,7 +128,6 @@ export function ReadMangaPage() {
       const y = window.scrollY;
       const delta = y - lastScrollY.current;
       const nearBottom = window.innerHeight + y >= document.documentElement.scrollHeight - 160;
-      setShowToTop(y > 320);
       if (y < 48 || nearBottom) {
         setChromeVisible(true);
       } else if (delta > 8) {
@@ -219,11 +216,6 @@ export function ReadMangaPage() {
     setChromeVisible((v) => !v);
   }
 
-  function scrollToTop() {
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-    setChromeVisible(true);
-  }
-
   return (
     <div
       ref={shellRef}
@@ -242,14 +234,25 @@ export function ReadMangaPage() {
           <div className="manga-reader-title-main">{chapterLabel}</div>
           <div className="manga-reader-title-sub">{work.title}</div>
         </div>
-        <Link
-          to={seriesPath}
-          className="icon-btn manga-reader-icon"
-          aria-label="รายการตอน"
-          title="รายการตอน"
-        >
-          <IconBook size={20} />
-        </Link>
+        <div className="manga-reader-top-actions">
+          <button
+            type="button"
+            className="icon-btn manga-reader-icon"
+            aria-label={theme === 'dark' ? 'สลับเป็นโหมดสว่าง' : 'สลับเป็นโหมดมืด'}
+            title={theme === 'dark' ? 'โหมดสว่าง' : 'โหมดมืด'}
+            onClick={toggleTheme}
+          >
+            {theme === 'dark' ? <IconSun size={18} /> : <IconMoon size={18} />}
+          </button>
+          <Link
+            to={seriesPath}
+            className="icon-btn manga-reader-icon"
+            aria-label="รายการตอน"
+            title="รายการตอน"
+          >
+            <IconBook size={20} />
+          </Link>
+        </div>
       </header>
 
       <main
@@ -286,27 +289,6 @@ export function ReadMangaPage() {
           </div>
         )}
       </section>
-
-      <aside className="manga-reader-rail" aria-label="เครื่องมืออ่าน">
-        <button
-          type="button"
-          className="manga-reader-rail-btn"
-          aria-label={theme === 'dark' ? 'สลับเป็นโหมดสว่าง' : 'สลับเป็นโหมดมืด'}
-          title={theme === 'dark' ? 'โหมดสว่าง' : 'โหมดมืด'}
-          onClick={(e) => { e.stopPropagation(); toggleTheme(); }}
-        >
-          {theme === 'dark' ? <IconSun size={18} /> : <IconMoon size={18} />}
-        </button>
-        <button
-          type="button"
-          className={`manga-reader-rail-btn${showToTop ? '' : ' is-dim'}`}
-          aria-label="กลับขึ้นบนสุด"
-          title="ขึ้นบนสุด"
-          onClick={(e) => { e.stopPropagation(); scrollToTop(); }}
-        >
-          <IconChevronUp size={18} />
-        </button>
-      </aside>
 
       <nav className="manga-reader-dock" aria-label="นำทางตอน">
         <button

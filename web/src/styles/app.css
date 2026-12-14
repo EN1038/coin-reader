@@ -1298,7 +1298,7 @@ html[data-theme="dark"] .stars .off{color:#334155}
 }
 .manga-reader-top{
   position:sticky;top:0;z-index:20;
-  display:grid;grid-template-columns:40px minmax(0,1fr) 40px;
+  display:grid;grid-template-columns:40px minmax(0,1fr) auto;
   align-items:center;gap:8px;
   min-height:56px;padding:8px 10px;
   padding-top:max(8px, env(safe-area-inset-top));
@@ -1315,6 +1315,7 @@ html[data-theme="dark"] .stars .off{color:#334155}
   background:rgba(255,255,255,.06) !important;
 }
 .manga-reader-icon:hover{background:rgba(255,255,255,.12) !important}
+.manga-reader-top-actions{display:flex;align-items:center;gap:6px}
 .manga-reader-title{min-width:0;text-align:center}
 .manga-reader-title-main{
   font-family:var(--font-head);font-weight:700;font-size:13px;line-height:1.25;
@@ -1442,33 +1443,6 @@ html[data-theme="dark"] .stars .off{color:#334155}
   background:linear-gradient(145deg, #2a4d8f, #1a2f55);
   color:#dbe7ff;
 }
-.manga-reader-rail{
-  position:fixed;
-  right:max(10px, env(safe-area-inset-right));
-  bottom:calc(88px + env(safe-area-inset-bottom, 0px));
-  z-index:26;
-  display:flex;flex-direction:column;gap:8px;
-  transition:opacity .22s ease, transform .22s ease;
-}
-.manga-reader-chrome-hidden .manga-reader-rail{
-  opacity:.55;
-}
-.manga-reader-rail-btn{
-  width:44px;height:44px;padding:0;
-  display:grid;place-items:center;
-  border-radius:999px;
-  border:1px solid rgba(160,180,210,.28);
-  background:rgba(10,12,18,.78);
-  color:#eef3f8;
-  backdrop-filter:blur(10px);
-  box-shadow:0 8px 24px rgba(0,0,0,.28);
-  cursor:pointer;
-}
-.manga-reader-rail-btn:hover{
-  background:rgba(24,28,38,.92);
-  border-color:rgba(180,210,255,.45);
-}
-.manga-reader-rail-btn.is-dim{opacity:.45}
 .manga-reader-dock{
   position:fixed;left:0;right:0;bottom:0;z-index:25;
   display:grid;grid-template-columns:1fr minmax(0,1.5fr) auto 1fr;
@@ -1582,16 +1556,6 @@ html[data-theme="dark"] .stars .off{color:#334155}
 }
 .theme-reader-light .manga-reader-comments .comment-item p,
 .theme-reader-light .manga-reader-comments .comment-meta strong{color:#0B1F4D}
-.theme-reader-light .manga-reader-rail-btn{
-  background:rgba(255,255,255,.94);
-  color:#0B1F4D;
-  border:1px solid rgba(15,82,186,.18);
-  box-shadow:0 8px 22px rgba(15,40,90,.12);
-}
-.theme-reader-light .manga-reader-rail-btn:hover{
-  background:#fff;
-  border-color:rgba(15,82,186,.35);
-}
 .theme-reader-light .manga-reader-dock{
   background:rgba(255,255,255,.94);
   border-top:1px solid #E5E7EB;
