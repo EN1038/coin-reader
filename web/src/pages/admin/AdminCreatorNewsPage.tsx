@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { AdminPageHeader } from '../../components/AdminModal';
 import { toast } from '../../components/Toast';
 import { creatorAnnouncementImageUrl, deleteCreatorAnnouncement, listCreatorAnnouncements, removeCreatorAnnouncementImages, saveCreatorAnnouncement, uploadCreatorAnnouncementImages, type CreatorAnnouncement } from '../../lib/creatorAnnouncements';
-import { notifyError } from '../../lib/errors';
+import { notifyCode, notifyError } from '../../lib/errors';
 
 type Form = { id?: string; title: string; body: string; image_paths: string[]; is_published: boolean };
 const blank = (): Form => ({ title: '', body: '', image_paths: [], is_published: false });
@@ -37,7 +37,7 @@ export function AdminCreatorNewsPage() {
 
   async function save(event: FormEvent) {
     event.preventDefault();
-    if (!form.title.trim() || !form.body.trim()) { toast.error('กรุณากรอกหัวข้อและเนื้อหา'); return; }
+    if (!form.title.trim() || !form.body.trim()) { notifyCode('VAL-002'); return; }
     setBusy(true);
     let newPaths: string[] = [];
     let saved = false;
@@ -91,9 +91,9 @@ export function AdminCreatorNewsPage() {
         <label className="creator-news-upload">เพิ่มรูปภาพ (JPEG, PNG, WebP · ไม่เกิน 5 MB ต่อรูป)
           <input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={(e) => {
             const chosen = Array.from(e.target.files || []);
-            if (chosen.some((file) => file.size > 5 * 1024 * 1024 || !['image/jpeg', 'image/png', 'image/webp'].includes(file.type))) {
-              toast.error('รองรับ JPEG, PNG, WebP ขนาดไม่เกิน 5 MB ต่อรูป');
-            } else setFiles((prev) => [...prev, ...chosen]);
+            if (chosen.some((file) => !['image/jpeg', 'image/png', 'image/webp'].includes(file.type))) notifyCode('UPL-002');
+            else if (chosen.some((file) => file.size > 5 * 1024 * 1024)) notifyCode('UPL-001');
+            else setFiles((prev) => [...prev, ...chosen]);
             e.target.value = '';
           }} />
         </label>
