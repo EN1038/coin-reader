@@ -651,7 +651,7 @@ export interface CoinReaderApi {
   myLineIdentity?(): Promise<MyLineIdentity>;
   unlinkMyLine?(): Promise<void>;
   /** บัญชีที่สมัครด้วย LINE: ตั้งชื่อที่แสดง + วันเกิด (ไม่บังคับ — ใช้ปลดล็อกเนื้อหา 18+) */
-  completeLineProfile?(input: { display_name: string; birth_date?: string }): Promise<SessionUser>;
+  completeLineProfile?(input: { display_name: string; birth_date: string }): Promise<SessionUser>;
   /** ผูกอีเมลจริงให้บัญชี LINE: ขอรหัส → ยืนยันรหัส */
   requestEmailBind?(email: string): Promise<void>;
   verifyEmailBind?(code: string): Promise<SessionUser>;

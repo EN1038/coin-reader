@@ -10,6 +10,7 @@ import { AdultCatalogProvider } from './context/AdultCatalogContext';
 import { SiteAssetsProvider } from './context/SiteAssetsContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { AppShell } from './components/AppShell';
+import { ProfileCompletionGate } from './components/ProfileCompletionGate';
 import { ToastProvider } from './components/Toast';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { createErrorReporter, notifyError, setErrorReporter } from './lib/errors';
@@ -163,6 +164,7 @@ export default function App() {
       <BrowserRouter>
         <RouteSeo />
         <AuthHydrationGate>
+        <ProfileCompletionGate>
         <AdultCatalogProvider>
         <Suspense fallback={<PageLoading variant="full" label="กำลังโหลด…" />}>
         <Routes>
@@ -288,6 +290,7 @@ export default function App() {
         </Routes>
         </Suspense>
         </AdultCatalogProvider>
+        </ProfileCompletionGate>
         </AuthHydrationGate>
       </BrowserRouter>
       </ErrorBoundary>

@@ -5,7 +5,7 @@ import { toast } from '../components/Toast';
 import { useApp } from '../context/AppContext';
 import { notifyCode, notifyError, type ErrorCode } from '../lib/errors';
 import { parseLineCallbackHash, takeLineClientNonce, type LineCallbackParams } from '../lib/lineClient';
-import { hasRealEmail } from '../lib/realEmail';
+import { needsProfileCompletion, profileCompletionHref } from '../lib/profileCompletion';
 import { api } from '../lib/supabase';
 import type { SessionUser } from '../lib/types';
 
@@ -24,9 +24,9 @@ export function LineCallbackPage() {
   const isNewRef = useRef(false);
 
   function afterLogin(u: SessionUser) {
-    // บัญชีใหม่จาก LINE ต้องกรอกวันเกิด + ยอมรับข้อกำหนดก่อนใช้งาน
-    if (isNewRef.current || (!u.birth_date && !hasRealEmail(u.email))) {
-      nav(`/auth/line/complete?next=${encodeURIComponent(nextRef.current)}`, { replace: true });
+    // บัญชีใหม่จาก LINE / บัญชียังไม่มีวันเกิดต้องกรอกก่อนใช้งาน (กันกดย้อนกลับข้ามขั้น)
+    if (isNewRef.current || needsProfileCompletion(u)) {
+      nav(profileCompletionHref(nextRef.current), { replace: true });
       return;
     }
     toast.ok('เข้าสู่ระบบแล้ว');

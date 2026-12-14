@@ -11,16 +11,16 @@ import { PageLoading } from '../components/PageLoading';
 import { toast } from '../components/Toast';
 import { useApp } from '../context/AppContext';
 import { notifyCode, notifyError } from '../lib/errors';
+import { needsProfileCompletion, safeProfileNext } from '../lib/profileCompletion';
 import { hasRealEmail } from '../lib/realEmail';
 import { api } from '../lib/supabase';
 
-/** หลังสมัครด้วย LINE ครั้งแรก: ตั้งชื่อที่แสดง + วันเกิด (กติกาเดียวกับสมัครด้วยอีเมล) + ยอมรับข้อกำหนด */
+/** หลังสมัครด้วย Google / LINE: ตั้งชื่อที่แสดง + วันเกิด (กติกาเดียวกับสมัครด้วยอีเมล) + ยอมรับข้อกำหนด */
 export function LineCompletePage() {
   const { user, loading, applySession } = useApp();
   const nav = useNavigate();
   const [sp] = useSearchParams();
-  const rawNext = sp.get('next') || '/';
-  const next = rawNext.startsWith('/') && !rawNext.startsWith('//') ? rawNext : '/';
+  const next = safeProfileNext(sp.get('next'));
 
   const [name, setName] = useState('');
   const [birth, setBirth] = useState<BirthDateValue>({ iso: '', ok: false, error: null, isAdult: false });
@@ -29,12 +29,13 @@ export function LineCompletePage() {
 
   useEffect(() => {
     if (user && !name) setName(user.display_name);
-    // เติมชื่อจาก LINE ครั้งแรกเท่านั้น
+    // เติมชื่อจาก LINE / Google ครั้งแรกเท่านั้น
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id]);
 
   if (loading) return <PageLoading />;
   if (!user) return <Navigate to={`/auth/login?next=${encodeURIComponent(next)}`} replace />;
+  if (!needsProfileCompletion(user)) return <Navigate to={next} replace />;
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();

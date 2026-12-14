@@ -4,6 +4,16 @@ export const MAX_USER_DEVICES = 5;
 
 const STORAGE_KEY = 'sm_device_key';
 
+/**
+ * OAuth return is a new login, not a restored session. `touch_user_device` treats a
+ * revoked key as "kick this browser" and signs out. `register_user_device` on the
+ * callback reactivates that same key. The touch must wait until register has run.
+ */
+export function deferDeviceRevokeCheck(pathname: string): boolean {
+  const path = pathname.split('?')[0]?.replace(/\/+$/, '') || '/';
+  return path === '/auth/google/callback' || path === '/auth/line/callback';
+}
+
 function randomKey(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return crypto.randomUUID().replace(/-/g, '');
