@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
 import type { Work } from '../../lib/types';
 import { BrandMascot } from '../BrandAssets';
@@ -206,7 +206,11 @@ export function WeeklyCuratedTabs({
               </button>
             </>
           ) : null}
-          <div className="weekly-marquee-viewport" ref={viewportRef}>
+          <div
+            className="weekly-marquee-viewport"
+            ref={viewportRef}
+            style={{ '--weekly-fill': String(Math.min(Math.max(works.length, 3), 6)) } as CSSProperties}
+          >
             <div
               className={`weekly-marquee-track${canLoop ? ' is-looping' : ''}`}
               ref={trackRef}
