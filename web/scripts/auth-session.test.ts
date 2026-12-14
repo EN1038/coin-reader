@@ -8,6 +8,13 @@ import {
   shouldRedirectToLogin,
   TransientAuthError,
 } from '../src/lib/authSession.ts';
+import { deferDeviceRevokeCheck } from '../src/lib/device.ts';
+import {
+  isProfileCompletionExemptPath,
+  needsProfileCompletion,
+  profileCompletionHref,
+  safeProfileNext,
+} from '../src/lib/profileCompletion.ts';
 
 let passed = 0;
 function ok(cond: unknown, label: string) {
@@ -100,5 +107,21 @@ ok(isProvisionalSessionUser({
 
 const fallbackName = sessionUserFromAuthUser({ id: 'zzzzzzzz', email: 'only@example.com' });
 ok(fallbackName.display_name === 'only@example.com', 'provisional display name falls back to email');
+
+ok(deferDeviceRevokeCheck('/auth/google/callback') === true, 'google callback registers the browser before a revoke check');
+ok(deferDeviceRevokeCheck('/auth/line/callback/') === true, 'line callback registers the browser before a revoke check');
+ok(deferDeviceRevokeCheck('/auth/login') === false, 'a restored session on other pages still checks revocation');
+ok(deferDeviceRevokeCheck('/') === false, 'home still checks revocation');
+
+ok(needsProfileCompletion(null) === false, 'signed-out users do not need profile completion');
+ok(needsProfileCompletion({ birth_date: null }) === true, 'missing birth date blocks the app');
+ok(needsProfileCompletion({ birth_date: '  ' }) === true, 'blank birth date still needs completion');
+ok(needsProfileCompletion({ birth_date: '2000-01-01' }) === false, 'completed profiles may leave the form');
+ok(isProfileCompletionExemptPath('/auth/complete') === true, 'completion form itself is exempt');
+ok(isProfileCompletionExemptPath('/auth/line/complete') === true, 'line completion form is exempt');
+ok(isProfileCompletionExemptPath('/legal/tos') === true, 'terms linked from the form stay open');
+ok(isProfileCompletionExemptPath('/') === false, 'home redirects incomplete accounts back');
+ok(safeProfileNext('https://evil.example/') === '/', 'external next values are rejected');
+ok(profileCompletionHref('/wallet') === '/auth/complete?next=%2Fwallet', 'gate returns to the form with a safe next');
 
 console.log(`auth session tests passed: ${passed}`);

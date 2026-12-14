@@ -33,7 +33,7 @@ import { COVER_DEFAULT } from '../brand';
 import { normalizeAgeRating } from '../ageRating';
 import { getShowAdultCatalog, workIsAdult } from '../adultCatalog';
 import { isAdultFromBirthDate, validateSignupBirthDate } from '../age';
-import { deviceRegisterPayload, getDeviceKey } from '../device';
+import { deferDeviceRevokeCheck, deviceRegisterPayload, getDeviceKey } from '../device';
 import {
   decideAuthRead,
   isTransientAuthFailure,
@@ -626,8 +626,15 @@ async function listDevicesNow(): Promise<UserDevice[]> {
   }));
 }
 
-/** After auth succeeds: register this browser. On DEVICE_LIMIT keep session for picker. */
+/**
+ * Bumped when a fresh login registers this browser. A restore-time DEVICE_REVOKED
+ * that was already in flight must not sign out a session this register just reactivated.
+ */
+let deviceRegisterEpoch = 0;
+
+/** After auth succeeds: register this browser. Reactivates a key revoked by a previous logout. */
 async function enforceDeviceOrSignOut(): Promise<void> {
+  deviceRegisterEpoch += 1;
   try {
     await registerCurrentDevice();
   } catch (e) {
@@ -642,7 +649,9 @@ async function enforceDeviceOrSignOut(): Promise<void> {
     }
     // Migration not applied yet — do not block login
     console.warn('register_user_device skipped', e);
+    return;
   }
+  deviceRegisterEpoch += 1;
 }
 
 function mapPayoutIdentity(raw: unknown): WriterPayoutIdentity {
@@ -807,8 +816,12 @@ function mapWriterDealRow(row: Record<string, unknown>) {
 
 /** Touch this browser after the session is already restored. Revocation still signs out. */
 function enforceDeviceInBackground(userId: string): void {
+  const epochAtProbe = deviceRegisterEpoch;
   void touchCurrentDevice().then(undefined, async (e: unknown) => {
     if (!isCode(e, 'AUTH-015')) return;
+    // A login register started or finished after this probe. That register reactivates
+    // a key revoked by logout; signing out here would undo the login.
+    if (deviceRegisterEpoch !== epochAtProbe) return;
     const { data } = await sb().auth.getSession().catch(() => ({ data: { session: null } }));
     if (data.session?.user?.id !== userId) return;
     await sb().auth.signOut().catch(() => undefined);
@@ -869,7 +882,7 @@ async function mapUser(opts?: { allowInactive?: boolean }): Promise<SessionUser 
     ? withTimeout(
       client
         .from('profiles')
-        .select('display_name,watermark_id,avatar_url,banner_url,bio,is_adult,status')
+        .select('display_name,watermark_id,avatar_url,banner_url,bio,is_adult,birth_date,status')
         .eq('id', sessionUserId)
         .maybeSingle()
         .then((r) => r),
@@ -1005,7 +1018,11 @@ export const realApi: CoinReaderApi = {
         const u = await mapUser();
         // Device check must not block restore. DEVICE_REVOKED still signs out;
         // DEVICE_LIMIT and a missing migration leave the session in place.
-        if (u) enforceDeviceInBackground(u.id);
+        // OAuth callback must register first. touch_user_device would see the key
+        // revoked by the previous logout and sign the new session out.
+        if (u && !deferDeviceRevokeCheck(typeof window !== 'undefined' ? window.location.pathname : '')) {
+          enforceDeviceInBackground(u.id);
+        }
         return u;
       } catch (e) {
         if (isCode(e, 'AUTH-012') || isCode(e, 'AUTH-013')) {
@@ -1692,7 +1709,7 @@ export const realApi: CoinReaderApi = {
   async googleLoginFinish() {
     const { data, error } = await sb().auth.getSession();
     if (error) throw toAppError(error, { scope: 'googleLoginFinish' });
-    if (!data.session) throw appErr('AUTH-024', 401);
+    if (!data.session) throw appErr('AUTH-034', 401);
     try {
       await enforceDeviceOrSignOut();
       const u = await mapUser();
@@ -1712,14 +1729,16 @@ export const realApi: CoinReaderApi = {
     const name = input.display_name.trim();
     if (!name || name.length > 80) throw appErr('VAL-011', 400);
 
-    const patch: { display_name: string; is_adult?: boolean; birth_date?: string } = { display_name: name };
-    const birth = input.birth_date?.trim();
-    if (birth) {
-      const errMsg = validateSignupBirthDate(birth);
-      if (errMsg) throw appErr(errMsg, 400);
-      patch.birth_date = birth;
-      patch.is_adult = isAdultFromBirthDate(birth);
-    }
+    const birth = input.birth_date?.trim() ?? '';
+    if (!birth) throw appErr('VAL-008', 400);
+    const errMsg = validateSignupBirthDate(birth);
+    if (errMsg) throw appErr(errMsg, 400);
+
+    const patch = {
+      display_name: name,
+      birth_date: birth,
+      is_adult: isAdultFromBirthDate(birth),
+    };
     const { error } = await sb().from('profiles').update(patch).eq('id', auth.user.id);
     if (error) throw toAppError(error, { scope: 'updateProfile' });
     const u = await mapUser();

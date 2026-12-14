@@ -5,6 +5,7 @@ import { toast } from '../components/Toast';
 import { useApp } from '../context/AppContext';
 import { notifyCode, notifyError } from '../lib/errors';
 import { takeGoogleNext } from '../lib/googleLogin';
+import { needsProfileCompletion, profileCompletionHref } from '../lib/profileCompletion';
 import { api } from '../lib/supabase';
 import type { SessionUser } from '../lib/types';
 
@@ -22,8 +23,8 @@ export function GoogleCallbackPage() {
 
   function afterLogin(u: SessionUser) {
     // บัญชีจาก Google มีอีเมลจริงอยู่แล้ว แต่ยังต้องกรอกวันเกิดก่อนใช้งาน (ถ้ายังไม่มี)
-    if (!u.birth_date) {
-      nav(`/auth/complete?next=${encodeURIComponent(nextRef.current)}`, { replace: true });
+    if (needsProfileCompletion(u)) {
+      nav(profileCompletionHref(nextRef.current), { replace: true });
       return;
     }
     toast.ok('เข้าสู่ระบบแล้ว');
@@ -40,7 +41,7 @@ export function GoogleCallbackPage() {
     if (oauthError) {
       clearAuthParamsFromUrl();
       if (oauthError === 'access_denied') toast.info('ยกเลิกการเข้าสู่ระบบด้วย Google');
-      else notifyCode('AUTH-024');
+      else notifyCode('AUTH-034');
       nav(loginDest, { replace: true });
       return;
     }
