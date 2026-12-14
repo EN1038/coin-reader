@@ -16,6 +16,7 @@ const ACTION_OPTIONS: { value: FilterAction; label: string }[] = [
   { value: 'all', label: 'ทุกประเภท' },
   { value: 'ADMIN_WORK_STATUS', label: 'สถานะเรื่อง' },
   { value: 'ADMIN_AUTHOR_STATUS', label: 'สถานะ Creator' },
+  { value: 'ADMIN_AUTHOR_REVOKE', label: 'ถอดสิทธิ์ Creator' },
   { value: 'ADMIN_AUTHOR_REVIEW', label: 'รีวิว Creator' },
   { value: 'ADMIN_GRANT_GOLD', label: 'เติม Gold' },
   { value: 'ADMIN_REVIEW_REPORT', label: 'รายงาน' },
