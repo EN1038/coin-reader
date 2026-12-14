@@ -1,6 +1,7 @@
 import { Link, useOutletContext } from 'react-router-dom';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { CoinAmount } from '../../components/CoinAmount';
+import { CreatorAnnouncementView } from '../../components/CreatorAnnouncementView';
 import {
   DateRangePicker,
   inDateRange,
@@ -23,6 +24,7 @@ import type { WriterFinanceInfo, WriterSaleRow, WriterSalesDayRow } from '../../
 import { relativeTime } from '../../lib/format';
 import { profilePathFor } from '../../lib/profileSlug';
 import { api } from '../../lib/supabase';
+import { listCreatorAnnouncements, listReadCreatorAnnouncementIds, markCreatorAnnouncementRead, type CreatorAnnouncement } from '../../lib/creatorAnnouncements';
 import type { AuthorRecord, WriterChapter, WriterWork } from '../../lib/types';
 import { useApp } from '../../context/AppContext';
 import { requireApprovedAuthor } from './WriterLayout';
@@ -282,6 +284,24 @@ export function WriterDashboard() {
   const [daily, setDaily] = useState<WriterSalesDayRow[]>([]);
   const [viewsTotal, setViewsTotal] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [unreadNews, setUnreadNews] = useState<CreatorAnnouncement[]>([]);
+
+  useEffect(() => {
+    if (gate || !user) return;
+    let cancelled = false;
+    Promise.all([listCreatorAnnouncements(), listReadCreatorAnnouncementIds(user.id)])
+      .then(([rows, read]) => { if (!cancelled) setUnreadNews(rows.filter((row) => !read.has(row.id))); })
+      .catch(notifyError);
+    return () => { cancelled = true; };
+  }, [gate, user?.id]);
+
+  async function closeNews() {
+    const row = unreadNews[0];
+    if (!row || !user) return;
+    setUnreadNews((current) => current.filter((item) => item.id !== row.id));
+    try { await markCreatorAnnouncementRead(row.id, user.id); }
+    catch (error) { notifyError(error); }
+  }
 
   const [saleGrain, setSaleGrain] = useState<Grain>('day');
   const [commGrain, setCommGrain] = useState<Grain>('day');
@@ -453,11 +473,19 @@ export function WriterDashboard() {
 
   return (
     <div className="writer-studio wd-dash">
+      {unreadNews[0] && <div className="creator-news-overlay" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) void closeNews(); }}>
+        <div className="creator-news-dialog" role="dialog" aria-modal="true" aria-label="ประกาศสำหรับ Creator" onKeyDown={(e) => { if (e.key === 'Escape') void closeNews(); }}>
+          <div className="creator-news-dialog-head"><span>ข่าวสารจาก Stock Comic</span><button type="button" autoFocus aria-label="ปิดประกาศ" onClick={() => { void closeNews(); }}>×</button></div>
+          <div className="creator-news-dialog-content"><CreatorAnnouncementView row={unreadNews[0]} /></div>
+          <div className="creator-news-dialog-foot"><Link to={`/writer/news?id=${unreadNews[0].id}`} onClick={() => { void closeNews(); }}>อ่านในหน้าข่าวสาร</Link><button type="button" className="btn btn-primary" onClick={() => { void closeNews(); }}>รับทราบ {unreadNews.length > 1 ? `(${unreadNews.length} ข่าว)` : ''}</button></div>
+        </div>
+      </div>}
       <header className="writer-page-head">
         <div className="writer-page-head-copy wd-dash-title">
           <IconHome size={22} />
           <h1 className="writer-page-title">แดชบอร์ด</h1>
         </div>
+        <Link className="btn btn-ghost btn-sm" to="/writer/news">ข่าวสาร Creator</Link>
       </header>
 
       <section className="wd-kpi-panel" aria-label="สรุปตัวเลข">

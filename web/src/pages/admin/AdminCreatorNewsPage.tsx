@@ -1,0 +1,123 @@
+import { useEffect, useState, type FormEvent } from 'react';
+import { AdminPageHeader } from '../../components/AdminModal';
+import { toast } from '../../components/Toast';
+import { creatorAnnouncementImageUrl, deleteCreatorAnnouncement, listCreatorAnnouncements, removeCreatorAnnouncementImages, saveCreatorAnnouncement, uploadCreatorAnnouncementImages, type CreatorAnnouncement } from '../../lib/creatorAnnouncements';
+import { notifyCode, notifyError } from '../../lib/errors';
+
+type Form = { id?: string; title: string; body: string; image_paths: string[]; is_published: boolean };
+const blank = (): Form => ({ title: '', body: '', image_paths: [], is_published: false });
+
+export function AdminCreatorNewsPage() {
+  const [rows, setRows] = useState<CreatorAnnouncement[]>([]);
+  const [form, setForm] = useState<Form>(blank);
+  const [files, setFiles] = useState<File[]>([]);
+  const [previews, setPreviews] = useState<string[]>([]);
+  const [editing, setEditing] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
+
+  async function reload() {
+    try { setRows(await listCreatorAnnouncements(true)); }
+    catch (error) { notifyError(error); }
+    finally { setLoading(false); }
+  }
+  useEffect(() => { void reload(); }, []);
+  useEffect(() => {
+    const urls = files.map((f) => URL.createObjectURL(f));
+    setPreviews(urls);
+    return () => urls.forEach((url) => URL.revokeObjectURL(url));
+  }, [files]);
+
+  function openNew() { setForm(blank()); setFiles([]); setEditing(true); }
+  function openEdit(row: CreatorAnnouncement) {
+    setForm({ id: row.id, title: row.title, body: row.body, image_paths: [...row.image_paths], is_published: row.is_published });
+    setFiles([]);
+    setEditing(true);
+  }
+
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    if (!form.title.trim() || !form.body.trim()) { notifyCode('VAL-002'); return; }
+    setBusy(true);
+    let newPaths: string[] = [];
+    let saved = false;
+    try {
+      newPaths = await uploadCreatorAnnouncementImages(files);
+      await saveCreatorAnnouncement({ ...form, image_paths: [...form.image_paths, ...newPaths] });
+      saved = true;
+      const previous = rows.find((r) => r.id === form.id)?.image_paths || [];
+      const removed = previous.filter((path) => !form.image_paths.includes(path));
+      if (removed.length) void removeCreatorAnnouncementImages(removed).catch(notifyError);
+      setEditing(false); setFiles([]); await reload();
+      toast.ok(form.is_published ? 'เผยแพร่ประกาศแล้ว' : 'บันทึกฉบับร่างแล้ว');
+    } catch (error) {
+      if (!saved && newPaths.length) void removeCreatorAnnouncementImages(newPaths).catch(notifyError);
+      notifyError(error);
+    }
+    finally { setBusy(false); }
+  }
+
+  async function remove(id: string) {
+    if (!window.confirm('ลบประกาศนี้?')) return;
+    setBusy(true);
+    try {
+      const imagePaths = rows.find((r) => r.id === id)?.image_paths || [];
+      await deleteCreatorAnnouncement(id);
+      if (imagePaths.length) void removeCreatorAnnouncementImages(imagePaths).catch(notifyError);
+      await reload(); toast.ok('ลบประกาศแล้ว');
+    }
+    catch (error) { notifyError(error); }
+    finally { setBusy(false); }
+  }
+
+  function moveImage(index: number, delta: number) {
+    const next = [...form.image_paths];
+    const target = index + delta;
+    if (target < 0 || target >= next.length) return;
+    [next[index], next[target]] = [next[target], next[index]];
+    setForm((f) => ({ ...f, image_paths: next }));
+  }
+
+  return (
+    <div className="admin-page creator-news-admin">
+      <AdminPageHeader title="ข่าวสาร Creator" desc="สร้างประกาศที่ครีเอเตอร์เห็นในแดชบอร์ดและอ่านย้อนหลังได้" action={
+        <button type="button" className="btn btn-primary" onClick={openNew}>+ สร้างประกาศ</button>
+      } />
+
+      {editing && <form className="card creator-news-editor" onSubmit={(e) => { void save(e); }}>
+        <div className="row-between"><h2>{form.id ? 'แก้ไขประกาศ' : 'ประกาศใหม่'}</h2><button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditing(false)}>ปิด</button></div>
+        <label>หัวข้อ <input className="input" value={form.title} maxLength={160} required onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))} /></label>
+        <label>เนื้อหา <textarea className="input" rows={8} value={form.body} maxLength={20000} required onChange={(e) => setForm((f) => ({ ...f, body: e.target.value }))} /></label>
+        <label className="creator-news-upload">เพิ่มรูปภาพ (JPEG, PNG, WebP · ไม่เกิน 5 MB ต่อรูป)
+          <input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={(e) => {
+            const chosen = Array.from(e.target.files || []);
+            if (chosen.some((file) => !['image/jpeg', 'image/png', 'image/webp'].includes(file.type))) notifyCode('UPL-002');
+            else if (chosen.some((file) => file.size > 5 * 1024 * 1024)) notifyCode('UPL-001');
+            else setFiles((prev) => [...prev, ...chosen]);
+            e.target.value = '';
+          }} />
+        </label>
+        {(form.image_paths.length > 0 || files.length > 0) && <div className="creator-news-edit-images">
+          {form.image_paths.map((path, index) => <div key={`${path}-${index}`} className="creator-news-edit-image">
+            <img src={creatorAnnouncementImageUrl(path)} alt={`รูปที่ ${index + 1}`} />
+            <div><button type="button" onClick={() => moveImage(index, -1)} aria-label="เลื่อนรูปขึ้น">↑</button><button type="button" onClick={() => moveImage(index, 1)} aria-label="เลื่อนรูปลง">↓</button><button type="button" onClick={() => setForm((f) => ({ ...f, image_paths: f.image_paths.filter((_, i) => i !== index) }))}>ลบ</button></div>
+          </div>)}
+          {files.map((file, index) => <div key={`${file.name}-${index}`} className="creator-news-edit-image">
+            <img src={previews[index]} alt={`รูปใหม่ ${index + 1}`} />
+            <button type="button" onClick={() => setFiles((prev) => prev.filter((_, i) => i !== index))}>ลบ</button>
+          </div>)}
+        </div>}
+        <label className="creator-news-publish"><input type="checkbox" checked={form.is_published} onChange={(e) => setForm((f) => ({ ...f, is_published: e.target.checked }))} /> เผยแพร่ให้ Creator เห็น</label>
+        <div className="creator-news-actions"><button type="button" className="btn btn-ghost" onClick={() => setEditing(false)}>ยกเลิก</button><button type="submit" className="btn btn-primary" disabled={busy}>{busy ? 'กำลังบันทึก…' : 'บันทึกประกาศ'}</button></div>
+      </form>}
+
+      {loading ? <div className="card pad">กำลังโหลดประกาศ…</div> : rows.length === 0 ? <div className="card pad muted">ยังไม่มีประกาศ</div> : (
+        <div className="creator-news-admin-list">{rows.map((row) => <article key={row.id} className="card creator-news-admin-row">
+          {row.image_paths[0] && <img src={creatorAnnouncementImageUrl(row.image_paths[0])} alt="" />}
+          <div><span className={row.is_published ? 'creator-news-status on' : 'creator-news-status'}>{row.is_published ? 'เผยแพร่แล้ว' : 'ฉบับร่าง'}</span><h2>{row.title}</h2><p>{row.body}</p><small>{new Date(row.published_at || row.created_at).toLocaleString('th-TH')} · {row.image_paths.length} รูป</small></div>
+          <div className="creator-news-row-actions"><button type="button" className="btn btn-ghost btn-sm" onClick={() => openEdit(row)}>แก้ไข</button><button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => { void remove(row.id); }}>ลบ</button></div>
+        </article>)}</div>
+      )}
+    </div>
+  );
+}

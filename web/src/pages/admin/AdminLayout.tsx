@@ -42,6 +42,7 @@ const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
     items: [
       { to: '/admin', end: true, label: 'Dashboard', icon: <IconHome size={16} /> },
       { to: '/admin/activity', label: 'บันทึกอัปเดต', icon: <IconClock size={16} /> },
+      { to: '/admin/creator-news', label: 'ข่าวสาร Creator', icon: <IconMail size={16} /> },
     ],
   },
   {
