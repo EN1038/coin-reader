@@ -36,6 +36,8 @@ export function AdminAuthorDetailPage() {
   const [busy, setBusy] = useState(false);
   const [suspendReason, setSuspendReason] = useState('ระงับโดยแอดมิน · ตรวจพฤติกรรม/เอกสาร');
   const [suspendOpen, setSuspendOpen] = useState(false);
+  const [revokeReason, setRevokeReason] = useState('ถอดสิทธิ์ Creator โดยแอดมิน · ให้สมัครใหม่ในฐานะนักอ่าน');
+  const [revokeOpen, setRevokeOpen] = useState(false);
   const [penOpen, setPenOpen] = useState(false);
   const [penDraft, setPenDraft] = useState('');
   const [suspendWork, setSuspendWork] = useState<WriterWork | null>(null);
@@ -189,6 +191,24 @@ export function AdminAuthorDetailPage() {
     }
   }
 
+  async function revokeAuthor() {
+    if (!author || !api.revokeCreator) {
+      notifyCode('SYS-015');
+      return;
+    }
+    setBusy(true);
+    try {
+      await api.revokeCreator(author.id, revokeReason.trim());
+      toast.ok('ถอดสิทธิ์ Creator แล้ว · กลับเป็นนักอ่านและสมัครใหม่ได้');
+      setRevokeOpen(false);
+      setTick((n) => n + 1);
+    } catch (e) {
+      notifyError(e);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function openPenName() {
     if (!author) return;
     // An e-mail pen name must be replaced, so start empty instead of prefilling it.
@@ -314,11 +334,26 @@ export function AdminAuthorDetailPage() {
               แก้นามปากกา
             </button>
             {author.status === 'approved' && (
-              <button type="button" className="btn btn-danger btn-sm" disabled={busy} onClick={() => setSuspendOpen(true)}>
-                ระงับ Creator
-              </button>
+              <>
+                <button type="button" className="btn btn-danger btn-sm" disabled={busy} onClick={() => setSuspendOpen(true)}>
+                  ระงับ Creator
+                </button>
+                <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => setRevokeOpen(true)}>
+                  ถอดสิทธิ์ · ให้สมัครใหม่
+                </button>
+              </>
             )}
-            {(author.status === 'suspended' || author.status === 'rejected') && (
+            {author.status === 'suspended' && (
+              <>
+                <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={() => { void reactivateAuthor(); }}>
+                  เปิดใช้งาน
+                </button>
+                <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => setRevokeOpen(true)}>
+                  ถอดสิทธิ์ · ให้สมัครใหม่
+                </button>
+              </>
+            )}
+            {author.status === 'rejected' && (
               <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={() => { void reactivateAuthor(); }}>
                 เปิดใช้งาน
               </button>
@@ -446,6 +481,28 @@ export function AdminAuthorDetailPage() {
             </button>
           </div>
         </form>
+      </AdminModal>
+
+      <AdminModal open={revokeOpen} title="ถอดสิทธิ์ Creator" onClose={() => setRevokeOpen(false)}>
+        <div className="admin-detail">
+          <p className="muted" style={{ fontSize: 13 }}>
+            บัญชีจะกลับเป็นนักอ่าน · ต้องยื่นใบสมัคร Creator ใหม่ · เรื่องที่เผยแพร่จะถูกซ่อนจากแคตตาล็อก
+          </p>
+          <div style={{ marginTop: 12 }}>
+            <div className="muted" style={{ fontSize: 12, marginBottom: 4 }}>เหตุผล *</div>
+            <TextInput
+              value={revokeReason}
+              onChange={(e) => setRevokeReason(e.target.value)}
+              aria-label="เหตุผลที่ถอดสิทธิ์ Creator"
+            />
+          </div>
+          <div className="admin-modal-actions">
+            <button type="button" className="btn btn-ghost" onClick={() => setRevokeOpen(false)}>ยกเลิก</button>
+            <button type="button" className="btn btn-danger" disabled={busy} onClick={() => { void revokeAuthor(); }}>
+              ยืนยันถอดสิทธิ์
+            </button>
+          </div>
+        </div>
       </AdminModal>
 
       <AdminModal open={suspendOpen} title="ระงับ Creator" onClose={() => setSuspendOpen(false)}>

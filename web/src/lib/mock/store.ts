@@ -1798,10 +1798,14 @@ export const mockDb = {
     state.authorsRegistry[i] = {
       ...row,
       status,
-      approved_at: status === 'approved' ? (row.approved_at || nowIso()) : row.approved_at,
+      approved_at: status === 'approved'
+        ? (row.approved_at || nowIso())
+        : status === 'rejected'
+          ? undefined
+          : row.approved_at,
       reject_reason: status === 'approved' ? undefined : why,
     };
-    if (status === 'suspended') {
+    if (status === 'suspended' || status === 'rejected') {
       for (const w of state.writerWorks) {
         if (w.author_id === authorId && w.status === 'published') {
           mockDb.setWriterWorkStatus(w.id, 'suspended');
@@ -1817,10 +1821,18 @@ export const mockDb = {
       action: 'author_review',
       target_type: 'author',
       target_id: authorId,
-      summary: `${status === 'suspended' ? 'ระงับ' : status === 'approved' ? 'เปิดใช้งาน' : 'อัปเดต'}Creator · ${row.display_name}`,
+      summary: `${status === 'suspended' ? 'ระงับ' : status === 'approved' ? 'เปิดใช้งาน' : status === 'rejected' ? 'ถอดสิทธิ์' : 'อัปเดต'}Creator · ${row.display_name}`,
     });
     save(state);
     return state.authorsRegistry[i];
+  },
+
+  revokeCreator(authorId: string, reason?: string): AuthorRecord {
+    return mockDb.setAuthorStatus(
+      authorId,
+      'rejected',
+      reason || 'ถอดสิทธิ์ Creator โดยแอดมิน · ให้สมัครใหม่ในฐานะนักอ่าน',
+    );
   },
 
   reviewAuthor(authorId: string, decision: 'approved' | 'rejected', reason?: string) {
