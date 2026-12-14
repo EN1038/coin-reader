@@ -3238,6 +3238,18 @@ export const realApi: CoinReaderApi = {
     return mapAuthor(row as Record<string, unknown>);
   },
 
+  async revokeCreator(authorId, reason) {
+    const why = (reason || '').trim();
+    const { error } = await sb().rpc('admin_revoke_creator', {
+      p_author: authorId,
+      p_reason: why.length >= 10 ? why : null,
+    });
+    if (error) throw rpcErr(error, 'revokeCreator');
+    const { data: row, error: readErr } = await sb().from('authors').select('*').eq('id', authorId).single();
+    if (readErr || !row) throw appErr('CNT-001', 404);
+    return mapAuthor(row as Record<string, unknown>);
+  },
+
   async adminSetAuthorPenName(authorId, displayName) {
     const { error } = await sb().rpc('admin_set_author_pen_name', {
       p_author: authorId,

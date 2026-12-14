@@ -1528,6 +1528,19 @@ export const mockApi: CoinReaderApi = {
     }
   },
 
+  async revokeCreator(authorId, reason) {
+    requireUser();
+    try {
+      return mockDb.revokeCreator(authorId, reason);
+    } catch (e) {
+      if (e instanceof Error && e.message === 'NOT_FOUND') throw appErr('CNT-001', 404);
+      if (e instanceof Error && e.message === 'AUTHOR_REVIEW_CONFLICT') {
+        throw appErr('ADM-002', 409);
+      }
+      throw e;
+    }
+  },
+
   async setAuthorStatus(authorId, status, reason) {
     requireUser();
     try {

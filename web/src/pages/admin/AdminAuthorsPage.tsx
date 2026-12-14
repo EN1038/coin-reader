@@ -46,6 +46,7 @@ export function AdminAuthorsPage() {
   const [selected, setSelected] = useState<AuthorRecord | null>(null);
   const [rejectReason, setRejectReason] = useState('เอกสารไม่ครบถ้วน กรุณาสมัครใหม่');
   const [suspendReason, setSuspendReason] = useState('ระงับโดยแอดมิน · ตรวจพฤติกรรม/เอกสาร');
+  const [revokeReason, setRevokeReason] = useState('ถอดสิทธิ์ Creator โดยแอดมิน · ให้สมัครใหม่ในฐานะนักอ่าน');
   const [status, setStatus] = useState<AuthorFilter>('all');
   const [q, setQ] = useState('');
   const [createdRange, setCreatedRange] = useState<DateRangeValue>({ from: null, to: null });
@@ -127,6 +128,24 @@ export function AdminAuthorsPage() {
     }
   }
 
+  async function revoke(id: string) {
+    if (!api.revokeCreator) {
+      notifyCode('SYS-015');
+      return;
+    }
+    setBusy(true);
+    try {
+      await api.revokeCreator(id, revokeReason.trim());
+      toast.ok('ถอดสิทธิ์ Creator แล้ว · กลับเป็นนักอ่านและสมัครใหม่ได้');
+      setSelected(null);
+      await reload();
+    } catch (e) {
+      notifyError(e);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function reactivate(id: string) {
     if (!api.setAuthorStatus) {
       notifyCode('SYS-015');
@@ -149,7 +168,7 @@ export function AdminAuthorsPage() {
     <div className="admin-page">
       <AdminPageHeader
         title="จัดการ Creator"
-        desc="อนุมัติ / ปฏิเสธ / ระงับ Creator บน Supabase จริง"
+        desc="อนุมัติ / ปฏิเสธ / ระงับ / ถอดสิทธิ์ให้สมัครใหม่"
         action={(
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => { void reload(); }}>
             รีเฟรช
@@ -247,9 +266,17 @@ export function AdminAuthorsPage() {
                         </>
                       )}
                       {a.status === 'approved' && (
-                        <button type="button" className="btn btn-danger btn-sm" onClick={() => setSelected(a)}>ระงับ…</button>
+                        <button type="button" className="btn btn-danger btn-sm" onClick={() => setSelected(a)}>จัดการ…</button>
                       )}
-                      {(a.status === 'suspended' || a.status === 'rejected') && (
+                      {a.status === 'suspended' && (
+                        <>
+                          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSelected(a)}>จัดการ…</button>
+                          <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={() => { void reactivate(a.id); }}>
+                            เปิดใช้งาน
+                          </button>
+                        </>
+                      )}
+                      {a.status === 'rejected' && (
                         <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={() => { void reactivate(a.id); }}>
                           เปิดใช้งาน
                         </button>
@@ -343,22 +370,52 @@ export function AdminAuthorsPage() {
             {selected.status === 'approved' && (
               <>
                 <div style={{ marginTop: 12 }}>
-                  <div className="muted" style={{ fontSize: 12, marginBottom: 4 }}>เหตุผลที่ระงับ</div>
+                  <div className="muted" style={{ fontSize: 12, marginBottom: 4 }}>เหตุผล (ระงับ / ถอดสิทธิ์)</div>
                   <TextInput
                     value={suspendReason}
-                    onChange={(e) => setSuspendReason(e.target.value)}
-                    aria-label="เหตุผลที่ระงับ"
+                    onChange={(e) => {
+                      setSuspendReason(e.target.value);
+                      setRevokeReason(e.target.value);
+                    }}
+                    aria-label="เหตุผลที่ระงับหรือถอดสิทธิ์"
                   />
                 </div>
+                <p className="muted" style={{ fontSize: 12, marginTop: 8, lineHeight: 1.45 }}>
+                  ระงับ = พักสิทธิ์ชั่วคราว · ถอดสิทธิ์ = กลับเป็นนักอ่านและต้องสมัครใหม่
+                </p>
                 <div className="admin-modal-actions">
                   <button type="button" className="btn btn-ghost" onClick={() => setSelected(null)}>ปิด</button>
                   <button type="button" className="btn btn-danger" disabled={busy} onClick={() => { void suspend(selected.id); }}>
-                    ระงับ Creator
+                    ระงับ
+                  </button>
+                  <button type="button" className="btn btn-danger" disabled={busy} onClick={() => { void revoke(selected.id); }}>
+                    ถอดสิทธิ์ · ให้สมัครใหม่
                   </button>
                 </div>
               </>
             )}
-            {(selected.status === 'suspended' || selected.status === 'rejected') && (
+            {selected.status === 'suspended' && (
+              <>
+                <div style={{ marginTop: 12 }}>
+                  <div className="muted" style={{ fontSize: 12, marginBottom: 4 }}>เหตุผลถ้าถอดสิทธิ์</div>
+                  <TextInput
+                    value={revokeReason}
+                    onChange={(e) => setRevokeReason(e.target.value)}
+                    aria-label="เหตุผลที่ถอดสิทธิ์"
+                  />
+                </div>
+                <div className="admin-modal-actions">
+                  <button type="button" className="btn btn-ghost" onClick={() => setSelected(null)}>ปิด</button>
+                  <button type="button" className="btn btn-danger" disabled={busy} onClick={() => { void revoke(selected.id); }}>
+                    ถอดสิทธิ์ · ให้สมัครใหม่
+                  </button>
+                  <button type="button" className="btn btn-primary" disabled={busy} onClick={() => { void reactivate(selected.id); }}>
+                    เปิดใช้งานอีกครั้ง
+                  </button>
+                </div>
+              </>
+            )}
+            {selected.status === 'rejected' && (
               <div className="admin-modal-actions">
                 <button type="button" className="btn btn-ghost" onClick={() => setSelected(null)}>ปิด</button>
                 <button type="button" className="btn btn-primary" disabled={busy} onClick={() => { void reactivate(selected.id); }}>
