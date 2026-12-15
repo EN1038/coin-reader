@@ -292,6 +292,8 @@ export interface WriterWork {
   cover_url?: string | null;
   created_at: string;
   updated_at: string;
+  /** Soft-deleted by Creator */
+  deleted_at?: string | null;
   is_example_data: true;
   require_phone_verify?: boolean;
   country_access_mode?: 'none' | 'block' | 'allow';
