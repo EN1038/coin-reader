@@ -314,6 +314,15 @@ export type PreparedPage = {
   name: string;
   width: number;
   height: number;
+  /** Original pick — kept so the bleed-trim toggle can re-encode without re-picking files */
+  sourceFile: File;
+};
+
+export type PrepareChapterPagesOptions = {
+  /** Default false — keep full page; creator can opt in to strip white PDF gutters */
+  trimBleed?: boolean;
+  /** When true, skip duplicate name/content checks (re-encode after toggle) */
+  allowDuplicates?: boolean;
 };
 
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
@@ -330,7 +339,10 @@ async function contentFingerprint(file: File): Promise<string> {
 export async function prepareChapterPages(
   files: File[],
   onProgress?: (done: number, total: number, name: string) => void,
+  options: PrepareChapterPagesOptions = {},
 ): Promise<PreparedPage[]> {
+  const trimBleed = Boolean(options.trimBleed);
+  const allowDuplicates = Boolean(options.allowDuplicates);
   const prepared: PreparedPage[] = [];
   const seenName = new Set<string>();
   const seenHash = new Set<string>();
@@ -347,13 +359,15 @@ export async function prepareChapterPages(
       throw new Error(`ไฟล์ใหญ่เกิน 25MB: ${file.name}`);
     }
 
-    const nameKey = `${file.name}:${file.size}`;
-    if (seenName.has(nameKey)) throw new Error(`พบไฟล์ซ้ำ: ${file.name}`);
-    seenName.add(nameKey);
+    if (!allowDuplicates) {
+      const nameKey = `${file.name}:${file.size}`;
+      if (seenName.has(nameKey)) throw new Error(`พบไฟล์ซ้ำ: ${file.name}`);
+      seenName.add(nameKey);
 
-    const hash = await contentFingerprint(file);
-    if (seenHash.has(hash)) throw new Error(`พบภาพซ้ำ (เนื้อหาเหมือนกัน): ${file.name}`);
-    seenHash.add(hash);
+      const hash = await contentFingerprint(file);
+      if (seenHash.has(hash)) throw new Error(`พบภาพซ้ำ (เนื้อหาเหมือนกัน): ${file.name}`);
+      seenHash.add(hash);
+    }
 
     let out;
     try {
@@ -361,7 +375,7 @@ export async function prepareChapterPages(
         maxEdge: 2400,
         maxBytes: 1_400_000,
         quality: 0.82,
-        trimBleed: true,
+        trimBleed,
       });
     } catch {
       throw new Error(`อ่าน/แปลงรูปไม่ได้ (อาจเสียหาย): ${file.name}`);
@@ -378,6 +392,7 @@ export async function prepareChapterPages(
       name: file.name,
       width: out.width,
       height: out.height,
+      sourceFile: file,
     });
   }
   onProgress?.(files.length, files.length, '');
