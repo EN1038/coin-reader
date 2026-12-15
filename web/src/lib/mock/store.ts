@@ -2131,11 +2131,39 @@ export const mockDb = {
   },
 
   listWriterWorks(authorId: string) {
-    return state.writerWorks.filter((w) => w.author_id === authorId).sort((a, b) => b.updated_at.localeCompare(a.updated_at));
+    return state.writerWorks
+      .filter((w) => w.author_id === authorId && !w.deleted_at)
+      .sort((a, b) => b.updated_at.localeCompare(a.updated_at));
   },
 
   getWriterWork(workId: string) {
-    return state.writerWorks.find((w) => w.id === workId);
+    const w = state.writerWorks.find((x) => x.id === workId);
+    if (!w || w.deleted_at) return undefined;
+    return w;
+  },
+
+  deleteWriterWork(workId: string, authorId: string) {
+    const i = state.writerWorks.findIndex((w) => w.id === workId && w.author_id === authorId);
+    if (i < 0) throw new Error('NOT_FOUND');
+    const prev = state.writerWorks[i]!;
+    if (prev.deleted_at) return prev;
+    if (prev.status === 'suspended' || prev.status === 'takedown') throw new Error('WORK_RESTRICTED');
+    const now = nowIso();
+    const next: WriterWork = {
+      ...prev,
+      deleted_at: now,
+      status: 'draft',
+      updated_at: now,
+      chapter_count: 0,
+    };
+    state.writerWorks[i] = next;
+    state.writerChapters = state.writerChapters.map((c) => (
+      c.work_id === workId && c.status === 'published'
+        ? { ...c, status: 'suspended' as const, updated_at: now }
+        : c
+    ));
+    save(state);
+    return next;
   },
 
   saveWriterWork(input: Partial<WriterWork> & { author_id: string; title: string; kind: 'novel' | 'manga' }): WriterWork {

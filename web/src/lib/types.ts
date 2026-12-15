@@ -139,6 +139,8 @@ export interface WriterWork {
   created_at: string;
   updated_at: string;
   chapter_count: number;
+  /** Soft-deleted by Creator — hidden from writer list + public catalog */
+  deleted_at?: string | null;
   require_phone_verify?: boolean;
   country_access_mode?: CountryAccessMode;
   country_codes?: string[];
