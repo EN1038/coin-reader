@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { useAdultCatalog } from '../../context/AdultCatalogContext';
 import { useSiteAsset } from '../../context/SiteAssetsContext';
+import { isAdultEnableHref } from '../../lib/heroBanner';
 import { BrandMascot } from '../BrandAssets';
+import { toast } from '../Toast';
 import { IconChevronLeft, IconChevronRight } from '../icons';
 
 export interface HeroComicItem {
@@ -36,6 +39,7 @@ function turbineSlot(index: number, active: number, count: number): number | nul
 
 export function HeroAccordion({ items, loading }: { items: HeroComicItem[]; loading?: boolean }) {
   const navigate = useNavigate();
+  const { showAdult, requestEnable } = useAdultCatalog();
   const heroFallback = useSiteAsset('hero_fallback');
   const count = items.length;
   const defaultActive = 0;
@@ -101,6 +105,15 @@ export function HeroAccordion({ items, loading }: { items: HeroComicItem[]; load
 
   const openItem = (item: HeroComicItem) => {
     if (!item.href) return;
+
+    if (isAdultEnableHref(item.href)) {
+      if (showAdult) {
+        toast.info('เปิดโซน 18+ อยู่แล้ว');
+        return;
+      }
+      requestEnable();
+      return;
+    }
 
     const target = new URL(item.href, window.location.origin);
     if (target.origin !== window.location.origin) {
@@ -211,13 +224,26 @@ export function HeroAccordion({ items, loading }: { items: HeroComicItem[]; load
                     ) : null}
                     {cta ? (
                       <div className="stg" style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
-                        <Link
-                          to={item.href}
-                          className="btn-cobalt"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          {cta}
-                        </Link>
+                        {isAdultEnableHref(item.href) ? (
+                          <button
+                            type="button"
+                            className="btn-cobalt"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              openItem(item);
+                            }}
+                          >
+                            {cta}
+                          </button>
+                        ) : (
+                          <Link
+                            to={item.href}
+                            className="btn-cobalt"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            {cta}
+                          </Link>
+                        )}
                       </div>
                     ) : null}
                   </div>
@@ -342,7 +368,22 @@ export function HeroAccordion({ items, loading }: { items: HeroComicItem[]; load
                   <p className="clamp2 mhero-synopsis">{current.synopsis.trim()}</p>
                 ) : null}
                 {current.ctaLabel?.trim() ? (
-                  <Link to={current.href} className="btn-cobalt" onClick={(e) => e.stopPropagation()}>{current.ctaLabel.trim()}</Link>
+                  isAdultEnableHref(current.href) ? (
+                    <button
+                      type="button"
+                      className="btn-cobalt"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        openItem(current);
+                      }}
+                    >
+                      {current.ctaLabel.trim()}
+                    </button>
+                  ) : (
+                    <Link to={current.href} className="btn-cobalt" onClick={(e) => e.stopPropagation()}>
+                      {current.ctaLabel.trim()}
+                    </Link>
+                  )
                 ) : null}
               </div>
             </>
