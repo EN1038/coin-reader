@@ -23,16 +23,20 @@ export type BleedTrim = {
   left: number;
 };
 
-/** Detect near-white page margins (PDF gutters / page numbers). */
+/**
+ * Detect near-white page margins (PDF gutters / page numbers).
+ * Defaults are conservative so pale panel backgrounds / sky aren't eaten —
+ * only a thin outer band of near-pure white counts as bleed.
+ */
 export function measureBleedTrim(
   data: Uint8ClampedArray,
   width: number,
   height: number,
   opts?: { maxFrac?: number; thr?: number; frac?: number },
 ): BleedTrim {
-  const maxFrac = opts?.maxFrac ?? 0.18;
-  const thr = opts?.thr ?? 230;
-  const frac = opts?.frac ?? 0.86;
+  const maxFrac = opts?.maxFrac ?? 0.06;
+  const thr = opts?.thr ?? 248;
+  const frac = opts?.frac ?? 0.96;
   const maxY = Math.max(0, Math.floor(height * maxFrac));
   const maxX = Math.max(0, Math.floor(width * maxFrac));
 
@@ -302,7 +306,10 @@ export async function optimizeImageFile(
   };
 }
 
-/** Fetch a remote page image, crop PDF bleed, return object URL (caller must revoke). */
+/**
+ * @deprecated Reader no longer trims on the client (avoids eating art on published chapters).
+ * Kept for scripts/tests that still want an optional object-URL trim.
+ */
 export async function trimmedObjectUrlFromImageUrl(url: string): Promise<string | null> {
   const res = await fetch(url);
   if (!res.ok) return null;
