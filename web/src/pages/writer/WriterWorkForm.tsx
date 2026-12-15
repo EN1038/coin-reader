@@ -448,7 +448,7 @@ export function WriterWorkForm({
                 disabled={savedWorkStatus === 'published'}
                 options={[
                   { value: 'original', label: 'ต้นฉบับของฉัน (Original)' },
-                  { value: 'translation', label: 'งานแปล / มีสิทธิ์จากเจ้าของต้นฉบับ' },
+                  { value: 'translation', label: 'งานแปล/แฟนฟิค/โดจินชิ' },
                 ]}
                 aria-label="ประเภทสิทธิ์"
               />
