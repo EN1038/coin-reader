@@ -1809,6 +1809,19 @@ export const mockApi: CoinReaderApi = {
     }));
   },
 
+  async deleteWriterWork(workId) {
+    const u = requireUser();
+    const author = mockDb.authorForUser(u.id);
+    if (!author || author.status !== 'approved') throw appErr('PERM-003', 403);
+    try {
+      mockDb.deleteWriterWork(workId, author.id);
+    } catch (e) {
+      if (e instanceof Error && e.message === 'NOT_FOUND') throw appErr('CNT-001', 404);
+      if (e instanceof Error && e.message === 'WORK_RESTRICTED') throw appErr('WRT-021', 403);
+      throw e;
+    }
+  },
+
   async adminListWorks() {
     requireUser();
     return mockDb.getState().writerWorks.map((w) => ({

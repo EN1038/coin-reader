@@ -3417,7 +3417,11 @@ export const realApi: CoinReaderApi = {
     const author = await this.getMyAuthor();
     if (!author) return [];
     const [worksRes, cats] = await Promise.all([
-      sb().from('works').select('*').eq('author_id', author.id).order('created_at', { ascending: false }),
+      sb().from('works')
+        .select('*')
+        .eq('author_id', author.id)
+        .is('deleted_at', null)
+        .order('created_at', { ascending: false }),
       this.listCategories(false).catch(() => [] as Category[]),
     ]);
     if (worksRes.error) throw toAppError(worksRes.error, { scope: 'listWriterWorks' });
@@ -3470,6 +3474,7 @@ export const realApi: CoinReaderApi = {
     const { data, error } = await sb().from('works').select('*').eq('id', workId).maybeSingle();
     if (error) throw toAppError(error, { scope: 'getWriterWork' });
     if (!data) throw appErr('CNT-001', 404);
+    if ((data as { deleted_at?: string | null }).deleted_at) throw appErr('CNT-001', 404);
     const cats = await this.listCategories(false).catch(() => []);
     return hydrateWriterWorkCover(mapWriterWork(data as Record<string, unknown>, cats));
   },
@@ -3524,6 +3529,11 @@ export const realApi: CoinReaderApi = {
       p_status: status,
     });
     if (error) throw toAppError(error, { scope: 'setWriterWorkPublication' });
+  },
+
+  async deleteWriterWork(workId) {
+    const { error } = await sb().rpc('writer_delete_work', { p_work_id: workId });
+    if (error) throw toAppError(error, { scope: 'deleteWriterWork' });
   },
 
   async saveWriterWork(input) {

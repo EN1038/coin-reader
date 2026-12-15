@@ -431,6 +431,7 @@ export const ERRORS = {
   'WRT-018': { th: 'รางวัลนี้แก้ไขไม่ได้ในสถานะปัจจุบัน', audience: 'writer' },
   'WRT-019': { th: 'ฟีเจอร์รางวัลแฟนคลับยังไม่เปิดใช้งาน', audience: 'writer' },
   'WRT-020': { th: 'ไม่สามารถผูกรางวัลกับเรื่องนี้ได้', audience: 'writer' },
+  'WRT-021': { th: 'ผลงานนี้ถูกล็อกหรือถูกระงับแล้ว ลบจากหน้า Creator ไม่ได้', audience: 'writer' },
 } as const satisfies Record<string, ErrorDef>;
 
 export type ErrorCode = keyof typeof ERRORS;
@@ -517,6 +518,7 @@ export const RPC_TOKEN_TO_CODE: Record<string, ErrorCode> = {
   'TIER_NOT_FOUND': 'ADM-009',
   'VALIDATION': 'VAL-001',
   'WORK_CATALOG_FROZEN': 'CNT-012',
+  'WORK_RESTRICTED': 'WRT-021',
   'WORK_UNAVAILABLE': 'CNT-015',
   'INVALID_WORK_URL': 'LEG-005',
   'TEMPLATE_NOT_AVAILABLE': 'COL-007',

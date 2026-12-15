@@ -364,6 +364,8 @@ export interface CoinReaderApi {
   getWriterWork(workId: string): Promise<WriterWork>;
   saveWriterWork(input: SaveWriterWorkInput): Promise<WriterWork>;
   setWriterWorkPublication?(workId: string, status: 'draft' | 'pending_review'): Promise<void>;
+  /** Soft-delete: hide from creator list + public catalog (keeps rows for purchase history). */
+  deleteWriterWork?(workId: string): Promise<void>;
   saveWriterWorkAccess?(input: SaveWriterWorkAccessInput): Promise<WriterWork>;
   listWriterChapters(workId: string): Promise<WriterChapter[]>;
   /** Batch list chapters for many works (lite — no page signed URLs). */

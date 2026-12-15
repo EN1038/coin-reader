@@ -300,6 +300,23 @@ export function WriterWorkForm({
     }
   }
 
+  async function deleteWork() {
+    if (!workId || isNew || busy) return;
+    setBusy(true);
+    try {
+      if (!api.deleteWriterWork) throw new Error('ยังลบผลงานไม่ได้ กรุณาลองใหม่ภายหลัง');
+      await api.deleteWriterWork(workId);
+      setConfirmAction(null);
+      toast.ok('ลบผลงานแล้ว');
+      if (embedded) onSaved?.();
+      else nav('/writer/works');
+    } catch (err) {
+      notifyError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const cancelTo = isNew || !workId ? '/writer/works' : `/writer/works/${workId}`;
 
   return (
@@ -589,6 +606,7 @@ export function WriterWorkForm({
                   <button
                     type="button"
                     className="btn btn-danger"
+                    disabled={busy || savedWorkStatus === 'suspended' || savedWorkStatus === 'takedown'}
                     onClick={() => setConfirmAction('delete')}
                   >
                     <IconTrash size={16} />
@@ -620,15 +638,13 @@ export function WriterWorkForm({
       <ConfirmDialog
         open={confirmAction === 'delete'}
         title="ลบผลงานนี้?"
-        description="การลบจะเอาผลงานออกจากรายการของคุณ และยังกู้คืนไม่ได้จากหน้านี้"
+        description="การลบจะเอาผลงานออกจากรายการของคุณและหยุดเผยแพร่สาธารณะ กู้คืนจากหน้านี้ไม่ได้"
         confirmLabel="ลบ"
         cancelLabel="ยกเลิก"
         danger
-        onCancel={() => setConfirmAction(null)}
-        onConfirm={() => {
-          setConfirmAction(null);
-          toast.info('ยังไม่มี API ลบผลงานจากฝั่ง Creator');
-        }}
+        busy={busy}
+        onCancel={() => { if (!busy) setConfirmAction(null); }}
+        onConfirm={() => { void deleteWork(); }}
       />
       <ConfirmDialog
         open={confirmAction === 'archive'}
