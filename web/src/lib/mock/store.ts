@@ -2156,7 +2156,6 @@ export const mockDb = {
       deleted_at: now,
       status: 'draft',
       updated_at: now,
-      chapter_count: 0,
     };
     state.writerWorks[i] = next;
     state.writerChapters = state.writerChapters.map((c) => (
