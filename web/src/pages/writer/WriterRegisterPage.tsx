@@ -324,7 +324,7 @@ export function WriterRegisterPage() {
                   onChange={(e) => setName(e.target.value)}
                   placeholder="เช่น ฝนโปรย"
                 />
-                <p className="field-note">ควรสอดคล้องกับชื่อเพจ/บัญชีโซเชียลตามข้อ 7 · แสดงต่อสาธารณะ ห้ามใช้อีเมล · เปลี่ยนภายหลังได้ที่หน้าโปรไฟล์</p>
+                <p className="field-note">ควรสอดคล้องกับชื่อเพจ/บัญชีโซเชียล · แสดงต่อสาธารณะ ห้ามใช้อีเมล · เปลี่ยนภายหลังได้ที่หน้าโปรไฟล์</p>
               </div>
 
               <div className="field">
@@ -355,7 +355,7 @@ export function WriterRegisterPage() {
                   </button>
                 </div>
                 <p className="field-note">
-                  นำไปวางในช่องแนะนำตัวบนโซเชียล (เช่น Intro / Bio) ตามข้อ 7 แล้วคัดลอกลิงก์เพจหรือบัญชีมาวางด้านล่าง
+                  นำไปวางในช่องแนะนำตัวบนโซเชียล (เช่น Intro / Bio) แล้วคัดลอกลิงก์เพจหรือบัญชีมาวางด้านล่าง
                 </p>
               </div>
 
