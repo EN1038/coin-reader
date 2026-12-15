@@ -1395,12 +1395,9 @@ html[data-theme="dark"] .stars .off{color:#334155}
   position:relative;
   width:100%;
   margin:0;padding:0;line-height:0;
-  /* 1px overlap kills subpixel hairlines between stacked frames */
-  margin-top:-1px;
   -webkit-user-select:none;user-select:none;
   -webkit-touch-callout:none;
 }
-.manga-reader .manga-strip-page-wrap:first-child{margin-top:0}
 /* Transparent shield — blocks long-press / save-image on the <img> */
 .manga-reader .manga-strip-page-wrap::after{
   content:'';
