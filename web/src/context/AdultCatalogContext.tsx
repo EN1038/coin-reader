@@ -48,24 +48,34 @@ export function AdultCatalogProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener(ADULT_CHANGED_EVENT, onChange);
   }, []);
 
-  // After login that was started from adult toggle, open confirm
+  // Deep link /?adult=1 or post-login pending from toggle / banner
   useEffect(() => {
-    if (!user) return;
-    let pending = false;
-    try {
-      pending = sessionStorage.getItem('sc_adult_pending') === '1';
-      if (pending) sessionStorage.removeItem('sc_adult_pending');
-    } catch {
-      pending = false;
-    }
+    let fromUrl = false;
     const sp = new URLSearchParams(window.location.search);
     if (sp.get('adult') === '1') {
-      pending = true;
+      fromUrl = true;
       sp.delete('adult');
       const cleaned = `${window.location.pathname}${sp.toString() ? `?${sp}` : ''}${window.location.hash}`;
       window.history.replaceState(null, '', cleaned || '/');
     }
-    if (pending && !getShowAdultCatalog()) setConfirmOpen(true);
+
+    if (getShowAdultCatalog()) return;
+
+    if (!user) {
+      if (fromUrl) setLoginPromptOpen(true);
+      return;
+    }
+
+    let pending = fromUrl;
+    try {
+      if (sessionStorage.getItem('sc_adult_pending') === '1') {
+        pending = true;
+        sessionStorage.removeItem('sc_adult_pending');
+      }
+    } catch {
+      /* ignore */
+    }
+    if (pending) setConfirmOpen(true);
   }, [user]);
 
   const bump = useCallback((on: boolean) => {

@@ -8,6 +8,7 @@ import { AdminEditButton } from '../../components/AdminEditButton';
 import { AdminModal, AdminPageHeader } from '../../components/AdminModal';
 import { Badge } from '../../components/Badge';
 import { useSiteAsset } from '../../context/SiteAssetsContext';
+import { ADULT_ENABLE_HREF } from '../../lib/heroBanner';
 import { optimizeImageFile } from '../../lib/optimizeImage';
 import { notifyError } from '../../lib/errors';
 
@@ -250,10 +251,22 @@ export function AdminBannersPage() {
               id="banner-href"
               value={form.href}
               onChange={(e) => setForm((f) => ({ ...f, href: e.target.value }))}
-              placeholder="/discover หรือ /works/slug"
+              placeholder={`/discover หรือ /works/slug หรือ ${ADULT_ENABLE_HREF}`}
               required
               aria-label="ลิงก์เมื่อคลิก"
             />
+            <p className="hint" style={{ marginTop: 6 }}>
+              พิเศษ: <code>{ADULT_ENABLE_HREF}</code> = กดแล้วเปิดโซน 18+ (คนทั่วไปถูกพาไปล็อกอินก่อน · สวิตช์ 18+ ในเมนูยังใช้ปิด/เปิดได้ตามปกติ)
+            </p>
+            <div style={{ marginTop: 8 }}>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => setForm((f) => ({ ...f, href: ADULT_ENABLE_HREF }))}
+              >
+                ใส่ลิงก์เปิดโซน 18+
+              </button>
+            </div>
           </div>
           <div className="field">
             <label htmlFor="banner-order">ลำดับ</label>
