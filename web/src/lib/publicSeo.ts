@@ -1,6 +1,6 @@
 export const SITE_ORIGIN = 'https://stockcomic.com';
 export const BRAND_TITLE = 'Stock Comic';
-export const DEFAULT_SHARE_IMAGE = SITE_ORIGIN + '/brand/og-share.jpg?v=2'; // 1200×630
+export const DEFAULT_SHARE_IMAGE = SITE_ORIGIN + '/brand/og-share.jpg?v=3'; // 1200×630
 export const DEFAULT_SHARE_IMAGE_SIZE = { width: 1200, height: 630 } as const;
 
 export const PUBLIC_PAGES = {
