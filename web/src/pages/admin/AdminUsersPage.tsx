@@ -10,7 +10,7 @@ import {
 import { MockBanner } from '../../components/MockBanner';
 import { PillMenu } from '../../components/PillMenu';
 import { Select } from '../../components/Select';
-import { IconCoin, IconPencil, IconX } from '../../components/icons';
+import { IconBack, IconChevronRight, IconCoin, IconPencil, IconX } from '../../components/icons';
 import { useApp } from '../../context/AppContext';
 import { api, isMockMode } from '../../lib/supabase';
 import type { AdminUserRow } from '../../lib/api';
@@ -20,6 +20,8 @@ import { toast } from '../../components/Toast';
 import { notifyError, notifyCode } from '../../lib/errors';
 
 type StatusFilter = 'all' | 'active' | 'suspended' | 'closed';
+
+const PAGE_SIZE = 10;
 
 const STATUS_FILTERS: { value: StatusFilter; label: string }[] = [
   { value: 'all', label: 'ทุกสถานะ' },
@@ -71,6 +73,7 @@ export function AdminUsersPage() {
   const [q, setQ] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [readRange, setReadRange] = useState<DateRangeValue>({ from: null, to: null });
+  const [page, setPage] = useState(0);
   const [selectedId, setSelectedId] = useState('');
   const [packId, setPackId] = useState('');
   const [amount, setAmount] = useState(300);
@@ -184,6 +187,14 @@ export function AdminUsersPage() {
       return `${a.email} ${a.display_name} ${a.author_display_name ?? ''}`.toLowerCase().includes(hayQ);
     });
   }, [rows, q, statusFilter, readRange]);
+
+  const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const safePage = Math.min(page, pages - 1);
+  const pageRows = filtered.slice(safePage * PAGE_SIZE, safePage * PAGE_SIZE + PAGE_SIZE);
+
+  useEffect(() => {
+    setPage(0);
+  }, [q, statusFilter, readRange]);
 
   async function grantPack() {
     if (!api.softMockTopupPack) {
@@ -587,110 +598,143 @@ export function AdminUsersPage() {
               <span>ล้างวันที่</span>
             </button>
           )}
+          <span className="muted" style={{ fontSize: 12 }}>
+            {filtered.length} รายการ
+            {filtered.length > PAGE_SIZE ? ` · หน้า ${safePage + 1}/${pages}` : ''}
+          </span>
         </div>
-        <table className="admin-table">
-          <thead>
-            <tr>
-              <th>ผู้ใช้</th>
-              <th>สถานะ</th>
-              <th>Gold</th>
-              <th>CRM</th>
-              <th>Creator</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            {filtered.map((a) => {
-              const self = user?.id === a.user_id;
-              const busyRow = busyUser === a.user_id;
-              return (
-                <tr key={a.user_id}>
-                  <td>
-                    <div style={{ fontWeight: 600 }}>{a.display_name || a.email || a.user_id}</div>
-                    <div className="muted" style={{ fontSize: 12 }}>{a.email}</div>
-                    {a.last_read_at && (
-                      <div className="muted" style={{ fontSize: 11 }}>อ่านล่าสุด {a.last_read_at.slice(0, 10)}</div>
-                    )}
-                  </td>
-                  <td><Badge kind={statusBadge(a.status)}>{statusLabel(a.status)}</Badge></td>
-                  <td style={{ fontWeight: 700 }}>{a.gold.toLocaleString()}</td>
-                  <td className="muted" style={{ fontSize: 11 }}>
-                    {(a.crm_tags ?? []).length ? (a.crm_tags ?? []).join(', ') : '—'}
-                    {a.crm_notes ? (
-                      <div style={{ marginTop: 2, maxWidth: 160, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        {a.crm_notes}
-                      </div>
-                    ) : null}
-                  </td>
-                  <td style={{ fontSize: 12 }}>
-                    {a.author_status ? (
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'flex-start' }}>
-                        <span style={{ fontWeight: 600 }}>{a.author_display_name || '—'}</span>
-                        <Badge kind={authorStatusBadge(a.author_status)}>
-                          {authorStatusLabel(a.author_status)}
-                        </Badge>
-                      </div>
-                    ) : (
-                      <span className="muted">—</span>
-                    )}
-                  </td>
-                  <td>
-                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-sm"
-                        onClick={() => openTopup(a.user_id)}
-                      >
-                        เติมเงิน
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-sm"
-                        disabled={busyRow}
-                        onClick={() => openCosmetics(a)}
-                      >
-                        ตกแต่ง
-                      </button>
-                      {a.status !== 'active' && (
-                        <button
-                          type="button"
-                          className="btn btn-primary btn-sm"
-                          disabled={busyRow || self}
-                          onClick={() => { void restoreStatus(a); }}
-                        >
-                          ปลด
-                        </button>
+        <div className="admin-table-scroll">
+          <table className="admin-table">
+            <thead>
+              <tr>
+                <th>ผู้ใช้</th>
+                <th>สถานะ</th>
+                <th>Gold</th>
+                <th>CRM</th>
+                <th>Creator</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              {pageRows.map((a) => {
+                const self = user?.id === a.user_id;
+                const busyRow = busyUser === a.user_id;
+                return (
+                  <tr key={a.user_id}>
+                    <td>
+                      <div style={{ fontWeight: 600 }}>{a.display_name || a.email || a.user_id}</div>
+                      <div className="muted" style={{ fontSize: 12 }}>{a.email}</div>
+                      {a.last_read_at && (
+                        <div className="muted" style={{ fontSize: 11 }}>อ่านล่าสุด {a.last_read_at.slice(0, 10)}</div>
                       )}
-                      {a.status === 'active' && (
+                    </td>
+                    <td><Badge kind={statusBadge(a.status)}>{statusLabel(a.status)}</Badge></td>
+                    <td style={{ fontWeight: 700 }}>{a.gold.toLocaleString()}</td>
+                    <td className="muted" style={{ fontSize: 11 }}>
+                      {(a.crm_tags ?? []).length ? (a.crm_tags ?? []).join(', ') : '—'}
+                      {a.crm_notes ? (
+                        <div style={{ marginTop: 2, maxWidth: 160, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {a.crm_notes}
+                        </div>
+                      ) : null}
+                    </td>
+                    <td style={{ fontSize: 12 }}>
+                      {a.author_status ? (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'flex-start' }}>
+                          <span style={{ fontWeight: 600 }}>{a.author_display_name || '—'}</span>
+                          <Badge kind={authorStatusBadge(a.author_status)}>
+                            {authorStatusLabel(a.author_status)}
+                          </Badge>
+                        </div>
+                      ) : (
+                        <span className="muted">—</span>
+                      )}
+                    </td>
+                    <td>
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
                         <button
                           type="button"
                           className="btn btn-ghost btn-sm"
-                          disabled={busyRow || self}
-                          onClick={() => openStatusModal(a, 'suspended')}
+                          onClick={() => openTopup(a.user_id)}
                         >
-                          ระงับ
+                          เติมเงิน
                         </button>
-                      )}
-                      {a.status !== 'closed' && (
                         <button
                           type="button"
-                          className="btn btn-danger btn-sm"
-                          disabled={busyRow || self}
-                          onClick={() => openStatusModal(a, 'closed')}
+                          className="btn btn-ghost btn-sm"
+                          disabled={busyRow}
+                          onClick={() => openCosmetics(a)}
                         >
-                          แบน
+                          ตกแต่ง
                         </button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              );
-            })}
-            {!filtered.length && (
-              <tr><td colSpan={6} className="muted" style={{ padding: 20 }}>ไม่พบบัญชี</td></tr>
-            )}
-          </tbody>
-        </table>
+                        {a.status !== 'active' && (
+                          <button
+                            type="button"
+                            className="btn btn-primary btn-sm"
+                            disabled={busyRow || self}
+                            onClick={() => { void restoreStatus(a); }}
+                          >
+                            ปลด
+                          </button>
+                        )}
+                        {a.status === 'active' && (
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm"
+                            disabled={busyRow || self}
+                            onClick={() => openStatusModal(a, 'suspended')}
+                          >
+                            ระงับ
+                          </button>
+                        )}
+                        {a.status !== 'closed' && (
+                          <button
+                            type="button"
+                            className="btn btn-danger btn-sm"
+                            disabled={busyRow || self}
+                            onClick={() => openStatusModal(a, 'closed')}
+                          >
+                            แบน
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+              {!pageRows.length && (
+                <tr><td colSpan={6} className="muted" style={{ padding: 20 }}>ไม่พบบัญชี</td></tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+        {filtered.length > PAGE_SIZE && (
+          <div className="row-between" style={{ marginTop: 12, gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+            <span className="muted" style={{ fontSize: 13 }}>
+              ทั้งหมด {filtered.length} รายการ · หน้า {safePage + 1} / {pages}
+            </span>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                disabled={safePage <= 0}
+                onClick={() => setPage(safePage - 1)}
+              >
+                <IconBack size={16} />
+                <span>ก่อนหน้า</span>
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                disabled={safePage + 1 >= pages}
+                onClick={() => setPage(safePage + 1)}
+              >
+                <span>ถัดไป</span>
+                <IconChevronRight size={16} />
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
