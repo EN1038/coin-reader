@@ -1,12 +1,12 @@
 export const SITE_ORIGIN = 'https://stockcomic.com';
 export const BRAND_TITLE = 'Stock Comic';
-export const DEFAULT_SHARE_IMAGE = SITE_ORIGIN + '/brand/og-share.jpg'; // 1200×630
+export const DEFAULT_SHARE_IMAGE = SITE_ORIGIN + '/brand/og-share.jpg?v=2'; // 1200×630
 export const DEFAULT_SHARE_IMAGE_SIZE = { width: 1200, height: 630 } as const;
 
 export const PUBLIC_PAGES = {
-  '/': ['Stock Comic | อ่านคอมิกออนไลน์ อัปเดตตอนใหม่ทุกวัน', 'คลังคอมิกคุณภาพ หลากหลายแนว อ่านได้ฟรี สะดวกทุกอุปกรณ์ สำรวจคอมิกและนิยายจากครีเอเตอร์บน Stock Comic'],
-  '/discover': ['ค้นหาคอมิกและนิยาย | Stock Comic', 'ค้นหาเรื่องที่อยากอ่าน และเลือกดูคอมิกกับนิยายตามหมวดหมู่บน Stock Comic'],
-  '/ranking': ['อันดับคอมิกและนิยาย | Stock Comic', 'ดูอันดับเรื่องยอดนิยมและค้นพบคอมิกกับนิยายที่ผู้อ่านสนใจบน Stock Comic'],
+  '/': ['Stock Comic | อ่านคอมิกออนไลน์ อัปเดตตอนใหม่ทุกวัน', 'คลังคอมิกคุณภาพ หลากหลายแนว อ่านได้ฟรี สะดวกทุกอุปกรณ์ สำรวจคอมิกจากครีเอเตอร์บน Stock Comic'],
+  '/discover': ['ค้นหาคอมิก | Stock Comic', 'ค้นหาเรื่องที่อยากอ่าน และเลือกดูคอมิกตามหมวดหมู่บน Stock Comic'],
+  '/ranking': ['อันดับคอมิก | Stock Comic', 'ดูอันดับเรื่องยอดนิยมและค้นพบคอมิกที่ผู้อ่านสนใจบน Stock Comic'],
   '/help': ['ศูนย์ช่วยเหลือ | Stock Comic', 'คำแนะนำเกี่ยวกับบัญชี การอ่าน และการติดต่อทีม Stock Comic'],
   '/guide': ['คู่มือการใช้งาน | Stock Comic', 'คู่มือเริ่มต้นใช้งาน Stock Comic สำหรับผู้อ่านและครีเอเตอร์'],
   '/legal/tos': ['ข้อกำหนดการใช้งาน | Stock Comic', 'อ่านข้อกำหนดการใช้งานบริการ Stock Comic สำหรับผู้อ่านและครีเอเตอร์'],
