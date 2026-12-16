@@ -4,7 +4,7 @@ import { Badge } from '../../components/Badge';
 import { Cover } from '../../components/CoverCard';
 import { AdminModal, AdminPageHeader } from '../../components/AdminModal';
 import { PillMenu } from '../../components/PillMenu';
-import { SearchInput } from '../../components/TextInput';
+import { SearchInput, TextInput } from '../../components/TextInput';
 import { useApp } from '../../context/AppContext';
 import {
   ageRatingLabel,
@@ -62,6 +62,8 @@ export function AdminWorksPage() {
   const [detailChapters, setDetailChapters] = useState<WriterChapter[]>([]);
   const [detailLoading, setDetailLoading] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [takedownOpen, setTakedownOpen] = useState(false);
+  const [takedownReason, setTakedownReason] = useState('');
 
   useEffect(() => {
     let cancelled = false;
@@ -140,15 +142,16 @@ export function AdminWorksPage() {
       .sort((a, b) => (b.updated_at || '').localeCompare(a.updated_at || ''));
   }, [works, q, status]);
 
-  async function applyWorkStatus(id: string, next: WorkAdminStatus) {
+  async function applyWorkStatus(id: string, next: WorkAdminStatus, note?: string) {
     if (useMock) {
       mockDb.setWriterWorkStatus(
         id,
         next,
         user ? { id: user.id, name: user.display_name || user.email || 'แอดมิน' } : undefined,
+        note,
       );
     } else if (api.setWorkStatus) {
-      await api.setWorkStatus(id, next);
+      await api.setWorkStatus(id, next, note);
     } else {
       throw appErr('SYS-015');
     }
@@ -156,10 +159,10 @@ export function AdminWorksPage() {
     setSelected((prev) => (prev && prev.id === id ? { ...prev, status: next } : prev));
   }
 
-  async function setStatusOf(id: string, next: WorkAdminStatus) {
+  async function setStatusOf(id: string, next: WorkAdminStatus, note?: string) {
     setBusy(true);
     try {
-      await applyWorkStatus(id, next);
+      await applyWorkStatus(id, next, note);
       const labels: Record<WorkAdminStatus, string> = {
         published: 'เผยแพร่แล้ว',
         draft: 'เป็นแบบร่างแล้ว',
@@ -173,6 +176,27 @@ export function AdminWorksPage() {
     } finally {
       setBusy(false);
     }
+  }
+
+  function openTakedown() {
+    setTakedownReason('');
+    setTakedownOpen(true);
+  }
+
+  function closeTakedown() {
+    setTakedownOpen(false);
+    setTakedownReason('');
+  }
+
+  async function confirmTakedown() {
+    if (!selected) return;
+    const note = takedownReason.trim();
+    if (note.length < 3) {
+      notifyCode('VAL-214');
+      return;
+    }
+    await setStatusOf(selected.id, 'takedown', note);
+    closeTakedown();
   }
 
   async function approveSelected(work: WorkRow) {
@@ -430,13 +454,40 @@ export function AdminWorksPage() {
                     <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => { void setStatusOf(selected.id, 'suspended'); }}>ระงับ</button>
                   )}
                   {selected.status !== 'takedown' && (
-                    <button type="button" className="btn btn-danger btn-sm" disabled={busy} onClick={() => { void setStatusOf(selected.id, 'takedown'); }}>Takedown</button>
+                    <button type="button" className="btn btn-danger btn-sm" disabled={busy} onClick={openTakedown}>Takedown</button>
                   )}
                 </>
               )}
             </div>
           </div>
         )}
+      </AdminModal>
+
+      <AdminModal
+        open={takedownOpen && !!selected}
+        title={selected ? `Takedown · ${selected.title}` : 'Takedown'}
+        onClose={closeTakedown}
+      >
+        <div className="admin-detail">
+          <p className="muted" style={{ fontSize: 13, margin: '0 0 12px', lineHeight: 1.45 }}>
+            เรื่องจะถูกถอดจากแคตตาล็อก · ต้องกรอกเหตุผลเพื่อบันทึกในระบบ (ไม่คืน Gold ผู้อ่าน)
+          </p>
+          <div>
+            <div className="muted" style={{ fontSize: 12, marginBottom: 4 }}>เหตุผลที่ถอด *</div>
+            <TextInput
+              value={takedownReason}
+              onChange={(e) => setTakedownReason(e.target.value)}
+              placeholder="เช่น ละเมิดลิขสิทธิ์ตามคำร้อง / เนื้อหาผิดกฎหมาย"
+              aria-label="เหตุผลที่ถอดเรื่อง"
+            />
+          </div>
+          <div className="admin-modal-actions">
+            <button type="button" className="btn btn-ghost" onClick={closeTakedown}>ยกเลิก</button>
+            <button type="button" className="btn btn-danger" disabled={busy} onClick={() => { void confirmTakedown(); }}>
+              {busy ? 'กำลังถอด…' : 'ยืนยัน Takedown'}
+            </button>
+          </div>
+        </div>
       </AdminModal>
     </div>
   );

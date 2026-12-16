@@ -1559,9 +1559,9 @@ export const mockApi: CoinReaderApi = {
     }));
   },
 
-  async setWorkStatus(workId, status) {
+  async setWorkStatus(workId, status, note) {
     requireUser();
-    mockDb.setWriterWorkStatus(workId, status);
+    mockDb.setWriterWorkStatus(workId, status, undefined, note);
     return { id: workId, status };
   },
 
