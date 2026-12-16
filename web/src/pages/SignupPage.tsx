@@ -12,7 +12,8 @@ import { BirthDateField, type BirthDateValue } from '../components/BirthDateFiel
 import { LineLoginButton } from '../components/LineLoginButton';
 import { GoogleLoginButton } from '../components/GoogleLoginButton';
 import { isGoogleLoginEnabled } from '../lib/googleFlag';
-import { IconArrowRight, IconCheck, IconUserPlus } from '../components/icons';
+import { IconArrowRight, IconUserPlus } from '../components/icons';
+import { PasswordStrengthMeter } from '../components/PasswordStrengthMeter';
 import { toast } from '../components/Toast';
 import { evaluatePassword } from '../lib/passwordStrength';
 
@@ -29,14 +30,17 @@ export function SignupPage() {
   const { iso: birthIso, ok: birthOk, error: birthError, isAdult } = birth;
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [attempted, setAttempted] = useState(false);
 
   const strength = evaluatePassword(password);
   const confirmMismatch = confirmPassword.length > 0 && confirmPassword !== password;
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
+    setAttempted(true);
     if (!strength.acceptable) {
       notifyCode('VAL-007');
+      document.getElementById('password')?.focus();
       return;
     }
     if (password !== confirmPassword) {
@@ -120,26 +124,7 @@ export function SignupPage() {
               placeholder="เช่น Abcdef1!"
               autoComplete="new-password"
             />
-            <div
-              className={`pw-strength pw-strength-${strength.score}`}
-              aria-live="polite"
-            >
-              <div className="pw-strength-head">
-                <span>ระดับความปลอดภัย</span>
-                <strong>{strength.label}</strong>
-              </div>
-              <div className="pw-strength-track" aria-hidden>
-                <div className="pw-strength-fill" style={{ width: `${strength.percent}%` }} />
-              </div>
-              <ul className="pw-strength-checks">
-                {strength.checks.map((c) => (
-                  <li key={c.id} className={c.ok ? 'ok' : ''}>
-                    <IconCheck size={14} className="pw-check-ic" />
-                    <span>{c.label}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
+            <PasswordStrengthMeter password={password} strength={strength} forceShow={attempted} />
           </div>
           <div className="field">
             <label htmlFor="confirmPassword">ยืนยันรหัสผ่าน</label>
@@ -151,9 +136,9 @@ export function SignupPage() {
               onChange={(e) => setConfirmPassword(e.target.value)}
               placeholder="พิมพ์รหัสผ่านอีกครั้ง"
               autoComplete="new-password"
-              aria-invalid={confirmMismatch || undefined}
+              aria-invalid={confirmMismatch || (attempted && password !== confirmPassword) || undefined}
             />
-            {confirmMismatch && (
+            {(confirmMismatch || (attempted && password !== confirmPassword)) && (
               <p className="field-hint danger">รหัสผ่านไม่ตรงกัน</p>
             )}
           </div>
@@ -172,7 +157,7 @@ export function SignupPage() {
           <button
             type="submit"
             className="btn btn-block auth-cta"
-            disabled={busy || !strength.acceptable || confirmMismatch || !birthOk || !acceptedTerms}
+            disabled={busy}
           >
             {busy ? (
               'กำลังสมัคร…'

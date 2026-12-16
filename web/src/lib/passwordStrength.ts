@@ -2,6 +2,8 @@ export type PasswordCheck = {
   id: string;
   ok: boolean;
   label: string;
+  /** Required to submit; optional rules stay as soft hints. */
+  required: boolean;
 };
 
 export type PasswordStrength = {
@@ -14,11 +16,11 @@ export type PasswordStrength = {
 
 export function evaluatePassword(password: string): PasswordStrength {
   const checks: PasswordCheck[] = [
-    { id: 'len', ok: password.length >= 8, label: 'อย่างน้อย 8 ตัวอักษร' },
-    { id: 'lower', ok: /[a-z\u0E00-\u0E7F]/.test(password), label: 'มีตัวอักษรพิมพ์เล็ก' },
-    { id: 'upper', ok: /[A-Z]/.test(password), label: 'มีตัวอักษรพิมพ์ใหญ่ (A–Z)' },
-    { id: 'num', ok: /\d/.test(password), label: 'มีตัวเลข' },
-    { id: 'special', ok: /[^A-Za-z0-9\u0E00-\u0E7F]/.test(password), label: 'มีอักขระพิเศษ (!@#…)' },
+    { id: 'len', ok: password.length >= 8, label: 'อย่างน้อย 8 ตัวอักษร', required: true },
+    { id: 'lower', ok: /[a-z\u0E00-\u0E7F]/.test(password), label: 'มีตัวอักษรพิมพ์เล็ก', required: true },
+    { id: 'upper', ok: /[A-Z]/.test(password), label: 'มีตัวอักษรพิมพ์ใหญ่ (A–Z)', required: true },
+    { id: 'num', ok: /\d/.test(password), label: 'มีตัวเลข', required: true },
+    { id: 'special', ok: /[^A-Za-z0-9\u0E00-\u0E7F]/.test(password), label: 'มีอักขระพิเศษ (!@#…)', required: false },
   ];
 
   if (!password) {
@@ -26,7 +28,7 @@ export function evaluatePassword(password: string): PasswordStrength {
   }
 
   const passed = checks.filter((c) => c.ok).length;
-  const requiredOk = checks.slice(0, 4).every((c) => c.ok);
+  const requiredOk = checks.filter((c) => c.required).every((c) => c.ok);
   let score: PasswordStrength['score'] = 1;
   if (passed >= 2) score = 2;
   if (passed >= 3) score = 3;

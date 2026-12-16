@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Topbar } from '../components/Topbar';
 import { MockBanner } from '../components/MockBanner';
 import { PasswordInput } from '../components/PasswordInput';
+import { PasswordStrengthMeter } from '../components/PasswordStrengthMeter';
 import { IconClock, IconDevices, IconLogOut, IconPhone } from '../components/icons';
 import { toast } from '../components/Toast';
 import { useApp } from '../context/AppContext';
@@ -189,15 +190,7 @@ export function DevicesPage() {
               placeholder="เช่น Abcdef1!"
               autoComplete="new-password"
             />
-            <div className={`pw-strength pw-strength-${strength.score}`} aria-live="polite">
-              <div className="pw-strength-head">
-                <span>ระดับความปลอดภัย</span>
-                <strong>{strength.label}</strong>
-              </div>
-              <div className="pw-strength-track" aria-hidden>
-                <div className="pw-strength-fill" style={{ width: `${strength.percent}%` }} />
-              </div>
-            </div>
+            <PasswordStrengthMeter password={newPassword} strength={strength} />
           </div>
           <div className="field">
             <label htmlFor="sec-new-pass2">ยืนยันรหัสผ่านใหม่</label>

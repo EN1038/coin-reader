@@ -4164,6 +4164,10 @@ html[data-theme='light'] .auth-screen-panel .pw-toggle:hover{
 .pw-strength-checks li .pw-check-ic{opacity:.35;flex-shrink:0}
 .pw-strength-checks li.ok{color:rgba(180,255,210,.9)}
 .pw-strength-checks li.ok .pw-check-ic{opacity:1;color:#3dd68c}
+.pw-strength-checks li.bad{color:#ff8b8b;font-weight:600}
+.pw-strength-checks li.bad .pw-check-ic{opacity:1;color:#ff6b6b}
+.pw-strength-checks li.soft{color:rgba(200,210,230,.55)}
+.pw-strength-checks li.soft .pw-check-ic{opacity:.4}
 .field-hint{margin:4px 0 0;font-size:12px;line-height:1.4;color:var(--text-muted)}
 .field-hint.danger{color:#ff8b8b}
 html[data-theme='light'] .pw-strength-head{color:var(--text-muted)}
@@ -4173,6 +4177,9 @@ html[data-theme='light'] .pw-strength-track{
 }
 html[data-theme='light'] .pw-strength-checks li{color:var(--text-muted)}
 html[data-theme='light'] .pw-strength-checks li.ok{color:#15803d}
+html[data-theme='light'] .pw-strength-checks li.bad{color:var(--danger)}
+html[data-theme='light'] .pw-strength-checks li.bad .pw-check-ic{color:var(--danger)}
+html[data-theme='light'] .pw-strength-checks li.soft{color:var(--text-muted)}
 html[data-theme='light'] .field-hint.danger{color:var(--danger)}
 html[data-theme='light'] .auth-hero-title{
   color:var(--text);

@@ -4,6 +4,7 @@ import { Topbar } from '../components/Topbar';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { BrandLogo } from '../components/BrandAssets';
 import { PasswordInput } from '../components/PasswordInput';
+import { PasswordStrengthMeter } from '../components/PasswordStrengthMeter';
 import { IconCheck } from '../components/icons';
 import { toast } from '../components/Toast';
 import { useApp } from '../context/AppContext';
@@ -21,6 +22,7 @@ export function ResetPasswordPage() {
   const [confirm, setConfirm] = useState('');
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
+  const [attempted, setAttempted] = useState(false);
 
   const strength = evaluatePassword(password);
   const mismatch = confirm.length > 0 && confirm !== password;
@@ -70,8 +72,10 @@ export function ResetPasswordPage() {
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
+    setAttempted(true);
     if (!strength.acceptable) {
       notifyCode('VAL-007');
+      document.getElementById('new-pass')?.focus();
       return;
     }
     if (password !== confirm) {
@@ -182,15 +186,7 @@ export function ResetPasswordPage() {
               placeholder="เช่น Abcdef1!"
               autoComplete="new-password"
             />
-            <div className={`pw-strength pw-strength-${strength.score}`} aria-live="polite">
-              <div className="pw-strength-head">
-                <span>ระดับความปลอดภัย</span>
-                <strong>{strength.label}</strong>
-              </div>
-              <div className="pw-strength-track" aria-hidden>
-                <div className="pw-strength-fill" style={{ width: `${strength.percent}%` }} />
-              </div>
-            </div>
+            <PasswordStrengthMeter password={password} strength={strength} forceShow={attempted} />
           </div>
           <div className="field">
             <label htmlFor="new-pass2">ยืนยันรหัสผ่าน</label>
