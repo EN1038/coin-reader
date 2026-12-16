@@ -2374,7 +2374,7 @@ export const realApi: CoinReaderApi = {
 
     const { data: pageRows, error } = await sb()
       .from('chapter_pages')
-      .select('storage_path,page_number')
+      .select('storage_path,page_number,width,height')
       .eq('chapter_id', chapterId)
       .order('page_number', { ascending: true });
     if (error) throw toAppError(error, { scope: 'getMangaPageUrls' });
@@ -2407,11 +2407,15 @@ export const realApi: CoinReaderApi = {
       if (!url) {
         throw appErr('UPL-013', 500);
       }
+      const w = row.width != null ? Number(row.width) : null;
+      const h = row.height != null ? Number(row.height) : null;
       out.push({
         page_number: Number(row.page_number),
         url,
         expires_in: SIGN_TTL,
         watermarked: false,
+        width: w && w > 0 ? w : null,
+        height: h && h > 0 ? h : null,
       });
     }
     return out;
@@ -3882,10 +3886,16 @@ export const realApi: CoinReaderApi = {
     if (work.kind === 'manga' && input.page_slots) {
       const stamp = Date.now();
       const paths: string[] = [];
+      const widths: Array<number | null> = [];
+      const heights: Array<number | null> = [];
       for (let i = 0; i < input.page_slots.length; i += 1) {
         const slot = input.page_slots[i];
+        const dimW = slot.width != null && slot.width > 0 ? Math.round(slot.width) : null;
+        const dimH = slot.height != null && slot.height > 0 ? Math.round(slot.height) : null;
         if ('storage_path' in slot) {
           paths.push(slot.storage_path);
+          widths.push(dimW);
+          heights.push(dimH);
           continue;
         }
         const blob = slot.blob;
@@ -3898,10 +3908,14 @@ export const realApi: CoinReaderApi = {
         });
         if (upErr) throw toAppError(upErr, { scope: 'upload:page' });
         paths.push(path);
+        widths.push(dimW);
+        heights.push(dimH);
       }
       const { error: setErr } = await client.rpc('writer_set_chapter_pages', {
         p_chapter: chapterId,
         p_paths: paths,
+        p_widths: widths,
+        p_heights: heights,
       });
       if (setErr) throw toAppError(setErr, { scope: 'saveWriterChapter' });
     }
@@ -5797,7 +5811,7 @@ async function hydrateWriterChapter(row: Record<string, unknown>): Promise<Write
   const [pagesRes, commentsRes] = await Promise.all([
     client
       .from('chapter_pages')
-      .select('page_number,storage_path')
+      .select('page_number,storage_path,width,height')
       .eq('chapter_id', id)
       .order('page_number'),
     client
@@ -5822,10 +5836,15 @@ async function hydrateWriterChapter(row: Record<string, unknown>): Promise<Write
 
   const hydrated = pageRows.map((p) => {
     const path = String(p.storage_path);
+    const row = p as { width?: number | null; height?: number | null };
+    const width = row.width != null && Number(row.width) > 0 ? Number(row.width) : null;
+    const height = row.height != null && Number(row.height) > 0 ? Number(row.height) : null;
     return {
       page_number: Number(p.page_number),
       storage_path: path,
       preview_url: signedByPath.get(path) ?? null,
+      width,
+      height,
     };
   });
 

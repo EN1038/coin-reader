@@ -53,7 +53,15 @@ function logDayKey(iso: string): string {
 }
 
 type PageItem =
-  | { kind: 'existing'; key: string; storage_path: string; preview_url: string | null; name: string }
+  | {
+    kind: 'existing';
+    key: string;
+    storage_path: string;
+    preview_url: string | null;
+    name: string;
+    width?: number | null;
+    height?: number | null;
+  }
   | { kind: 'new'; key: string; page: PreparedPage };
 
 type UploadMode = 'single' | 'multi';
@@ -138,6 +146,8 @@ export function WriterChapterForm() {
               storage_path: p.storage_path,
               preview_url: p.preview_url ?? null,
               name: p.storage_path.split('/').pop() || `page-${p.page_number}`,
+              width: p.width ?? null,
+              height: p.height ?? null,
             })),
           );
           setPagesDirty(false);
@@ -393,7 +403,11 @@ export function WriterChapterForm() {
           coin_price: price,
           follow_free: price > 0 && followFree,
           reading_format: 'webtoon',
-          page_slots: draft.pages.map((p) => ({ blob: p.blob })),
+          page_slots: draft.pages.map((p) => ({
+            blob: p.blob,
+            width: p.width,
+            height: p.height,
+          })),
           keep_pages: false,
           publish_mode: publishMode,
           schedule_at: publishMode === 'schedule' ? new Date(scheduleAt).toISOString() : null,
@@ -439,8 +453,12 @@ export function WriterChapterForm() {
       const page_slots = shouldWritePages
         ? pages.map((p) => (
           p.kind === 'new'
-            ? { blob: p.page.blob }
-            : { storage_path: p.storage_path }
+            ? { blob: p.page.blob, width: p.page.width, height: p.page.height }
+            : {
+              storage_path: p.storage_path,
+              width: p.width ?? null,
+              height: p.height ?? null,
+            }
         ))
         : undefined;
 
@@ -467,6 +485,8 @@ export function WriterChapterForm() {
           kind: 'existing' as const,
           key: `ex-${p.storage_path}-${i}`,
           storage_path: p.storage_path,
+          width: p.width ?? null,
+          height: p.height ?? null,
           preview_url: p.preview_url ?? null,
           name: p.storage_path.split('/').pop() || `page-${p.page_number}`,
         })),

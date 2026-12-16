@@ -267,7 +267,13 @@ export function ReadMangaPage() {
       >
         <div className="manga-strip" role="img" aria-label={`${chapterLabel} · ${pages.length} หน้า`}>
           {pages.map((pg) => (
-            <MangaStripPage key={pg.page_number} url={pg.url} pageNumber={pg.page_number} />
+            <MangaStripPage
+              key={pg.page_number}
+              url={pg.url}
+              pageNumber={pg.page_number}
+              width={pg.width}
+              height={pg.height}
+            />
           ))}
         </div>
       </main>

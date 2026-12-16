@@ -68,6 +68,7 @@ create table public.chapter_contents (
 create table public.chapter_pages (
  id uuid primary key default gen_random_uuid(), chapter_id uuid not null references public.chapters(id),
  page_number integer not null check(page_number>0), storage_path text not null unique,
+ width integer check(width is null or width>0), height integer check(height is null or height>0),
  unique(chapter_id,page_number), check(storage_path !~ '(^/|\.\.)')
 );
 create table public.coin_packs (
