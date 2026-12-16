@@ -58,8 +58,10 @@ export function ReadMangaPage() {
     setChromeVisible(true);
     (async () => {
       try {
-        const w = await api.getWork(workId);
-        const c = await api.getChapter(chapterId);
+        const [w, c] = await Promise.all([
+          api.getWork(workId),
+          api.getChapter(chapterId),
+        ]);
         if (cancelled) return;
         setWork(w);
         setChapter(c);

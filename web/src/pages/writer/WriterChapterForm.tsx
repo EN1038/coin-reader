@@ -101,9 +101,6 @@ export function WriterChapterForm() {
   const [multiZipName, setMultiZipName] = useState('');
   const [multiOpenKeys, setMultiOpenKeys] = useState<string[]>([]);
   const [nextNumberBase, setNextNumberBase] = useState(1);
-  /** Opt-in white-margin trim; default off so speech bubbles near edges stay intact */
-  const [trimBleed, setTrimBleed] = useState(false);
-  const [trimBusy, setTrimBusy] = useState(false);
 
   useEffect(() => {
     if (!workId || !author || author.status !== 'approved') return;
@@ -193,7 +190,6 @@ export function WriterChapterForm() {
         (done, total, name) => {
           setProgress(total ? `แปลงรูป ${done}/${total}${name ? ` · ${name}` : ''}` : '');
         },
-        { trimBleed },
       );
       setPages((prev) => [
         ...prev,
@@ -207,59 +203,6 @@ export function WriterChapterForm() {
     } catch (e) {
       notifyError(e);
     } finally {
-      setProgress('');
-    }
-  }
-
-  async function onTrimBleedChange(next: boolean) {
-    setTrimBleed(next);
-    const singleSources = pages
-      .filter((p): p is Extract<PageItem, { kind: 'new' }> => p.kind === 'new')
-      .map((p) => ({ key: p.key, file: p.page.sourceFile }));
-    const hasMulti = multiDrafts.some((d) => d.pages.some((p) => p.sourceFile));
-    if (!singleSources.length && !hasMulti) return;
-
-    setTrimBusy(true);
-    setProgress(next ? 'กำลังตัดขอบขาวตามสวิตช์…' : 'กำลังคืนรูปเต็มตามสวิตช์…');
-    try {
-      if (singleSources.length) {
-        const prepared = await prepareChapterPages(
-          singleSources.map((s) => s.file),
-          (done, total, name) => {
-            setProgress(total ? `แปลงรูป ${done}/${total}${name ? ` · ${name}` : ''}` : '');
-          },
-          { trimBleed: next, allowDuplicates: true },
-        );
-        const byKey = new Map(singleSources.map((s, i) => [s.key, prepared[i]!]));
-        setPages((prev) => prev.map((p) => {
-          if (p.kind !== 'new') return p;
-          const page = byKey.get(p.key);
-          return page ? { ...p, page } : p;
-        }));
-        setPagesDirty(true);
-      }
-
-      if (hasMulti) {
-        const nextDrafts: MultiDraft[] = [];
-        for (let i = 0; i < multiDrafts.length; i += 1) {
-          const d = multiDrafts[i]!;
-          const files = d.pages.map((p) => p.sourceFile);
-          setProgress(`แปลงพรีวิวตอน ${i + 1}/${multiDrafts.length} · ${d.title}`);
-          const prepared = await prepareChapterPages(
-            files,
-            undefined,
-            { trimBleed: next, allowDuplicates: true },
-          );
-          nextDrafts.push({ ...d, pages: prepared });
-        }
-        setMultiDrafts(nextDrafts);
-      }
-      toast.ok(next ? 'ตัดขอบขาวแล้ว — ดูพรีวิวด้านล่าง' : 'ใช้รูปเต็มแล้ว — ดูพรีวิวด้านล่าง');
-    } catch (e) {
-      notifyError(e);
-      setTrimBleed(!next);
-    } finally {
-      setTrimBusy(false);
       setProgress('');
     }
   }
@@ -306,7 +249,6 @@ export function WriterChapterForm() {
               `แปลงรูปตอน ${doneGroups}/${groups.length} · ${g.title} · ${done}/${total}${name ? ` · ${name}` : ''}`,
             );
           },
-          { trimBleed },
         );
         if (!prepared.length) continue;
         drafts.push({
@@ -835,34 +777,18 @@ export function WriterChapterForm() {
               </div>
             </div>
             <p className="wf-zip-note">รองรับ .zip / .rar สูงสุด 100MB · รูปถูกย่ออัตโนมัติ · RAR ที่มีรหัสผ่านหรือแยกหลายวอลุ่มยังไม่รองรับ · ถ้า RAR อ่านไม่ได้ลองเซฟเป็น ZIP</p>
-            <p className="wf-zip-note">ขนาดภาพแต่ละหน้าที่แนะนำ: กว้าง 800 × สูง 1280 px (ไม่บังคับขนาด)</p>
-            <div className="row" style={{ gap: 10, alignItems: 'flex-start', margin: '10px 0 4px' }}>
-              <Switch
-                checked={trimBleed}
-                disabled={saving || trimBusy || Boolean(progress)}
-                onChange={(on) => { void onTrimBleedChange(on); }}
-                aria-label="ตัดขอบขาวของหน้า"
-                className="ui-switch-sm"
-              />
-              <div style={{ fontSize: 13, minWidth: 0 }}>
-                <div style={{ fontWeight: 600 }}>ตัดขอบขาว (PDF / ขอบหน้า)</div>
-                <p className="hint" style={{ margin: '2px 0 0' }}>
-                  ปิดเป็นค่าเริ่มต้น · เปิดเมื่อต้องการตัดขอบขาว · พรีวิวด้านล่างตรงกับสวิตช์ทันที
-                </p>
-              </div>
-            </div>
+            <p className="wf-zip-note">แนะนำกว้าง 800–1200 px · สูงไม่จำกัด (ระบบย่อความกว้างเหลือสูงสุด 1200 และหั่นท่อนสูงเกิน ~2400 ให้เอง)</p>
             <div
               className={`wf-dropzone${dragOver ? ' drag' : ''}`}
               role="button"
               tabIndex={0}
-              onClick={() => { if (!trimBusy) multiZipRef.current?.click(); }}
-              onKeyDown={(e) => { if (!trimBusy && (e.key === 'Enter' || e.key === ' ')) multiZipRef.current?.click(); }}
+              onClick={() => multiZipRef.current?.click()}
+              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') multiZipRef.current?.click(); }}
               onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
               onDragLeave={() => setDragOver(false)}
               onDrop={(e) => {
                 e.preventDefault();
                 setDragOver(false);
-                if (trimBusy) return;
                 const f = e.dataTransfer.files?.[0];
                 void onMultiZip(f);
               }}
@@ -1009,34 +935,18 @@ export function WriterChapterForm() {
         ) : (
           <section className="wf-card">
             <h2 className="wf-card-h">หน้าภาพ ({pages.length})</h2>
-            <p className="wf-zip-note">ขนาดภาพที่แนะนำ: กว้าง 800 × สูง 1280 px (ไม่บังคับขนาด)</p>
-            <div className="row" style={{ gap: 10, alignItems: 'flex-start', margin: '10px 0 4px' }}>
-              <Switch
-                checked={trimBleed}
-                disabled={saving || trimBusy || Boolean(progress)}
-                onChange={(on) => { void onTrimBleedChange(on); }}
-                aria-label="ตัดขอบขาวของหน้า"
-                className="ui-switch-sm"
-              />
-              <div style={{ fontSize: 13, minWidth: 0 }}>
-                <div style={{ fontWeight: 600 }}>ตัดขอบขาว (PDF / ขอบหน้า)</div>
-                <p className="hint" style={{ margin: '2px 0 0' }}>
-                  ปิดเป็นค่าเริ่มต้น · เปิดเมื่อต้องการตัดขอบขาว · พรีวิวด้านล่างตรงกับสวิตช์ทันที
-                </p>
-              </div>
-            </div>
+            <p className="wf-zip-note">แนะนำกว้าง 800–1200 px · สูงไม่จำกัด (ระบบย่อความกว้างเหลือสูงสุด 1200 และหั่นท่อนสูงเกิน ~2400 ให้เอง)</p>
             <div
               className={`wf-dropzone${dragOver ? ' drag' : ''}`}
               role="button"
               tabIndex={0}
-              onClick={() => { if (!trimBusy) fileRef.current?.click(); }}
-              onKeyDown={(e) => { if (!trimBusy && (e.key === 'Enter' || e.key === ' ')) fileRef.current?.click(); }}
+              onClick={() => fileRef.current?.click()}
+              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') fileRef.current?.click(); }}
               onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
               onDragLeave={() => setDragOver(false)}
               onDrop={(e) => {
                 e.preventDefault();
                 setDragOver(false);
-                if (trimBusy) return;
                 void ingestFiles(e.dataTransfer.files);
               }}
             >
