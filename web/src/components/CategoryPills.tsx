@@ -1,3 +1,5 @@
+import { categoryLooksAdult } from '../lib/adultCatalog';
+
 /** Genre/category chips — distinct from muted author/name text. */
 export function CategoryPills({
   category,
@@ -15,7 +17,12 @@ export function CategoryPills({
   return (
     <span className={`cat-pills${className ? ` ${className}` : ''}`}>
       {list.map((name) => (
-        <span key={name} className="cat-pill">{name}</span>
+        <span
+          key={name}
+          className={`cat-pill${categoryLooksAdult(name) ? ' cat-pill--adult' : ''}`}
+        >
+          {name}
+        </span>
       ))}
     </span>
   );

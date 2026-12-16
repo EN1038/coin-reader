@@ -22,3 +22,15 @@ export function setShowAdultCatalog(on: boolean): void {
 export function workIsAdult(rating: string | null | undefined): boolean {
   return String(rating ?? '') === '18+';
 }
+
+/** Category/label that should use the adult (danger) accent — e.g. "Adult ผู้ใหญ่ 18+". */
+export function categoryLooksAdult(name: string | null | undefined): boolean {
+  const s = String(name ?? '').trim().toLowerCase();
+  if (!s) return false;
+  return (
+    s.includes('18+')
+    || s.includes('adult')
+    || s.includes('ผู้ใหญ่')
+    || s === '18'
+  );
+}
