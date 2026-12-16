@@ -124,6 +124,15 @@
       ]
     },
     {
+      "source": "/brand/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=86400, stale-while-revalidate=604800"
+        }
+      ]
+    },
+    {
       "source": "/:scope(auth|admin|writer|me|wallet|library|history|notifications|read|share|u|events)/:path*",
       "headers": [
         {

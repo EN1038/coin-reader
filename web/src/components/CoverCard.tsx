@@ -5,13 +5,15 @@ import { useSiteAsset } from '../context/SiteAssetsContext';
 import { Badge } from './Badge';
 
 export function Cover({
-  work, tag, className = '', onOpen,
+  work, tag, className = '', onOpen, priority = false,
 }: {
   work: Pick<Work, 'title' | 'cover_url'> & Partial<Pick<Work, 'cover_tone'>>;
   tag?: ReactNode;
   className?: string;
   /** When set, cover is clickable and opens the resolved image URL. */
   onOpen?: (src: string) => void;
+  /** LCP cover on series page — eager + high fetch priority. */
+  priority?: boolean;
 }) {
   const fallback = useSiteAsset('cover_default');
   const [src, setSrc] = useState(() => work.cover_url?.trim() || fallback);
@@ -27,7 +29,8 @@ export function Cover({
       width={240}
       height={320}
       sizes="(max-width: 720px) 42vw, 160px"
-      loading="lazy"
+      loading={priority ? 'eager' : 'lazy'}
+      fetchPriority={priority ? 'high' : 'auto'}
       decoding="async"
       onError={() => {
         if (src !== fallback) setSrc(fallback);

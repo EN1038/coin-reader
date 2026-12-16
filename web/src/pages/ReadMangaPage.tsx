@@ -58,15 +58,17 @@ export function ReadMangaPage() {
     setChromeVisible(true);
     (async () => {
       try {
+        // Kick geo detection in parallel with work/chapter — do not serialize behind them.
+        const countryP = detectCountryCode();
         const [w, c] = await Promise.all([
-          api.getWork(workId),
+          api.getWork(workId, { skipAuthorAvatar: true }),
           api.getChapter(chapterId),
         ]);
         if (cancelled) return;
         setWork(w);
         setChapter(c);
 
-        const country = await detectCountryCode();
+        const country = await countryP;
         if (cancelled) return;
         if (!isCountryAllowed(w.country_access_mode, w.country_codes, country)) {
           setGate('country_blocked');
@@ -99,7 +101,7 @@ export function ReadMangaPage() {
         }
 
         const [urls, chs] = await Promise.all([
-          api.getMangaPageUrls(chapterId),
+          api.getMangaPageUrls(chapterId, { alreadyUnlocked: true }),
           api.listChapters(workId).catch(() => [] as Chapter[]),
         ]);
         if (cancelled) return;

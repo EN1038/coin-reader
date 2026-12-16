@@ -324,6 +324,7 @@ export function SeriesPage() {
               work={work}
               tag={<CoverBadges work={work} />}
               onOpen={(src) => setCoverZoom(src)}
+              priority
             />
           </div>
 

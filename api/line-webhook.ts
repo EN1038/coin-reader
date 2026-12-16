@@ -23,8 +23,8 @@
 export const config = { runtime: 'nodejs', api: { bodyParser: false } };
 
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { env } from './_lib/env';
-import { supabaseRpc } from './_lib/supabaseAdmin';
+import { env } from './_lib/env.js';
+import { supabaseRpc } from './_lib/supabaseAdmin.js';
 import {
   buildQuickReplyLabels,
   eventUserId,
@@ -35,7 +35,7 @@ import {
   verifyLineSignature,
   type LineWebhookEvent,
   type ReplyConfig,
-} from './_lib/line';
+} from './_lib/line.js';
 
 const MAX_EVENTS = 25;
 

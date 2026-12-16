@@ -52,8 +52,19 @@ export function HeroAccordion({ items, loading }: { items: HeroComicItem[]; load
   );
   const touchRef = useRef<{ x: number; y: number } | null>(null);
   const swipedRef = useRef(false);
+  const [desktopHero, setDesktopHero] = useState(() => (
+    typeof window !== 'undefined' && window.matchMedia('(min-width: 1024px)').matches
+  ));
 
   const itemKey = useMemo(() => items.map((i) => i.id).join('|'), [items]);
+
+  useEffect(() => {
+    const mq = window.matchMedia('(min-width: 1024px)');
+    const sync = () => setDesktopHero(mq.matches);
+    sync();
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, []);
 
   useEffect(() => {
     setActive(defaultActive);
@@ -136,6 +147,7 @@ export function HeroAccordion({ items, loading }: { items: HeroComicItem[]; load
 
   return (
     <section aria-label="แบนเนอร์โปรโมท">
+      {desktopHero ? (
       <div
         className={`acc turbine hv7-desktop-only${paused ? ' paused' : ''}${single ? ' is-single' : ''}`}
         onMouseEnter={() => setPaused(true)}
@@ -298,6 +310,7 @@ export function HeroAccordion({ items, loading }: { items: HeroComicItem[]; load
           </>
         )}
       </div>
+      ) : null}
 
       <div
         className="hv7-mobile-only"
@@ -347,6 +360,10 @@ export function HeroAccordion({ items, loading }: { items: HeroComicItem[]; load
             key={current.id}
             src={current.imageUrl || heroFallback}
             alt=""
+            width={1600}
+            height={533}
+            fetchPriority="high"
+            decoding="async"
             onError={(e) => {
               const el = e.currentTarget;
               if (el.dataset.fallback === '1') return;
