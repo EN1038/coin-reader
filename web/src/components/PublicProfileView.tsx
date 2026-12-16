@@ -395,7 +395,7 @@ export function PublicProfileView({
                                   <span className="cm-rank-thumb"><Cover work={w} /></span>
                                   <span className="cm-rank-copy author-rank-meta-stack">
                                     <strong>{w.title}</strong>
-                                    <CategoryPills category={w.category} />
+                                    <CategoryPills category={w.category} rating={w.rating} />
                                     <span>{formatCount(w.views)} ยอดอ่าน</span>
                                     <span>{formatCount(buys)} ยอดคนซื้ออ่านตอน</span>
                                   </span>

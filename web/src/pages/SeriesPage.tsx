@@ -36,7 +36,7 @@ import { Portal } from '../components/Portal';
 import { CreatorFanRewardsPanel } from '../components/CreatorFanRewardsPanel';
 import { useWorkAccessGate, WorkAccessGatePanel } from '../components/WorkAccessGate';
 import { TWILIGHT_COLLECTION_HIDDEN } from '../lib/hiddenFeatures';
-import { categoryLooksAdult } from '../lib/adultCatalog';
+import { categoryLooksAdult, workIsAdult } from '../lib/adultCatalog';
 const TIP_AMOUNTS = [5, 10, 20, 50];
 type DetailTab = 'chapters' | 'reviews';
 
@@ -499,7 +499,7 @@ export function SeriesPage() {
             <span className="cm-detail-chip">{kindLabel(work.kind)}</span>
             <Link
               to={`/discover?category=${encodeURIComponent(work.category)}`}
-              className={`cm-detail-chip${categoryLooksAdult(work.category) ? ' cm-detail-chip--warn' : ''}`}
+              className={`cm-detail-chip${workIsAdult(work.rating) || categoryLooksAdult(work.category) ? ' cm-detail-chip--warn' : ''}`}
             >
               {work.category}
             </Link>
@@ -507,7 +507,7 @@ export function SeriesPage() {
               <Link
                 key={t}
                 to={`/discover?q=${encodeURIComponent(t)}`}
-                className={`cm-detail-chip${categoryLooksAdult(t) ? ' cm-detail-chip--warn' : ''}`}
+                className={`cm-detail-chip${workIsAdult(work.rating) || categoryLooksAdult(t) ? ' cm-detail-chip--warn' : ''}`}
               >
                 {t}
               </Link>

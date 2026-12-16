@@ -272,7 +272,7 @@ function ShelfTrack({
                           <span className="vol-meta">
                             <span className="vol-title">{w.title}</span>
                             <span className="vol-foot">
-                              <CategoryPills category={w.category} />
+                              <CategoryPills category={w.category} rating={w.rating} />
                               <span className="vol-views">{formatCount(w.views)}</span>
                             </span>
                           </span>

@@ -34,7 +34,7 @@ export function SeriesCard({ work, showNew }: { work: Work; showNew?: boolean })
       </div>
       <div className="cm-poster-body">
         <div className="cm-poster-title">{work.title}</div>
-        <CategoryPills category={work.category} />
+        <CategoryPills category={work.category} rating={work.rating} />
         <div className="cm-poster-author muted">{work.author_name || '—'}</div>
         <StarScore score={work.score} />
         <div className="cm-poster-meta">
