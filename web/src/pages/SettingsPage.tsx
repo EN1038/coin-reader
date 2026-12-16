@@ -6,9 +6,11 @@ import { MockBanner } from '../components/MockBanner';
 import { UserAvatar } from '../components/UserAvatar';
 import { IconChevronRight } from '../components/icons';
 import { Switch } from '../components/Switch';
+import { PalettePicker } from '../components/PalettePicker';
 import { toast } from '../components/Toast';
 import { useApp } from '../context/AppContext';
 import { useTheme } from '../context/ThemeContext';
+import { THEME_PALETTES } from '../lib/themePalettes';
 import { api } from '../lib/supabase';
 import { CONTACT_EMAIL } from '../lib/brand';
 import { TWILIGHT_COLLECTION_HIDDEN } from '../lib/hiddenFeatures';
@@ -22,7 +24,8 @@ import { optimizeImageFile } from '../lib/optimizeImage';
 
 export function SettingsPage() {
   const { user, refresh, isMock, logout } = useApp();
-  const { theme, setTheme } = useTheme();
+  const { theme, setTheme, palette } = useTheme();
+  const paletteLabel = THEME_PALETTES.find((p) => p.id === palette)?.label ?? 'น้ำเงิน';
   const nav = useNavigate();
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(user?.display_name ?? '');
@@ -326,10 +329,19 @@ export function SettingsPage() {
             aria-label="สลับธีมสว่าง"
           />
         </div>
+        <div className="item settings-palette-item">
+          <div>
+            สีธีม
+            <div className="sub">ตอนนี้: {paletteLabel} · ใช้กับโหมดสว่างและมืด</div>
+          </div>
+        </div>
+        <div className="settings-palette-row">
+          <PalettePicker />
+        </div>
         <div className="item">
           <div>
             ธีมหน้าอ่าน
-            <div className="sub">MVP: ตามธีมแอป</div>
+            <div className="sub">ตามธีมแอป · สีตามพาเลตที่เลือก</div>
           </div>
           <span className="r settings-row-meta">
             {theme === 'dark' ? 'มืด' : 'สว่าง'}

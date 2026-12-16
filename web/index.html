@@ -41,8 +41,13 @@
           var t = localStorage.getItem('stock-manga-theme');
           if (t !== 'light' && t !== 'dark') t = 'light';
           document.documentElement.setAttribute('data-theme', t);
+          var p = localStorage.getItem('stock-manga-palette');
+          var ok = { sapphire: 1, rose: 1, emerald: 1, amber: 1 };
+          if (!ok[p]) p = 'sapphire';
+          document.documentElement.setAttribute('data-palette', p);
         } catch (e) {
           document.documentElement.setAttribute('data-theme', 'light');
+          document.documentElement.setAttribute('data-palette', 'sapphire');
         }
       })();
     </script>
