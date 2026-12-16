@@ -1,16 +1,15 @@
 /**
- * Backfill cover thumbnails + recompress oversized manga pages (prod storage).
+ * Backfill missing cover .thumb.webp only (does not touch manga-pages).
  *
  * Usage:
  *   node --env-file=.env.backfill.local backend/scripts/backfill-media-optimize.mjs
- *   node --env-file=.env.backfill.local backend/scripts/backfill-media-optimize.mjs --covers-only
- *   node --env-file=.env.backfill.local backend/scripts/backfill-media-optimize.mjs --pages-only --limit=50
+ *   node --env-file=.env.backfill.local backend/scripts/backfill-media-optimize.mjs --dry-run
+ *   node --env-file=.env.backfill.local backend/scripts/backfill-media-optimize.mjs --limit=50
  *
  * Env: SUPABASE_URL (or VITE_SUPABASE_URL) + SUPABASE_SERVICE_ROLE_KEY
- * Uses sharp from web/node_modules.
+ * Uses sharp from api/ (preferred) or web/node_modules.
  */
 import { createRequire } from 'node:module';
-import { pathToFileURL } from 'node:url';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -33,8 +32,10 @@ if (!sharpPkg) {
 const sharp = createRequire(sharpPkg)('sharp');
 
 const args = new Set(process.argv.slice(2));
-const coversOnly = args.has('--covers-only');
-const pagesOnly = args.has('--pages-only');
+if (args.has('--pages-only') || args.has('--pages')) {
+  console.error('REFUSED: manga-pages backfill is disabled. This script only creates cover .thumb.webp.');
+  process.exit(1);
+}
 const dryRun = args.has('--dry-run');
 const limitArg = [...args].find((a) => a.startsWith('--limit='));
 const LIMIT = limitArg ? Number(limitArg.split('=')[1]) || 200 : 200;
@@ -52,9 +53,6 @@ const headers = {
 };
 
 const COVER_THUMB_WIDTH = 360;
-const PAGE_MAX_WIDTH = 900;
-const PAGE_MAX_BYTES = 900_000;
-const PAGE_MIN_QUALITY = 78;
 
 async function rest(pathname, init = {}) {
   const res = await fetch(`${url}/rest/v1/${pathname}`, {
@@ -111,31 +109,6 @@ async function makeCoverThumb(buf) {
     .toBuffer();
 }
 
-async function recompressPage(buf) {
-  const img = sharp(buf, { animated: false }).rotate();
-  const meta = await img.metadata();
-  const width = meta.width || 0;
-  const tooWide = width > PAGE_MAX_WIDTH;
-  const tooHeavy = buf.length > PAGE_MAX_BYTES;
-  if (!tooWide && !tooHeavy) return null;
-
-  let pipeline = sharp(buf).rotate();
-  if (tooWide) pipeline = pipeline.resize({ width: PAGE_MAX_WIDTH, withoutEnlargement: true });
-
-  let quality = 82;
-  let out = await pipeline.webp({ quality }).toBuffer();
-  while (out.length > PAGE_MAX_BYTES && quality > PAGE_MIN_QUALITY) {
-    quality -= 4;
-    out = await sharp(buf)
-      .rotate()
-      .resize({ width: Math.min(width || PAGE_MAX_WIDTH, PAGE_MAX_WIDTH), withoutEnlargement: true })
-      .webp({ quality })
-      .toBuffer();
-  }
-  if (out.length >= buf.length * 0.98) return null; // not worth rewriting
-  return out;
-}
-
 async function backfillCovers() {
   const works = await rest(
     `works?select=id,title,cover_path,status,rating,deleted_at`
@@ -175,50 +148,6 @@ async function backfillCovers() {
   return { made, skipped, failed, total: (works || []).length };
 }
 
-async function backfillPages() {
-  const pages = await rest(
-    `chapter_pages?select=id,chapter_id,storage_path,page_number`
-    + `&storage_path=not.is.null&order=created_at.asc&limit=${LIMIT}`,
-  );
-  let made = 0;
-  let skipped = 0;
-  let failed = 0;
-  for (const p of pages || []) {
-    const objectPath = String(p.storage_path || '').trim();
-    if (!objectPath) continue;
-    try {
-      const file = await storageDownload('manga-pages', objectPath);
-      if (!file) {
-        skipped += 1;
-        continue;
-      }
-      // Skip likely animated / non-image payloads
-      if ((file.contentType || '').includes('gif')) {
-        skipped += 1;
-        continue;
-      }
-      const out = await recompressPage(file.buf);
-      if (!out) {
-        skipped += 1;
-        continue;
-      }
-      if (dryRun) {
-        console.log('[dry] page', objectPath, `${file.buf.length}→${out.length}`);
-      } else {
-        await storageUpload('manga-pages', objectPath, out, 'image/webp');
-      }
-      made += 1;
-      console.log('page', made, objectPath, `${file.buf.length}→${out.length}`);
-    } catch (e) {
-      failed += 1;
-      console.error('page fail', objectPath, e.message || e);
-    }
-  }
-  return { made, skipped, failed, total: (pages || []).length };
-}
-
-console.log('media optimize', { coversOnly, pagesOnly, dryRun, LIMIT, url });
-const summary = {};
-if (!pagesOnly) summary.covers = await backfillCovers();
-if (!coversOnly) summary.pages = await backfillPages();
+console.log('media optimize covers-only', { dryRun, LIMIT, url });
+const summary = { covers: await backfillCovers() };
 console.log(JSON.stringify(summary, null, 2));
