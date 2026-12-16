@@ -1,7 +1,7 @@
 import { COVER_DEFAULT } from '../lib/brand';
 
-/** Eager-load the first few frames so the strip starts fast; lazy-load the rest. */
-const EAGER_PAGES = 3;
+/** Reserve space for unloaded frames so native lazy loading does not fetch them all at once. */
+const EAGER_PAGES = 1;
 
 /** One strip frame — shows the stored page as-is (no client crop). */
 export function MangaStripPage({
@@ -16,6 +16,8 @@ export function MangaStripPage({
     <div className="manga-strip-page-wrap">
       <img
         src={url}
+        width={800}
+        height={1280}
         alt=""
         className="manga-strip-page"
         data-page={pageNumber}

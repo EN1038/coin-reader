@@ -222,11 +222,18 @@ async function hydrateWorkCovers(
   works: Work[],
   paths: Array<string | null>,
 ): Promise<Work[]> {
-  const signed = await signCoverPaths(paths.filter(Boolean) as string[]);
+  // Published general-audience listings share one stable CDN URL per cover version.
+  // Adult covers and creator/admin previews continue through the private bucket.
+  const signed = await signCoverPaths(works.flatMap((w, i) =>
+    workIsAdult(w.rating) && paths[i] ? [paths[i]!] : [],
+  ));
   return works.map((w, i) => {
     const path = paths[i];
     if (!path) return withCover(w);
-    return withCover({ ...w, cover_url: signed.get(path) ?? null });
+    const url = w.status === 'published' && !workIsAdult(w.rating)
+      ? `/api/cover?work=${encodeURIComponent(w.id)}&v=${encodeURIComponent(path)}`
+      : signed.get(path) ?? null;
+    return withCover({ ...w, cover_url: url });
   });
 }
 
@@ -3571,9 +3578,22 @@ export const realApi: CoinReaderApi = {
       const path = `${auth.user.id}/${crypto.randomUUID()}.${ext}`;
       const { error: upErr } = await client.storage.from('covers').upload(path, blob, {
         contentType: blob.type || 'image/webp',
+        cacheControl: '86400',
         upsert: false,
       });
       if (upErr) throw toAppError(upErr, { scope: 'upload:cover' });
+      if (input.cover_thumb_blob) {
+        const thumbExt = input.cover_thumb_blob.type === 'image/webp' ? 'webp' : 'jpg';
+        const { error: thumbErr } = await client.storage.from('covers').upload(
+          `${path}.thumb.${thumbExt}`,
+          input.cover_thumb_blob,
+          { contentType: input.cover_thumb_blob.type, cacheControl: '86400', upsert: false },
+        );
+        if (thumbErr) {
+          await client.storage.from('covers').remove([path]);
+          throw toAppError(thumbErr, { scope: 'upload:cover-thumb' });
+        }
+      }
       cover_path = path;
     }
 

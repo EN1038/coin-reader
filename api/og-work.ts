@@ -21,6 +21,7 @@ type WorkRow = {
   synopsis: string | null;
   short_synopsis: string | null;
   cover_path: string | null;
+  rating: string;
   status: string;
 };
 
@@ -62,7 +63,7 @@ async function fetchWorkBySlug(cfg: { url: string; key: string }, slug: string):
     ? `or=(slug.eq.${encodeURIComponent(slug)},id.eq.${encodeURIComponent(slug)})`
     : `slug=eq.${encodeURIComponent(slug)}`;
   const res = await fetch(
-    `${cfg.url}/rest/v1/works?${filter}&status=eq.published&select=id,slug,title,synopsis,short_synopsis,cover_path,status&limit=1`,
+    `${cfg.url}/rest/v1/works?${filter}&status=eq.published&select=id,slug,title,synopsis,short_synopsis,cover_path,rating,status&limit=1`,
     {
       headers: {
         apikey: cfg.key,
@@ -78,7 +79,7 @@ async function fetchWorkBySlug(cfg: { url: string; key: string }, slug: string):
 
 async function fetchWorkById(cfg: { url: string; key: string }, id: string): Promise<WorkRow | null> {
   const res = await fetch(
-    `${cfg.url}/rest/v1/works?id=eq.${encodeURIComponent(id)}&status=eq.published&select=id,slug,title,synopsis,short_synopsis,cover_path,status&limit=1`,
+    `${cfg.url}/rest/v1/works?id=eq.${encodeURIComponent(id)}&status=eq.published&select=id,slug,title,synopsis,short_synopsis,cover_path,rating,status&limit=1`,
     {
       headers: {
         apikey: cfg.key,
@@ -177,7 +178,9 @@ export default async function handler(request: Request): Promise<Response> {
         title = work.title?.trim() || PRODUCT_NAME;
         const syn = (work.short_synopsis || work.synopsis || '').trim();
         description = syn ? truncate(syn) : defaultDesc;
-        if (work.cover_path) {
+        if (work.cover_path && work.rating !== '18+') {
+          image = absoluteUrl(origin, `/api/cover?work=${encodeURIComponent(work.id)}&v=${encodeURIComponent(work.cover_path)}`);
+        } else if (work.cover_path) {
           const signed = await signCoverUrl(cfg, work.cover_path);
           if (signed) image = signed;
         }
