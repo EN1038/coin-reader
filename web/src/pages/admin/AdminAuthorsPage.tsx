@@ -8,7 +8,7 @@ import {
   type DateRangeValue,
 } from '../../components/DateRangePicker';
 import { PillMenu } from '../../components/PillMenu';
-import { IconX } from '../../components/icons';
+import { IconBack, IconChevronRight, IconX } from '../../components/icons';
 import { SearchInput, TextInput } from '../../components/TextInput';
 import { api } from '../../lib/supabase';
 import type { AuthorRecord, AuthorStatus } from '../../lib/types';
@@ -18,6 +18,8 @@ import { PageLoading } from '../../components/PageLoading';
 import { notifyError, notifyCode } from '../../lib/errors';
 
 type AuthorFilter = 'all' | AuthorStatus;
+
+const PAGE_SIZE = 10;
 
 const AUTHOR_STATUS_OPTIONS: { value: AuthorFilter; label: string }[] = [
   { value: 'all', label: 'ทุกสถานะ' },
@@ -50,6 +52,7 @@ export function AdminAuthorsPage() {
   const [status, setStatus] = useState<AuthorFilter>('all');
   const [q, setQ] = useState('');
   const [createdRange, setCreatedRange] = useState<DateRangeValue>({ from: null, to: null });
+  const [page, setPage] = useState(0);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
 
@@ -80,6 +83,14 @@ export function AdminAuthorsPage() {
         .includes(hay);
     });
   }, [list, status, q, createdRange]);
+
+  const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const safePage = Math.min(page, pages - 1);
+  const pageRows = filtered.slice(safePage * PAGE_SIZE, safePage * PAGE_SIZE + PAGE_SIZE);
+
+  useEffect(() => {
+    setPage(0);
+  }, [status, q, createdRange]);
 
   async function approve(id: string) {
     setBusy(true);
@@ -191,31 +202,35 @@ export function AdminAuthorsPage() {
           <PillMenu
             value={status}
             options={AUTHOR_STATUS_OPTIONS}
-            onChange={setStatus}
+            onChange={(v) => { setStatus(v); setPage(0); }}
             ariaLabel="กรองสถานะ Creator"
           />
           <DateRangePicker
             value={createdRange}
-            onChange={setCreatedRange}
+            onChange={(v) => { setCreatedRange(v); setPage(0); }}
             aria-label="กรองตามวันสมัคร"
           />
           {(createdRange.from || createdRange.to) && (
             <button
               type="button"
               className="btn btn-ghost btn-sm"
-              onClick={() => setCreatedRange({ from: null, to: null })}
+              onClick={() => { setCreatedRange({ from: null, to: null }); setPage(0); }}
               aria-label="ล้างช่วงวันที่"
             >
               <IconX size={14} />
               <span>ล้างวันที่</span>
             </button>
           )}
-          <span className="muted" style={{ fontSize: 12 }}>{filtered.length} รายการ</span>
+          <span className="muted" style={{ fontSize: 12 }}>
+            {filtered.length} รายการ
+            {filtered.length > PAGE_SIZE ? ` · หน้า ${safePage + 1}/${pages}` : ''}
+          </span>
         </div>
 
         {loading ? (
           <PageLoading variant="inline" label="กำลังโหลด Creator…" />
         ) : (
+          <>
           <div className="admin-table-scroll">
           <table className="admin-table">
             <thead>
@@ -228,7 +243,7 @@ export function AdminAuthorsPage() {
               </tr>
             </thead>
             <tbody>
-              {filtered.map((a) => (
+              {pageRows.map((a) => (
                 <tr key={a.id}>
                   <td>
                     <button
@@ -285,7 +300,7 @@ export function AdminAuthorsPage() {
                   </td>
                 </tr>
               ))}
-              {!filtered.length && (
+              {!pageRows.length && (
                 <tr>
                   <td colSpan={5} className="muted" style={{ textAlign: 'center', padding: 24 }}>
                     ยังไม่มีใบสมัคร
@@ -295,6 +310,34 @@ export function AdminAuthorsPage() {
             </tbody>
           </table>
           </div>
+          {filtered.length > PAGE_SIZE && (
+            <div className="row-between" style={{ marginTop: 12, gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+              <span className="muted" style={{ fontSize: 13 }}>
+                ทั้งหมด {filtered.length} รายการ · หน้า {safePage + 1} / {pages}
+              </span>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  disabled={safePage <= 0}
+                  onClick={() => setPage(safePage - 1)}
+                >
+                  <IconBack size={16} />
+                  <span>ก่อนหน้า</span>
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  disabled={safePage + 1 >= pages}
+                  onClick={() => setPage(safePage + 1)}
+                >
+                  <span>ถัดไป</span>
+                  <IconChevronRight size={16} />
+                </button>
+              </div>
+            </div>
+          )}
+          </>
         )}
       </div>
 
