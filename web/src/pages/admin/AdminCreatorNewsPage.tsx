@@ -3,7 +3,7 @@ import { AdminPageHeader } from '../../components/AdminModal';
 import { Select } from '../../components/Select';
 import { Switch } from '../../components/Switch';
 import { toast } from '../../components/Toast';
-import { IconChevronDown, IconChevronUp, IconPlus, IconTrash } from '../../components/icons';
+import { IconChevronDown, IconChevronUp, IconPencil, IconPlus, IconTrash } from '../../components/icons';
 import {
   audienceLabel,
   creatorAnnouncementImageUrl,
@@ -292,20 +292,32 @@ export function AdminCreatorNewsPage() {
         <div className="creator-news-admin-list">
           {rows.map((row) => (
             <article key={row.id} className="card creator-news-admin-row">
-              {row.image_paths[0] && <img src={creatorAnnouncementImageUrl(row.image_paths[0])} alt="" />}
-              <div>
-                <span className={row.is_published ? 'creator-news-status on' : 'creator-news-status'}>
-                  {row.is_published ? 'เผยแพร่แล้ว' : 'ฉบับร่าง'} · {audienceLabel(row.audience)}
-                </span>
-                <h2>{row.title}</h2>
-                <p>{row.body}</p>
-                <small>
-                  {new Date(row.published_at || row.created_at).toLocaleString('th-TH')} · {row.image_paths.length} รูป
-                </small>
-              </div>
+              <button
+                type="button"
+                className="creator-news-admin-hit"
+                onClick={() => openEdit(row)}
+                aria-label={`แก้ไขประกาศ ${row.title}`}
+              >
+                {row.image_paths[0] && (
+                  <img src={creatorAnnouncementImageUrl(row.image_paths[0])} alt="" />
+                )}
+                <div className="creator-news-admin-copy">
+                  <span className={row.is_published ? 'creator-news-status on' : 'creator-news-status'}>
+                    {row.is_published ? 'เผยแพร่แล้ว' : 'ฉบับร่าง'} · {audienceLabel(row.audience)}
+                  </span>
+                  <h2>{row.title}</h2>
+                  <p>{row.body}</p>
+                  <small>
+                    {new Date(row.published_at || row.created_at).toLocaleString('th-TH')} · {row.image_paths.length} รูป
+                    {' · '}
+                    แตะเพื่อดู/แก้ไขข้อความเต็ม
+                  </small>
+                </div>
+              </button>
               <div className="creator-news-row-actions">
                 <button type="button" className="btn btn-ghost btn-sm" onClick={() => openEdit(row)}>
-                  แก้ไข
+                  <IconPencil size={16} />
+                  <span>แก้ไข</span>
                 </button>
                 <button
                   type="button"
@@ -315,7 +327,8 @@ export function AdminCreatorNewsPage() {
                     void remove(row.id);
                   }}
                 >
-                  ลบ
+                  <IconTrash size={16} />
+                  <span>ลบ</span>
                 </button>
               </div>
             </article>
