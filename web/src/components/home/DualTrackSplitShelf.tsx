@@ -306,18 +306,18 @@ export function DualTrackSplitShelf({
   return (
     <section className="hv7-split" aria-label="ชั้นวางหนังสือแนะนำ">
       <ShelfTrack
-        title="Fan - Comic"
-        moreTo="/discover?origin=translation&sort=latest"
-        works={translated}
-        emptyLabel="กำลังเตรียม Fan-Comic ขึ้นชั้นนี้"
-      />
-      <ShelfTrack
         title="Original"
         moreTo="/discover?origin=original&sort=latest"
         works={canvas}
         grape
         emptyLabel="Original ยังไม่มีเรื่องบนชั้นนี้"
         emptyCta={{ to: '/writer/register', label: 'ส่งผลงาน Original เรื่องแรก' }}
+      />
+      <ShelfTrack
+        title="Fan - Comic"
+        moreTo="/discover?origin=translation&sort=latest"
+        works={translated}
+        emptyLabel="กำลังเตรียม Fan-Comic ขึ้นชั้นนี้"
       />
     </section>
   );
