@@ -192,7 +192,7 @@ export function WriterWorkForm({
       });
       const thumb = await optimizeImageFile(file, {
         maxEdge: 1600,
-        maxWidth: 400,
+        maxWidth: 360,
         maxBytes: 120_000,
         quality: 0.76,
       });

@@ -958,12 +958,12 @@ export const mockApi: CoinReaderApi = {
     return { transaction_id: tx, balance: next, gold: next, chapter_id: chapter.id };
   },
 
-  async listRecentUpdates(limit = 10) {
-    const works = [...mockDb.works]
-      .filter((w) => w.kind === 'manga')
+  async listRecentUpdates(limit = 10, works) {
+    const source = works ?? [...mockDb.works].filter((w) => w.kind === 'manga');
+    const selected = [...source]
       .sort((a, b) => b.latest_at.localeCompare(a.latest_at))
       .slice(0, limit);
-    return works.map((work) => {
+    return selected.map((work) => {
       const episodes = mockDb.chapters
         .filter((c) => c.work_id === work.id)
         .sort((a, b) => b.number - a.number)

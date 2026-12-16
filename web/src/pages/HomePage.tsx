@@ -105,6 +105,7 @@ export function HomePage() {
   useEffect(() => {
     let alive = true;
     setLoading(true);
+    setUpdatesLoading(true);
     void (async () => {
       const [worksRes, bannersRes] = await Promise.allSettled([
         api.listWorks({ kind: 'manga' }),
@@ -115,6 +116,18 @@ export function HomePage() {
       const all = worksRes.status === 'fulfilled' ? worksRes.value : [];
       setWorks(all);
       setBanners(bannersRes.status === 'fulfilled' ? bannersRes.value : []);
+
+      // Reuse the same catalog/cover URLs — do not listWorks+sign again for updates.
+      void api.listRecentUpdates(UPDATES_FETCH, all)
+        .then((rows) => {
+          if (alive) setUpdates(rows);
+        })
+        .catch(() => {
+          if (alive) setUpdates([]);
+        })
+        .finally(() => {
+          if (alive) setUpdatesLoading(false);
+        });
 
       if (!user) {
         setContinueItems([]);
@@ -133,24 +146,6 @@ export function HomePage() {
       alive = false;
     };
   }, [user, adultRevision]);
-
-  useEffect(() => {
-    let alive = true;
-    setUpdatesLoading(true);
-    api.listRecentUpdates(UPDATES_FETCH)
-      .then((rows) => {
-        if (alive) setUpdates(rows);
-      })
-      .catch(() => {
-        if (alive) setUpdates([]);
-      })
-      .finally(() => {
-        if (alive) setUpdatesLoading(false);
-      });
-    return () => {
-      alive = false;
-    };
-  }, [adultRevision]);
 
   useEffect(() => {
     const root = document.querySelector('.home-v7');
