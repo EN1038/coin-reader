@@ -14,6 +14,7 @@ import { toast } from '../components/Toast';
 import { UserAvatar } from '../components/UserAvatar';
 import { episodeState, isFreeEpisode } from '../lib/access';
 import { formatCount, kindLabel, relativeTime, statusLabel } from '../lib/format';
+import { contentStatusLabel } from '../lib/mock/store';
 import { sanitizeRichHtml } from '../lib/richText';
 import {
   IconBook,
@@ -579,20 +580,24 @@ export function SeriesPage() {
           <div className="cm-detail-ep-list">
             {chapters.map((c) => {
               const state = episodeState(work, c, { unlocked: purchased[c.id], following: inShelf });
+              const previewStatus = c.status && c.status !== 'published' ? contentStatusLabel(c.status) : null;
               return (
                 <button key={c.id} type="button" className={`cm-detail-ep ${state}`} onClick={() => openChapter(c)}>
                   <span className="ep-main">
                     <span className="ep-no">ตอนที่ {c.number}</span>
                     <span className="ep-title">{c.title}</span>
-                    <span className="ep-time">{relativeTime(c.published_at)}</span>
+                    <span className="ep-time">
+                      {previewStatus ? `ตัวอย่างแอดมิน · ${previewStatus}` : relativeTime(c.published_at)}
+                    </span>
                   </span>
                   <span className="ep-state">
-                    {state === 'free' && 'ฟรี'}
-                    {state === 'unlocked' && (c.follow_free && !purchased[c.id] ? 'อ่านฟรีเพราะติดตาม' : 'ปลดแล้ว')}
-                    {state === 'follow' && (
+                    {previewStatus ? previewStatus : null}
+                    {!previewStatus && state === 'free' && 'ฟรี'}
+                    {!previewStatus && state === 'unlocked' && (c.follow_free && !purchased[c.id] ? 'อ่านฟรีเพราะติดตาม' : 'ปลดแล้ว')}
+                    {!previewStatus && state === 'follow' && (
                       <span>ติดตามเพื่ออ่านฟรี<br />หรือ <CoinAmount value={c.coin_price} currency="gold" size={12} /></span>
                     )}
-                    {state === 'locked' && <CoinAmount value={c.coin_price} currency="gold" />}
+                    {!previewStatus && state === 'locked' && <CoinAmount value={c.coin_price} currency="gold" />}
                   </span>
                 </button>
               );
