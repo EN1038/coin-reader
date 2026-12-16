@@ -1341,13 +1341,14 @@ export const realApi: CoinReaderApi = {
   },
 
   async listChapters(workId) {
-    const { data, error } = await sb()
-      .from('chapters')
-      .select('*')
-      .eq('work_id', workId)
-      .eq('status', 'published')
-      .lte('publish_at', new Date().toISOString())
-      .order('number');
+    // Admins may preview drafts / suspended / scheduled episodes; RLS already allows it.
+    // Everyone else only sees released published chapters.
+    const admin = await this.isAdmin().catch(() => false);
+    let q = sb().from('chapters').select('*').eq('work_id', workId).order('number');
+    if (!admin) {
+      q = q.eq('status', 'published').lte('publish_at', new Date().toISOString());
+    }
+    const { data, error } = await q;
     if (error) throw toAppError(error, { scope: 'listChapters' });
     return (data as Record<string, unknown>[] ?? []).map(mapChapter);
   },

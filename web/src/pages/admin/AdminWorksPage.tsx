@@ -24,6 +24,7 @@ type WorkRow = {
   id: string;
   title: string;
   slug: string;
+  kind: 'manga' | 'novel';
   original_title?: string;
   category: string;
   age_rating: string;
@@ -32,6 +33,12 @@ type WorkRow = {
   updated_at: string;
   chapter_count: number;
 };
+
+function adminReadPath(work: Pick<WorkRow, 'id' | 'kind'>, chapterId: string) {
+  return work.kind === 'manga'
+    ? `/read/manga/${work.id}/${chapterId}`
+    : `/read/novel/${work.id}/${chapterId}`;
+}
 
 const STATUS_OPTIONS: { value: FilterStatus; label: string }[] = [
   { value: 'all', label: 'ทุกสถานะ' },
@@ -68,6 +75,7 @@ export function AdminWorksPage() {
           id: w.id,
           title: w.title,
           slug: w.slug,
+          kind: w.kind === 'manga' ? 'manga' : 'novel',
           original_title: w.original_title,
           category: w.category || '',
           age_rating: w.age_rating,
@@ -362,6 +370,14 @@ export function AdminWorksPage() {
                         <Badge kind={contentStatusBadgeKind(c.status)}>
                           {contentStatusLabel(c.status)}
                         </Badge>
+                        <Link
+                          className="btn btn-ghost btn-sm"
+                          to={adminReadPath(selected, c.id)}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          เปิดอ่าน
+                        </Link>
                       </div>
                     ))}
                 </div>
@@ -375,7 +391,7 @@ export function AdminWorksPage() {
               </Link>
               {selected.status !== 'published' && (
                 <span className="muted" style={{ fontSize: 12, alignSelf: 'center' }}>
-                  (ถ้ายังไม่เผยแพร่ ผู้อ่านทั่วไปอาจเปิดไม่เห็น)
+                  (แอดมินดูตัวอย่างได้ · ผู้อ่านทั่วไปยังไม่เห็น)
                 </span>
               )}
               {selected.status === 'pending_review' && (
