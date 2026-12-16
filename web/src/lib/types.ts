@@ -109,7 +109,7 @@ export interface AuthorRecord {
   reject_reason?: string;
 }
 
-/** original = Original ต้นฉบับ · translation = งานแปล */
+/** The legacy `translation` database value identifies the Fan-Comic shelf. */
 export type WorkOrigin = 'original' | 'translation';
 
 /** Writer-owned work (draft-first on real path) */

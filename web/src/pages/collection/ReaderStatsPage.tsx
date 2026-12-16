@@ -148,7 +148,7 @@ export function ReaderStatsPage() {
               <div style={{ fontSize: 28, marginTop: 8 }}>{Number(stats?.novel_chapters ?? 0)}</div>
             </div>
             <div className="card pad">
-              <strong>Translation</strong>
+              <strong>Fan-Comic</strong>
               <div style={{ fontSize: 28, marginTop: 8 }}>{Number(stats?.translation_works ?? 0)}</div>
             </div>
             <div className="card pad">

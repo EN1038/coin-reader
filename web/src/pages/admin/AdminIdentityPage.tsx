@@ -27,7 +27,7 @@ const MATCH_KINDS = [
 ];
 const MATCH_VALUES: Record<string, Array<{ value: string; label: string }>> = {
   content_type: [{ value: 'novel', label: 'novel' }, { value: 'manga', label: 'manga' }],
-  work_origin: [{ value: 'original', label: 'original' }, { value: 'translation', label: 'translation' }],
+  work_origin: [{ value: 'original', label: 'Original' }, { value: 'translation', label: 'Fan-Comic' }],
 };
 
 const CARD_KINDS = ['default', 'fantasy', 'romance', 'action', 'seasonal', 'creator', 'special'].map((k) => ({ value: k, label: k }));

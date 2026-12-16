@@ -48,7 +48,7 @@ export function WriterCollectionStatsPage() {
             <div className="card pad"><strong>ผู้สนับสนุนซ้ำ</strong><div style={{ fontSize: 28 }}>{Number(stats.repeat_supporters ?? 0)}</div></div>
             <div className="card pad"><strong>Manga</strong><div style={{ fontSize: 28 }}>{Number(stats.manga_works ?? 0)}</div></div>
             <div className="card pad"><strong>Novel</strong><div style={{ fontSize: 28 }}>{Number(stats.novel_works ?? 0)}</div></div>
-            <div className="card pad"><strong>Translation</strong><div style={{ fontSize: 28 }}>{Number(stats.translation_works ?? 0)}</div></div>
+            <div className="card pad"><strong>Fan-Comic</strong><div style={{ fontSize: 28 }}>{Number(stats.translation_works ?? 0)}</div></div>
             <div className="card pad"><strong>Original / Canvas</strong><div style={{ fontSize: 28 }}>{Number(stats.original_canvas_works ?? 0)}</div></div>
             <div className="card pad"><strong>ความสำเร็จ</strong><div style={{ fontSize: 28 }}>{Number(stats.achievements_unlocked ?? 0)}</div></div>
           </div>

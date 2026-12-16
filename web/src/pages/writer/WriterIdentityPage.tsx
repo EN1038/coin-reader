@@ -12,7 +12,7 @@ const TYPE_TH: Record<string, string> = {
   novel: 'นิยาย',
   manga: 'มังงะ',
   comic: 'คอมิก',
-  translation: 'งานแปล',
+  translation: 'Fan-Comic',
   original: 'ผลงานต้นฉบับ',
 };
 
