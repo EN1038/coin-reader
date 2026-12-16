@@ -252,6 +252,8 @@ export interface WriterChapterPage {
   page_number: number;
   storage_path: string;
   preview_url?: string | null;
+  width?: number | null;
+  height?: number | null;
 }
 
 export interface WriterChapter {
@@ -289,7 +291,10 @@ export interface SaveWriterChapterInput {
    * Ordered page slots for manga. Each entry is either an existing storage path
    * or a new blob to upload. Omitting keeps pages unchanged when keep_pages is true.
    */
-  page_slots?: Array<{ storage_path: string } | { blob: Blob }>;
+  page_slots?: Array<
+    | { storage_path: string; width?: number | null; height?: number | null }
+    | { blob: Blob; width?: number | null; height?: number | null }
+  >;
   /** Keep existing pages when editing without re-upload or reorder */
   keep_pages?: boolean;
   publish_mode?: PublishMode;
@@ -842,6 +847,9 @@ export interface MangaPageUrl {
   url: string;
   expires_in: number;
   watermarked: boolean;
+  /** Natural pixel size from chapter_pages when known (null for legacy rows). */
+  width?: number | null;
+  height?: number | null;
 }
 
 export interface SeriesUpdate {
