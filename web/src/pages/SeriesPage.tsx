@@ -430,7 +430,7 @@ export function SeriesPage() {
               <img className="cm-detail-creator-bg" src={creatorBanner} alt="" aria-hidden />
             ) : null}
             <Link
-              to={`/authors/${work.author_id}`}
+              to={creator?.user_id ? `/u/${creator.user_id}` : `/authors/${work.author_id}`}
               className="cm-detail-creator-hit"
               aria-label={`โปรไฟล์ Creator ${creatorName}`}
             />
