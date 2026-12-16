@@ -3,6 +3,7 @@ import { AdminPageHeader } from '../../components/AdminModal';
 import { Select } from '../../components/Select';
 import { Switch } from '../../components/Switch';
 import { toast } from '../../components/Toast';
+import { IconChevronDown, IconChevronUp, IconPlus, IconTrash } from '../../components/icons';
 import {
   audienceLabel,
   creatorAnnouncementImageUrl,
@@ -67,6 +68,12 @@ export function AdminCreatorNewsPage() {
     setPreviews(urls);
     return () => urls.forEach((url) => URL.revokeObjectURL(url));
   }, [files]);
+
+  useEffect(() => {
+    if (!editing) return;
+    const el = document.querySelector('.creator-news-editor');
+    el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [editing]);
 
   function openNew() {
     setForm(blank());
@@ -153,7 +160,8 @@ export function AdminCreatorNewsPage() {
         desc="สร้างประกาศแบบ popup — เลือกส่งให้นักอ่าน Creator หรือทั้งสองกลุ่ม"
         action={
           <button type="button" className="btn btn-primary" onClick={openNew}>
-            + สร้างประกาศ
+            <IconPlus size={18} />
+            <span>สร้างประกาศ</span>
           </button>
         }
       />
@@ -227,10 +235,10 @@ export function AdminCreatorNewsPage() {
                   <img src={creatorAnnouncementImageUrl(path)} alt={`รูปที่ ${index + 1}`} />
                   <div>
                     <button type="button" onClick={() => moveImage(index, -1)} aria-label="เลื่อนรูปขึ้น">
-                      ↑
+                      <IconChevronUp size={16} />
                     </button>
                     <button type="button" onClick={() => moveImage(index, 1)} aria-label="เลื่อนรูปลง">
-                      ↓
+                      <IconChevronDown size={16} />
                     </button>
                     <button
                       type="button"
@@ -240,8 +248,9 @@ export function AdminCreatorNewsPage() {
                           image_paths: f.image_paths.filter((_, i) => i !== index),
                         }))
                       }
+                      aria-label="ลบรูป"
                     >
-                      ลบ
+                      <IconTrash size={16} />
                     </button>
                   </div>
                 </div>
