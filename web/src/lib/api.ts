@@ -206,7 +206,8 @@ export interface CoinReaderApi {
   }): Promise<AutoUnlockState>;
   /** Server-side auto unlock of one chapter. expected_price = price the reader saw. */
   autoUnlockChapter(input: { chapter_id: string; expected_price: number }): Promise<UnlockResult>;
-  listRecentUpdates(limit?: number): Promise<SeriesUpdate[]>;
+  /** Pass works already loaded on Home to skip a second catalog/cover hydrate. */
+  listRecentUpdates(limit?: number, works?: Work[]): Promise<SeriesUpdate[]>;
   checkInCalendar(): Promise<CheckInCalendar>;
   claimCheckIn(): Promise<CheckInClaim>;
   listComments(chapterId: string): Promise<ReaderComment[]>;

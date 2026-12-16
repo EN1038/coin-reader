@@ -41,6 +41,13 @@ import {
   TransientAuthError,
 } from '../authSession';
 import { filterVisibleNotifications } from '../notifications';
+import {
+  coverSignInflightKey,
+  getCoverSignInflight,
+  readCoverSignCache,
+  setCoverSignInflight,
+  writeCoverSignCache,
+} from '../coverSignCache';
 
 function actionLabelTh(action: string): string {
   const map: Record<string, string> = {
@@ -180,8 +187,9 @@ function mapHeroBannerRow(row: Record<string, unknown>): HeroBanner {
   };
 }
 
-const COVER_SIGN_TTL = 60 * 60; // 1 hour — refresh on each fetch; never persist
+const COVER_SIGN_TTL = 60 * 60; // 1 hour — reused via coverSignCache until near expiry
 const COLLECTION_SIGN_TTL = 60 * 30;
+const LIST_WORKS_TTL_MS = 45_000;
 /** สลิปเติมเงิน: ตรงกับ bucket topup-slips (5 MiB, jpeg/png/webp) */
 const TOPUP_SLIP_MAX_BYTES = 5 * 1024 * 1024;
 const TOPUP_SLIP_EXT: Record<string, string> = {
@@ -199,17 +207,61 @@ function coverPathOf(row: Record<string, unknown>): string | null {
   return path || null;
 }
 
-/** Sign cover_path for display. Path is source of truth — ignore stale DB signed URLs. */
+/** Sign cover_path for display. Reuse tokens until near expiry so CDN can HIT. */
 async function signCoverPaths(paths: string[]): Promise<Map<string, string>> {
   const unique = [...new Set(paths.map((p) => p.trim()).filter(Boolean))];
   const out = new Map<string, string>();
   if (!unique.length) return out;
-  const { data, error } = await sb().storage.from('covers').createSignedUrls(unique, COVER_SIGN_TTL);
-  if (error || !data) return out;
-  for (const row of data) {
-    if (row.path && row.signedUrl && !row.error) out.set(row.path, row.signedUrl);
+
+  const cached = readCoverSignCache();
+  const missing: string[] = [];
+  for (const path of unique) {
+    const hit = cached.get(path);
+    if (hit) out.set(path, hit.url);
+    else missing.push(path);
   }
+  if (!missing.length) return out;
+
+  const key = coverSignInflightKey(missing);
+  const existing = getCoverSignInflight(key);
+  const signPromise = existing ?? (async () => {
+    const signed = new Map<string, string>();
+    const { data, error } = await sb().storage.from('covers').createSignedUrls(missing, COVER_SIGN_TTL);
+    if (error || !data) return signed;
+    const expiresAt = Date.now() + COVER_SIGN_TTL * 1000;
+    const toStore: Array<[string, { url: string; expiresAt: number }]> = [];
+    for (const row of data) {
+      if (row.path && row.signedUrl && !row.error) {
+        signed.set(row.path, row.signedUrl);
+        toStore.push([row.path, { url: row.signedUrl, expiresAt }]);
+      }
+    }
+    if (toStore.length) writeCoverSignCache(toStore);
+    return signed;
+  })();
+  if (!existing) setCoverSignInflight(key, signPromise);
+
+  const signed = await signPromise;
+  for (const [path, url] of signed) out.set(path, url);
   return out;
+}
+
+type ListWorksCacheEntry = { at: number; value: Work[] };
+const listWorksCache = new Map<string, ListWorksCacheEntry>();
+const listWorksInflight = new Map<string, Promise<Work[]>>();
+
+function listWorksCacheKey(params: Parameters<CoinReaderApi['listWorks']>[0]): string {
+  return JSON.stringify({
+    kind: params?.kind ?? null,
+    category: params?.category ?? null,
+    q: params?.q ?? null,
+    featured: params?.featured ?? null,
+    popular: params?.popular ?? null,
+    isNew: params?.isNew ?? null,
+    status: params?.status ?? null,
+    sort: params?.sort ?? null,
+    adult: getShowAdultCatalog(),
+  });
 }
 
 async function hydrateWorkCover(work: Work, coverPath: string | null): Promise<Work> {
@@ -1272,55 +1324,72 @@ export const realApi: CoinReaderApi = {
   },
 
   async listWorks(params) {
-    try {
-      // Published works appear even before their first episode is released.
-      // The public view supplies counts and dates for released episodes only.
-      let q = sb().from('public_catalog_works').select('*').eq('status', 'published');
-      if (params?.kind) q = q.eq('kind', params.kind);
-      if (params?.category && params.category !== 'ทั้งหมด') q = q.eq('category', params.category);
-      if (params?.q) q = q.ilike('title', `%${params.q}%`);
-      if (params?.featured) q = q.eq('featured', true);
-      if (params?.popular) q = q.eq('popular', true);
-      if (params?.isNew) q = q.eq('is_new', true);
-      const { data, error } = await q;
-      if (error) throw toAppError(error, { scope: 'listWorks' });
-      const rows = (data as Record<string, unknown>[] ?? []);
-      let list = rows.map((row) => mapWork({
-        ...row,
-        chapter_count: row.public_chapter_count,
-        latest_at: row.public_latest_at,
-      }));
-      if (params?.status) list = list.filter((w) => w.status === params.status);
-      switch (params?.sort) {
-        case 'views':
-        case 'daily':
-        case 'weekly':
-        case 'monthly':
-          // Popularity boards: sort by lifetime chapter-read views (period tabs share
-          // the same counter until day/week/month view windows exist).
-          list = list.sort(
-            (a, b) => b.views - a.views || +new Date(b.latest_at) - +new Date(a.latest_at),
-          );
-          break;
-        case 'rating':
-          list = list.sort((a, b) => b.score - a.score);
-          break;
-        case 'new':
-          list = list.sort((a, b) => +new Date(b.latest_at) - +new Date(a.latest_at));
-          break;
-        case 'updated':
-        default:
-          list = list.sort((a, b) => +new Date(b.latest_at) - +new Date(a.latest_at));
+    const key = listWorksCacheKey(params);
+    const cached = listWorksCache.get(key);
+    if (cached && Date.now() - cached.at < LIST_WORKS_TTL_MS) return cached.value;
+
+    const pending = listWorksInflight.get(key);
+    if (pending) return pending;
+
+    const run = (async () => {
+      try {
+        // Published works appear even before their first episode is released.
+        // The public view supplies counts and dates for released episodes only.
+        let q = sb().from('public_catalog_works').select('*').eq('status', 'published');
+        if (params?.kind) q = q.eq('kind', params.kind);
+        if (params?.category && params.category !== 'ทั้งหมด') q = q.eq('category', params.category);
+        if (params?.q) q = q.ilike('title', `%${params.q}%`);
+        if (params?.featured) q = q.eq('featured', true);
+        if (params?.popular) q = q.eq('popular', true);
+        if (params?.isNew) q = q.eq('is_new', true);
+        const { data, error } = await q;
+        if (error) throw toAppError(error, { scope: 'listWorks' });
+        const rows = (data as Record<string, unknown>[] ?? []);
+        let list = rows.map((row) => mapWork({
+          ...row,
+          chapter_count: row.public_chapter_count,
+          latest_at: row.public_latest_at,
+        }));
+        if (params?.status) list = list.filter((w) => w.status === params.status);
+        switch (params?.sort) {
+          case 'views':
+          case 'daily':
+          case 'weekly':
+          case 'monthly':
+            // Popularity boards: sort by lifetime chapter-read views (period tabs share
+            // the same counter until day/week/month view windows exist).
+            list = list.sort(
+              (a, b) => b.views - a.views || +new Date(b.latest_at) - +new Date(a.latest_at),
+            );
+            break;
+          case 'rating':
+            list = list.sort((a, b) => b.score - a.score);
+            break;
+          case 'new':
+            list = list.sort((a, b) => +new Date(b.latest_at) - +new Date(a.latest_at));
+            break;
+          case 'updated':
+          default:
+            list = list.sort((a, b) => +new Date(b.latest_at) - +new Date(a.latest_at));
+        }
+        const pathById = new Map(rows.map((r) => [String(r.id), coverPathOf(r)]));
+        const withCovers = await hydrateWorkCovers(list, list.map((w) => pathById.get(w.id) ?? null));
+        const withAvatars = await hydrateWorkAuthorAvatars(withCovers);
+        const result = getShowAdultCatalog()
+          ? withAvatars
+          : withAvatars.filter((w) => !workIsAdult(w.rating));
+        listWorksCache.set(key, { at: Date.now(), value: result });
+        return result;
+      } catch (e) {
+        if (e instanceof ApiError) throw e;
+        throw toAppError(e, { scope: 'listWorks' });
+      } finally {
+        listWorksInflight.delete(key);
       }
-      const pathById = new Map(rows.map((r) => [String(r.id), coverPathOf(r)]));
-      const withCovers = await hydrateWorkCovers(list, list.map((w) => pathById.get(w.id) ?? null));
-      const withAvatars = await hydrateWorkAuthorAvatars(withCovers);
-      if (getShowAdultCatalog()) return withAvatars;
-      return withAvatars.filter((w) => !workIsAdult(w.rating));
-    } catch (e) {
-      if (e instanceof ApiError) throw e;
-      throw toAppError(e, { scope: 'listWorks' });
-    }
+    })();
+
+    listWorksInflight.set(key, run);
+    return run;
   },
 
   async getWorkBySlug(slug) {
@@ -2437,10 +2506,15 @@ export const realApi: CoinReaderApi = {
     } satisfies UnlockResult;
   },
 
-  async listRecentUpdates(limit = 8) {
-    const works = (await this.listWorks({ kind: 'manga', sort: 'updated' })).slice(0, limit);
+  async listRecentUpdates(limit = 8, works?: Work[]) {
+    // Prefer caller-supplied catalog (Home already loaded it) to avoid a second sign/catalog pass.
+    const source = works ?? await this.listWorks({ kind: 'manga', sort: 'updated' });
+    const selected = (works
+      ? [...source].sort((a, b) => +new Date(b.latest_at) - +new Date(a.latest_at))
+      : source
+    ).slice(0, limit);
     const out = [];
-    for (const work of works) {
+    for (const work of selected) {
       const chapters = await this.listChapters(work.id);
       const episodes = [...chapters]
         .sort((a, b) => b.number - a.number)
@@ -3578,7 +3652,7 @@ export const realApi: CoinReaderApi = {
       const path = `${auth.user.id}/${crypto.randomUUID()}.${ext}`;
       const { error: upErr } = await client.storage.from('covers').upload(path, blob, {
         contentType: blob.type || 'image/webp',
-        cacheControl: '86400',
+        cacheControl: '31536000',
         upsert: false,
       });
       if (upErr) throw toAppError(upErr, { scope: 'upload:cover' });
@@ -3587,7 +3661,7 @@ export const realApi: CoinReaderApi = {
         const { error: thumbErr } = await client.storage.from('covers').upload(
           `${path}.thumb.${thumbExt}`,
           input.cover_thumb_blob,
-          { contentType: input.cover_thumb_blob.type, cacheControl: '86400', upsert: false },
+          { contentType: input.cover_thumb_blob.type, cacheControl: '31536000', upsert: false },
         );
         if (thumbErr) {
           await client.storage.from('covers').remove([path]);
@@ -3796,6 +3870,7 @@ export const realApi: CoinReaderApi = {
         const path = `${auth.user.id}/${chapterId}/${stamp}_${String(i + 1).padStart(4, '0')}.${ext}`;
         const { error: upErr } = await client.storage.from('manga-pages').upload(path, blob, {
           contentType: blob.type || 'image/webp',
+          cacheControl: '31536000',
           upsert: true,
         });
         if (upErr) throw toAppError(upErr, { scope: 'upload:page' });
