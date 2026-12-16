@@ -25,6 +25,7 @@ type WorkRow = {
   title: string;
   slug: string;
   kind: 'manga' | 'novel';
+  cover_url?: string | null;
   original_title?: string;
   category: string;
   age_rating: string;
@@ -76,6 +77,7 @@ export function AdminWorksPage() {
           title: w.title,
           slug: w.slug,
           kind: w.kind === 'manga' ? 'manga' : 'novel',
+          cover_url: w.cover_url ?? null,
           original_title: w.original_title,
           category: w.category || '',
           age_rating: w.age_rating,
