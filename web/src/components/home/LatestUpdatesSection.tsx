@@ -103,7 +103,7 @@ export function LatestUpdatesSection({
                       <OriginTag origin={row.work.origin} />
                     </span>
                     <strong className="upd-title">{row.work.title}</strong>
-                    <CategoryPills category={row.work.category} />
+                    <CategoryPills category={row.work.category} rating={row.work.rating} />
                     <span className="upd-author muted">{row.work.author_name || '—'}</span>
                     <span className="upd-chapter">{chapterLabel}</span>
                     <span className="upd-foot">

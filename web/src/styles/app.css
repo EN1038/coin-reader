@@ -4684,11 +4684,12 @@ html[data-theme="dark"] .cat-pill{
   background:color-mix(in srgb, var(--primary) 18%, transparent);
   border-color:color-mix(in srgb, var(--primary) 32%, transparent);
 }
-.cat-pill--adult,
-html[data-theme="dark"] .cat-pill--adult{
-  color:var(--danger);
-  background:color-mix(in srgb, var(--danger) 14%, transparent);
-  border-color:color-mix(in srgb, var(--danger) 35%, transparent);
+.cat-pill.cat-pill--adult,
+html[data-theme="dark"] .cat-pill.cat-pill--adult,
+[data-theme="dark"] .cat-pill.cat-pill--adult{
+  color:var(--danger) !important;
+  background:color-mix(in srgb, var(--danger) 16%, transparent) !important;
+  border-color:color-mix(in srgb, var(--danger) 40%, transparent) !important;
 }
 .cm-poster-author{
   font-size:12px;line-height:1.25;
