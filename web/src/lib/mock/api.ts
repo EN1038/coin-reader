@@ -1089,7 +1089,7 @@ export const mockApi: CoinReaderApi = {
       display_name: registry?.display_name ?? legacy!.display_name,
       bio: registry?.bio ?? null,
       avatar_url: user?.avatar_url ?? null,
-      banner_url: registry?.banner_url ?? null,
+      banner_url: user?.banner_url?.trim() || registry?.banner_url || null,
       user_id: registry?.user_id ?? null,
       portfolio_url: registry?.portfolio_url ?? null,
       profile_display_name: user?.display_name ?? registry?.display_name ?? legacy!.display_name,
