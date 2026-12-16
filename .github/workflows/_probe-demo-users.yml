@@ -1,0 +1,25 @@
+name: Probe demo users
+
+on:
+  workflow_dispatch:
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: supabase/package-lock.json
+      - name: Install pg
+        run: npm ci
+        working-directory: supabase
+      - name: Check demo accounts in Auth
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          NODE_PATH: ${{ github.workspace }}/supabase/node_modules
+        run: node ../web/scripts/_probe-demo-users-db.mjs
+        working-directory: supabase
