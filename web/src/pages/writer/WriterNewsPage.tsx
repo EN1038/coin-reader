@@ -18,7 +18,7 @@ export function WriterNewsPage() {
   useEffect(() => {
     if (gate || !author) return;
     let cancelled = false;
-    listCreatorAnnouncements().then((list) => { if (!cancelled) setRows(list); })
+    listCreatorAnnouncements({ audience: 'creator' }).then((list) => { if (!cancelled) setRows(list); })
       .catch(notifyError).finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [author, gate]);

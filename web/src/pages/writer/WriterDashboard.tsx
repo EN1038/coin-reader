@@ -1,7 +1,7 @@
 import { Link, useOutletContext } from 'react-router-dom';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { CoinAmount } from '../../components/CoinAmount';
-import { CreatorAnnouncementView } from '../../components/CreatorAnnouncementView';
+import { AnnouncementPopup } from '../../components/AnnouncementPopup';
 import {
   DateRangePicker,
   inDateRange,
@@ -21,10 +21,10 @@ import {
   IconX,
 } from '../../components/icons';
 import type { WriterFinanceInfo, WriterSaleRow, WriterSalesDayRow } from '../../lib/api';
+import { listCreatorAnnouncements, listReadCreatorAnnouncementIds, markCreatorAnnouncementRead, type CreatorAnnouncement } from '../../lib/creatorAnnouncements';
 import { relativeTime } from '../../lib/format';
 import { profilePathFor } from '../../lib/profileSlug';
 import { api } from '../../lib/supabase';
-import { listCreatorAnnouncements, listReadCreatorAnnouncementIds, markCreatorAnnouncementRead, type CreatorAnnouncement } from '../../lib/creatorAnnouncements';
 import type { AuthorRecord, WriterChapter, WriterWork } from '../../lib/types';
 import { useApp } from '../../context/AppContext';
 import { requireApprovedAuthor } from './WriterLayout';
@@ -289,7 +289,7 @@ export function WriterDashboard() {
   useEffect(() => {
     if (gate || !user) return;
     let cancelled = false;
-    Promise.all([listCreatorAnnouncements(), listReadCreatorAnnouncementIds(user.id)])
+    Promise.all([listCreatorAnnouncements({ audience: 'creator' }), listReadCreatorAnnouncementIds(user.id)])
       .then(([rows, read]) => { if (!cancelled) setUnreadNews(rows.filter((row) => !read.has(row.id))); })
       .catch(notifyError);
     return () => { cancelled = true; };
@@ -473,13 +473,14 @@ export function WriterDashboard() {
 
   return (
     <div className="writer-studio wd-dash">
-      {unreadNews[0] && <div className="creator-news-overlay" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) void closeNews(); }}>
-        <div className="creator-news-dialog" role="dialog" aria-modal="true" aria-label="ประกาศสำหรับ Creator" onKeyDown={(e) => { if (e.key === 'Escape') void closeNews(); }}>
-          <div className="creator-news-dialog-head"><span>ข่าวสารจาก Stock Comic</span><button type="button" autoFocus aria-label="ปิดประกาศ" onClick={() => { void closeNews(); }}>×</button></div>
-          <div className="creator-news-dialog-content"><CreatorAnnouncementView row={unreadNews[0]} /></div>
-          <div className="creator-news-dialog-foot"><Link to={`/writer/news?id=${unreadNews[0].id}`} onClick={() => { void closeNews(); }}>อ่านในหน้าข่าวสาร</Link><button type="button" className="btn btn-primary" onClick={() => { void closeNews(); }}>รับทราบ {unreadNews.length > 1 ? `(${unreadNews.length} ข่าว)` : ''}</button></div>
-        </div>
-      </div>}
+      {unreadNews[0] && (
+        <AnnouncementPopup
+          row={unreadNews[0]}
+          remaining={unreadNews.length}
+          archiveTo={`/writer/news?id=${unreadNews[0].id}`}
+          onClose={() => { void closeNews(); }}
+        />
+      )}
       <header className="writer-page-head">
         <div className="writer-page-head-copy wd-dash-title">
           <IconHome size={22} />

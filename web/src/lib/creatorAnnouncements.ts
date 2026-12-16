@@ -1,10 +1,13 @@
 import { getSupabase } from './supabase';
 
+export type AnnouncementAudience = 'creator' | 'reader' | 'both';
+
 export type CreatorAnnouncement = {
   id: string;
   title: string;
   body: string;
   image_paths: string[];
+  audience: AnnouncementAudience;
   is_published: boolean;
   published_at: string | null;
   created_at: string;
@@ -13,29 +16,73 @@ export type CreatorAnnouncement = {
 
 const TABLE = 'creator_announcements';
 const MOCK_KEY = 'stockcomic.creator-announcements.mock';
+const COLS = 'id,title,body,image_paths,audience,is_published,published_at,created_at,updated_at';
 
-function mockRows(): CreatorAnnouncement[] {
-  try { return JSON.parse(localStorage.getItem(MOCK_KEY) || '[]') as CreatorAnnouncement[]; }
-  catch { return []; }
+function normalizeAudience(raw: unknown): AnnouncementAudience {
+  return raw === 'reader' || raw === 'both' || raw === 'creator' ? raw : 'creator';
 }
 
-function saveMock(rows: CreatorAnnouncement[]) { localStorage.setItem(MOCK_KEY, JSON.stringify(rows)); }
+function normalizeRow(row: Record<string, unknown>): CreatorAnnouncement {
+  return {
+    id: String(row.id),
+    title: String(row.title ?? ''),
+    body: String(row.body ?? ''),
+    image_paths: Array.isArray(row.image_paths) ? row.image_paths.map(String) : [],
+    audience: normalizeAudience(row.audience),
+    is_published: Boolean(row.is_published),
+    published_at: row.published_at != null ? String(row.published_at) : null,
+    created_at: String(row.created_at ?? ''),
+    updated_at: String(row.updated_at ?? ''),
+  };
+}
 
-export async function listCreatorAnnouncements(admin = false): Promise<CreatorAnnouncement[]> {
+function matchesAudience(row: CreatorAnnouncement, audience: AnnouncementAudience) {
+  if (audience === 'creator') return row.audience === 'creator' || row.audience === 'both';
+  if (audience === 'reader') return row.audience === 'reader' || row.audience === 'both';
+  return true;
+}
+
+function mockRows(): CreatorAnnouncement[] {
+  try {
+    return (JSON.parse(localStorage.getItem(MOCK_KEY) || '[]') as Record<string, unknown>[]).map(normalizeRow);
+  } catch {
+    return [];
+  }
+}
+
+function saveMock(rows: CreatorAnnouncement[]) {
+  localStorage.setItem(MOCK_KEY, JSON.stringify(rows));
+}
+
+export async function listCreatorAnnouncements(opts: {
+  admin?: boolean;
+  audience?: AnnouncementAudience;
+} = {}): Promise<CreatorAnnouncement[]> {
+  const admin = Boolean(opts.admin);
+  const audience = opts.audience;
   const client = getSupabase();
   if (!client) {
-    return mockRows().filter((r) => admin || (r.is_published && !!r.published_at && r.published_at <= new Date().toISOString()))
+    return mockRows()
+      .filter((r) => admin || (r.is_published && !!r.published_at && r.published_at <= new Date().toISOString()))
+      .filter((r) => !audience || matchesAudience(r, audience))
       .sort((a, b) => (b.published_at || b.created_at).localeCompare(a.published_at || a.created_at));
   }
-  let query = client.from(TABLE).select('id,title,body,image_paths,is_published,published_at,created_at,updated_at');
+  let query = client.from(TABLE).select(COLS);
   if (!admin) query = query.eq('is_published', true).lte('published_at', new Date().toISOString());
+  if (!admin && audience === 'creator') query = query.in('audience', ['creator', 'both']);
+  if (!admin && audience === 'reader') query = query.in('audience', ['reader', 'both']);
   const { data, error } = await query.order('created_at', { ascending: false });
   if (error) throw error;
-  return (data || []) as CreatorAnnouncement[];
+  return ((data || []) as Record<string, unknown>[]).map(normalizeRow);
 }
 
 export async function saveCreatorAnnouncement(input: {
-  id?: string; title: string; body: string; image_paths: string[]; is_published: boolean;
+  id?: string;
+  title: string;
+  body: string;
+  image_paths: string[];
+  audience: AnnouncementAudience;
+  is_published: boolean;
 }): Promise<void> {
   const client = getSupabase();
   const now = new Date().toISOString();
@@ -43,10 +90,15 @@ export async function saveCreatorAnnouncement(input: {
     const rows = mockRows();
     const old = rows.find((r) => r.id === input.id);
     const row: CreatorAnnouncement = {
-      id: input.id || crypto.randomUUID(), title: input.title.trim(), body: input.body.trim(),
-      image_paths: input.image_paths, is_published: input.is_published,
+      id: input.id || crypto.randomUUID(),
+      title: input.title.trim(),
+      body: input.body.trim(),
+      image_paths: input.image_paths,
+      audience: input.audience,
+      is_published: input.is_published,
       published_at: input.is_published ? (old?.published_at || now) : null,
-      created_at: old?.created_at || now, updated_at: now,
+      created_at: old?.created_at || now,
+      updated_at: now,
     };
     saveMock([row, ...rows.filter((r) => r.id !== row.id)]);
     return;
@@ -55,7 +107,10 @@ export async function saveCreatorAnnouncement(input: {
     ? (await client.from(TABLE).select('published_at').eq('id', input.id).single()).data
     : null;
   const payload = {
-    title: input.title.trim(), body: input.body.trim(), image_paths: input.image_paths,
+    title: input.title.trim(),
+    body: input.body.trim(),
+    image_paths: input.image_paths,
+    audience: input.audience,
     is_published: input.is_published,
     published_at: input.is_published ? (old?.published_at || now) : null,
     updated_at: now,
@@ -68,19 +123,24 @@ export async function saveCreatorAnnouncement(input: {
 
 export async function deleteCreatorAnnouncement(id: string): Promise<void> {
   const client = getSupabase();
-  if (!client) { saveMock(mockRows().filter((r) => r.id !== id)); return; }
+  if (!client) {
+    saveMock(mockRows().filter((r) => r.id !== id));
+    return;
+  }
   const { error } = await client.from(TABLE).delete().eq('id', id);
   if (error) throw error;
 }
 
 export async function uploadCreatorAnnouncementImages(files: File[]): Promise<string[]> {
   const client = getSupabase();
-  if (!client) return Promise.all(files.map((file) => new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(new Error('อ่านรูปไม่สำเร็จ'));
-    reader.readAsDataURL(file);
-  })));
+  if (!client) {
+    return Promise.all(files.map((file) => new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = () => reject(new Error('อ่านรูปไม่สำเร็จ'));
+      reader.readAsDataURL(file);
+    })));
+  }
   const paths: string[] = [];
   try {
     for (const file of files) {
@@ -114,8 +174,11 @@ export function creatorAnnouncementImageUrl(path: string): string {
 export async function listReadCreatorAnnouncementIds(userId: string): Promise<Set<string>> {
   const client = getSupabase();
   if (!client) {
-    try { return new Set(JSON.parse(localStorage.getItem(`stockcomic.creator-announcement-reads.${userId}`) || '[]') as string[]); }
-    catch { return new Set(); }
+    try {
+      return new Set(JSON.parse(localStorage.getItem(`stockcomic.creator-announcement-reads.${userId}`) || '[]') as string[]);
+    } catch {
+      return new Set();
+    }
   }
   const { data, error } = await client.from('creator_announcement_reads').select('announcement_id').eq('user_id', userId);
   if (error) throw error;
@@ -131,6 +194,15 @@ export async function markCreatorAnnouncementRead(id: string, userId: string): P
     localStorage.setItem(key, JSON.stringify([...ids]));
     return;
   }
-  const { error } = await client.from('creator_announcement_reads').upsert({ announcement_id: id, user_id: userId }, { onConflict: 'announcement_id,user_id', ignoreDuplicates: true });
+  const { error } = await client.from('creator_announcement_reads').upsert(
+    { announcement_id: id, user_id: userId },
+    { onConflict: 'announcement_id,user_id', ignoreDuplicates: true },
+  );
   if (error) throw error;
+}
+
+export function audienceLabel(audience: AnnouncementAudience): string {
+  if (audience === 'reader') return 'นักอ่าน';
+  if (audience === 'both') return 'Creator + นักอ่าน';
+  return 'Creator';
 }
