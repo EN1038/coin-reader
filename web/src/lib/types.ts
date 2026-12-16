@@ -165,6 +165,8 @@ export interface SaveWriterWorkInput {
   rights_attested?: boolean;
   /** Optimized image blob or data URL for cover upload */
   cover_blob?: Blob | null;
+  /** Small cover image for listings; the full image remains available on the work page. */
+  cover_thumb_blob?: Blob | null;
   cover_data_url?: string | null;
   /** Keep existing cover when editing without new file */
   keep_cover?: boolean;

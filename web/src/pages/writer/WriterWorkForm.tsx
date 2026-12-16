@@ -108,6 +108,7 @@ export function WriterWorkForm({
   const [catQuery, setCatQuery] = useState('');
   const [coverUrl, setCoverUrl] = useState<string>('');
   const [coverBlob, setCoverBlob] = useState<Blob | null>(null);
+  const [coverThumbBlob, setCoverThumbBlob] = useState<Blob | null>(null);
   const [coverDirty, setCoverDirty] = useState(false);
   const [busy, setBusy] = useState(false);
   const [createdAt, setCreatedAt] = useState<string | null>(null);
@@ -151,6 +152,7 @@ export function WriterWorkForm({
         setCoverUrl(w.cover_url && w.cover_url !== coverDefault ? w.cover_url : (w.cover_url || ''));
         setCoverDirty(false);
         setCoverBlob(null);
+        setCoverThumbBlob(null);
         setCountryMode(
           w.country_access_mode === 'block' || w.country_access_mode === 'allow'
             ? w.country_access_mode
@@ -188,8 +190,15 @@ export function WriterWorkForm({
         maxBytes: 700_000,
         quality: 0.82,
       });
+      const thumb = await optimizeImageFile(file, {
+        maxEdge: 1600,
+        maxWidth: 400,
+        maxBytes: 120_000,
+        quality: 0.76,
+      });
       setCoverUrl(out.dataUrl);
       setCoverBlob(out.blob);
+      setCoverThumbBlob(thumb.animated ? null : thumb.blob);
       setCoverDirty(true);
     } catch (e) {
       notifyError(e);
@@ -236,6 +245,7 @@ export function WriterWorkForm({
         series_status: seriesStatus,
         free_episode_count: 0,
         cover_blob: coverDirty ? coverBlob : null,
+        cover_thumb_blob: coverDirty ? coverThumbBlob : null,
         cover_data_url: coverDirty && !coverBlob ? coverUrl : null,
         keep_cover: !isNew && !coverDirty,
         country_access_mode: countryMode,

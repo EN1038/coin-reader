@@ -13,6 +13,8 @@ const MANGA_MIN_QUALITY = 0.8;
 export type OptimizeImageOptions = {
   /** Longest edge after resize (static only). Default 1600 — covers/avatars, not manga strips */
   maxEdge?: number;
+  /** Optional independent width cap, used for portrait cover thumbnails. */
+  maxWidth?: number;
   /** Soft target size; quality steps down until under this when possible */
   maxBytes?: number;
   /** Starting quality for lossy encode (0–1). Default 0.82 */
@@ -122,12 +124,13 @@ async function encodeStatic(
   maxEdge: number,
   quality: number,
   maxBytes: number,
+  maxWidth?: number,
 ): Promise<{ blob: Blob; mime: OptimizedImage['mime']; width: number; height: number }> {
   const bitmap = await createImageBitmap(file);
   const srcW = bitmap.width;
   const srcH = bitmap.height;
 
-  const scale = Math.min(1, maxEdge / Math.max(srcW, srcH));
+  const scale = Math.min(1, maxEdge / Math.max(srcW, srcH), maxWidth ? maxWidth / srcW : 1);
   const width = Math.max(1, Math.round(srcW * scale));
   const height = Math.max(1, Math.round(srcH * scale));
 
@@ -297,7 +300,7 @@ export async function optimizeImageFile(
     return { blob, dataUrl, mime, animated: true, width, height };
   }
 
-  const encoded = await encodeStatic(file, maxEdge, quality, maxBytes);
+  const encoded = await encodeStatic(file, maxEdge, quality, maxBytes, options.maxWidth);
   const dataUrl = await blobToDataUrl(encoded.blob);
   return {
     blob: encoded.blob,
