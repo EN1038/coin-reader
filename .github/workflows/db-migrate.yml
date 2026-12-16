@@ -74,6 +74,5 @@ jobs:
       - name: Probe demo auth accounts
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
-          NODE_PATH: ${{ github.workspace }}/supabase/node_modules
-        run: node ../web/scripts/_probe-demo-users-db.mjs
+        run: node _probe-demo-users-db.mjs
         working-directory: supabase
