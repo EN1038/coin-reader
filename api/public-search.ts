@@ -1,5 +1,5 @@
 import { BRAND_TITLE, cleanSeoText, escapeSeo, publicUrl, seoHead } from '../web/src/lib/publicSeo';
-import { eqLiteral, isSearchableWork, SEARCH_WORK_FILTERS, searchCatalogConfig, searchCatalogHeaders, signCoverUrl, UUID_PATTERN, type SearchWork } from './_lib/searchCatalog';
+import { eqLiteral, isSearchableWork, SEARCH_WORK_FILTERS, searchCatalogConfig, searchCatalogHeaders, UUID_PATTERN, type SearchWork } from './_lib/searchCatalog';
 
 /**
  * /works/:slug and /authors/:authorId for EVERY visitor (people, search bots, social bots).
@@ -114,7 +114,7 @@ export default async function handler(request: Request): Promise<Response> {
       if (!work) return noPage(shell, 404);
       const name = cleanSeoText(work.author_name, 120);
       const image = work.cover_path
-        ? await signCoverUrl(cfg, work.cover_path, AbortSignal.timeout(3000)).catch(() => null)
+        ? publicUrl(`/api/cover?work=${encodeURIComponent(work.id)}&v=${encodeURIComponent(work.cover_path)}`)
         : null;
       return renderPage(shell, {
         path: '/works/' + encodeURIComponent(work.slug),
