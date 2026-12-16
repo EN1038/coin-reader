@@ -282,7 +282,7 @@ export interface WriterWork {
   /** สถานะเรื่อง: ยังไม่จบ / จบ */
   series_status: SeriesStatus;
   status: WorkAdminStatus;
-  /** original = Original · translation = แปล */
+  /** The legacy `translation` value identifies Fan-Comic in the catalog. */
   origin: 'original' | 'translation';
   rights_attested_at?: string | null;
   canvas_approved_at?: string | null;

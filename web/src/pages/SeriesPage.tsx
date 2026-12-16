@@ -296,7 +296,7 @@ export function SeriesPage() {
       })
     : null;
   const hasRichSynopsis = /<[a-z][\s\S]*>/i.test(work.synopsis || '');
-  const originLabel = work.origin === 'translation' ? 'งานแปล' : 'Original ต้นฉบับ';
+  const originLabel = work.origin === 'translation' ? 'Fan-Comic' : 'Original ต้นฉบับ';
   const price = sheet?.work ? (work.price_full_work ?? 0) : (sheet?.chapter?.coin_price ?? 0);
   const creatorName = creator?.display_name || work.author_name;
   const creatorAvatar = creator?.avatar_url ?? work.author_avatar_url;
@@ -512,9 +512,7 @@ export function SeriesPage() {
             </h2>
             <div className="cm-detail-desc-box">
               <span className="cm-detail-desc-badge">
-                {work.origin === 'translation'
-                  ? `แปลไทยโดย ${work.author_name}`
-                  : `${originLabel} · ${work.author_name}`}
+                {`${originLabel} · ${work.author_name}`}
               </span>
               <div className="cm-detail-desc-body">
                 {work.synopsis?.trim() ? (
@@ -541,7 +539,7 @@ export function SeriesPage() {
               </li>
               <li>
                 <span className="cm-detail-fact-ic" aria-hidden><IconGlobe size={14} /></span>
-                <span>ต้นฉบับ: {originLabel} · {kindLabel(work.kind)}</span>
+                <span>ที่มาของผลงาน: {originLabel} · {kindLabel(work.kind)}</span>
               </li>
               <li>
                 <span className="cm-detail-fact-ic" aria-hidden><IconBook size={14} /></span>

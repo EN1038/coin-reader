@@ -458,14 +458,14 @@ export function WriterWorkForm({
           <section className="wf-card">
             <h2 className="wf-card-h"><IconSettings size={18} className="wf-card-ic" />คุณสมบัติเพิ่มเติม</h2>
             <div className="field">
-              <label>ประเภทสิทธิ์ (Original)</label>
+              <label>ที่มาของผลงาน</label>
               <Select
                 value={origin}
                 onChange={(v) => setOrigin(v)}
                 disabled={savedWorkStatus === 'published'}
                 options={[
                   { value: 'original', label: 'ต้นฉบับของฉัน (Original)' },
-                  { value: 'translation', label: 'งานแปล/แฟนฟิค/โดจินชิ' },
+                  { value: 'translation', label: 'Fan-Comic' },
                 ]}
                 aria-label="ประเภทสิทธิ์"
               />

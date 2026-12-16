@@ -53,7 +53,7 @@ export function StarScore({ score, count }: { score: number; count?: number }) {
 
 export function OriginTag({ origin }: { origin?: 'original' | 'translation' | null }) {
   if (origin === 'translation') {
-    return <span className="tag tag-manga">แปล</span>;
+    return <span className="tag tag-manga">Fan-Comic</span>;
   }
   return <span className="tag tag-canvas">Original</span>;
 }

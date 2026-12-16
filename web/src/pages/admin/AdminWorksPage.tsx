@@ -273,7 +273,7 @@ export function AdminWorksPage() {
                 </td>
                 <td>
                   <Badge kind={w.origin === 'translation' ? 'ex' : 'ok'}>
-                    {w.origin === 'translation' ? 'แปล' : 'Original'}
+                    {w.origin === 'translation' ? 'Fan-Comic' : 'Original'}
                   </Badge>
                 </td>
                 <td>{w.category || '—'}</td>
@@ -329,9 +329,9 @@ export function AdminWorksPage() {
                 <div>{selected.original_title || '—'}</div>
               </div>
               <div>
-                <div className="muted" style={{ fontSize: 12 }}>ประเภทสิทธิ์</div>
+                <div className="muted" style={{ fontSize: 12 }}>ที่มาของผลงาน</div>
                 <Badge kind={selected.origin === 'translation' ? 'ex' : 'ok'}>
-                  {selected.origin === 'translation' ? 'งานแปล' : 'Original ต้นฉบับ'}
+                  {selected.origin === 'translation' ? 'Fan-Comic' : 'Original ต้นฉบับ'}
                 </Badge>
               </div>
               <div>

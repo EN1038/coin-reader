@@ -309,7 +309,7 @@ export function DualTrackSplitShelf({
         title="Fan - Comic"
         moreTo="/discover?origin=translation&sort=latest"
         works={translated}
-        emptyLabel="กำลังเตรียมเรื่องแปลขึ้นชั้นนี้"
+        emptyLabel="กำลังเตรียม Fan-Comic ขึ้นชั้นนี้"
       />
       <ShelfTrack
         title="Original"
