@@ -1,5 +1,8 @@
 import { unzipSync } from 'fflate';
-import { optimizeImageFile } from './optimizeImage';
+import {
+  optimizeMangaStripFile,
+  sliceFileName,
+} from './optimizeImage';
 
 const IMAGE_EXT = /\.(jpe?g|png|webp|gif)$/i;
 const ARCHIVE_ACCEPT =
@@ -314,15 +317,6 @@ export type PreparedPage = {
   name: string;
   width: number;
   height: number;
-  /** Original pick — kept so the bleed-trim toggle can re-encode without re-picking files */
-  sourceFile: File;
-};
-
-export type PrepareChapterPagesOptions = {
-  /** Default false — keep full page; creator can opt in to strip white PDF gutters */
-  trimBleed?: boolean;
-  /** When true, skip duplicate name/content checks (re-encode after toggle) */
-  allowDuplicates?: boolean;
 };
 
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
@@ -339,10 +333,7 @@ async function contentFingerprint(file: File): Promise<string> {
 export async function prepareChapterPages(
   files: File[],
   onProgress?: (done: number, total: number, name: string) => void,
-  options: PrepareChapterPagesOptions = {},
 ): Promise<PreparedPage[]> {
-  const trimBleed = Boolean(options.trimBleed);
-  const allowDuplicates = Boolean(options.allowDuplicates);
   const prepared: PreparedPage[] = [];
   const seenName = new Set<string>();
   const seenHash = new Set<string>();
@@ -359,41 +350,41 @@ export async function prepareChapterPages(
       throw new Error(`ไฟล์ใหญ่เกิน 25MB: ${file.name}`);
     }
 
-    if (!allowDuplicates) {
-      const nameKey = `${file.name}:${file.size}`;
-      if (seenName.has(nameKey)) throw new Error(`พบไฟล์ซ้ำ: ${file.name}`);
-      seenName.add(nameKey);
+    const nameKey = `${file.name}:${file.size}`;
+    if (seenName.has(nameKey)) throw new Error(`พบไฟล์ซ้ำ: ${file.name}`);
+    seenName.add(nameKey);
 
-      const hash = await contentFingerprint(file);
-      if (seenHash.has(hash)) throw new Error(`พบภาพซ้ำ (เนื้อหาเหมือนกัน): ${file.name}`);
-      seenHash.add(hash);
-    }
+    const hash = await contentFingerprint(file);
+    if (seenHash.has(hash)) throw new Error(`พบภาพซ้ำ (เนื้อหาเหมือนกัน): ${file.name}`);
+    seenHash.add(hash);
 
-    let out;
+    let slices;
     try {
-      out = await optimizeImageFile(file, {
-        maxEdge: 2400,
-        maxBytes: 1_400_000,
-        quality: 0.82,
-        trimBleed,
-      });
+      // Width cap 1200 + tall-strip slice (≤2400px each). Schema already stores
+      // one chapter_pages row per file, so slices become consecutive page_numbers.
+      slices = await optimizeMangaStripFile(file);
     } catch {
       throw new Error(`อ่าน/แปลงรูปไม่ได้ (อาจเสียหาย): ${file.name}`);
     }
-    if (!out.width || !out.height) {
+    if (!slices.length) {
       throw new Error(`อ่านขนาดรูปไม่ได้: ${file.name}`);
     }
-    if (out.width < WARN_NARROW && out.height < WARN_NARROW) {
-      console.warn(`[chapterUpload] รูปเล็กผิดปกติ: ${file.name} ${out.width}x${out.height}`);
+    for (let s = 0; s < slices.length; s += 1) {
+      const out = slices[s]!;
+      if (!out.width || !out.height) {
+        throw new Error(`อ่านขนาดรูปไม่ได้: ${file.name}`);
+      }
+      if (out.width < WARN_NARROW && out.height < WARN_NARROW) {
+        console.warn(`[chapterUpload] รูปเล็กผิดปกติ: ${file.name} ${out.width}x${out.height}`);
+      }
+      prepared.push({
+        blob: out.blob,
+        previewUrl: out.dataUrl,
+        name: sliceFileName(file.name, s, slices.length),
+        width: out.width,
+        height: out.height,
+      });
     }
-    prepared.push({
-      blob: out.blob,
-      previewUrl: out.dataUrl,
-      name: file.name,
-      width: out.width,
-      height: out.height,
-      sourceFile: file,
-    });
   }
   onProgress?.(files.length, files.length, '');
   return prepared;

@@ -993,6 +993,9 @@ async function mapUser(opts?: { allowInactive?: boolean }): Promise<SessionUser 
   };
 }
 
+/** Positive unlock memo so read path does not call can_read_chapter twice in a row. */
+const unlockTrueCache = new Map<string, { until: number }>();
+
 export const realApi: CoinReaderApi = {
   isMock: false,
 
@@ -2380,10 +2383,17 @@ export const realApi: CoinReaderApi = {
   },
 
   async isChapterUnlocked(chapterId) {
+    // ReadMangaPage checks unlock, then getMangaPageUrls checks again — reuse a short positive cache.
+    const hit = unlockTrueCache.get(chapterId);
+    if (hit && hit.until > Date.now()) return true;
+
     // Single source of truth with DB: free / unlock / follow / owner / admin (no Gold spend)
     const { data, error } = await sb().rpc('can_read_chapter', { p_chapter: chapterId });
     if (error) return false;
-    return Boolean(data);
+    const ok = Boolean(data);
+    // Only cache true — a false right before auto-unlock must not stick.
+    if (ok) unlockTrueCache.set(chapterId, { until: Date.now() + 8_000 });
+    return ok;
   },
 
   async autoUnlockState() {

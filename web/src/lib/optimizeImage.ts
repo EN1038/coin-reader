@@ -2,122 +2,22 @@
 
 const MAX_UPLOAD_BYTES = 12 * 1024 * 1024;
 
+/** Manga strip: cap width only (never shrink just because the strip is tall). */
+export const MANGA_MAX_WIDTH = 1200;
+/** Manga strip: max height per stored file; taller sources are sliced. */
+export const MANGA_MAX_SLICE_HEIGHT = 2400;
+/** Soft target bytes per slice; quality stays ≥ 0.8 (do not crush further). */
+export const MANGA_SLICE_MAX_BYTES = 1_400_000;
+const MANGA_MIN_QUALITY = 0.8;
+
 export type OptimizeImageOptions = {
-  /** Longest edge after resize (static only). Default 1600 */
+  /** Longest edge after resize (static only). Default 1600 — covers/avatars, not manga strips */
   maxEdge?: number;
   /** Soft target size; quality steps down until under this when possible */
   maxBytes?: number;
   /** Starting quality for lossy encode (0–1). Default 0.82 */
   quality?: number;
-  /**
-   * Crop near-white PDF/page margins (and sparse page numbers) before encode.
-   * Used for manga chapter pages so stacked strips don't show page seams.
-   */
-  trimBleed?: boolean;
 };
-
-export type BleedTrim = {
-  top: number;
-  right: number;
-  bottom: number;
-  left: number;
-};
-
-/**
- * Detect near-white page margins (PDF gutters / page numbers).
- * Defaults are conservative so pale panel backgrounds / sky aren't eaten —
- * only a thin outer band of near-pure white counts as bleed.
- */
-export function measureBleedTrim(
-  data: Uint8ClampedArray,
-  width: number,
-  height: number,
-  opts?: { maxFrac?: number; thr?: number; frac?: number },
-): BleedTrim {
-  const maxFrac = opts?.maxFrac ?? 0.06;
-  const thr = opts?.thr ?? 248;
-  const frac = opts?.frac ?? 0.96;
-  const maxY = Math.max(0, Math.floor(height * maxFrac));
-  const maxX = Math.max(0, Math.floor(width * maxFrac));
-
-  const rowIsMargin = (y: number) => {
-    let near = 0;
-    let sum = 0;
-    for (let x = 0; x < width; x += 1) {
-      const i = (y * width + x) * 4;
-      const avg = (data[i] + data[i + 1] + data[i + 2]) / 3;
-      sum += avg;
-      if (avg >= thr) near += 1;
-    }
-    // near-white rows OR pale rows with sparse ink (page numbers / hairlines)
-    return near / width >= frac || sum / width >= thr - 10;
-  };
-
-  const colIsMargin = (x: number, y0: number, y1: number) => {
-    const n = Math.max(1, y1 - y0);
-    let near = 0;
-    let sum = 0;
-    for (let y = y0; y < y1; y += 1) {
-      const i = (y * width + x) * 4;
-      const avg = (data[i] + data[i + 1] + data[i + 2]) / 3;
-      sum += avg;
-      if (avg >= thr) near += 1;
-    }
-    return near / n >= frac || sum / n >= thr - 10;
-  };
-
-  let top = 0;
-  while (top < maxY && rowIsMargin(top)) top += 1;
-  let bottom = 0;
-  while (bottom < maxY && rowIsMargin(height - 1 - bottom)) bottom += 1;
-
-  const y0 = top;
-  const y1 = Math.max(y0 + 1, height - bottom);
-  let left = 0;
-  while (left < maxX && colIsMargin(left, y0, y1)) left += 1;
-  let right = 0;
-  while (right < maxX && colIsMargin(width - 1 - right, y0, y1)) right += 1;
-
-  // Abort if crop would leave a tiny scrap
-  if (width - left - right < width * 0.5 || height - top - bottom < height * 0.5) {
-    return { top: 0, right: 0, bottom: 0, left: 0 };
-  }
-  return { top, right, bottom, left };
-}
-
-export async function trimImageBleed(
-  source: ImageBitmap | HTMLCanvasElement,
-  opts?: { maxFrac?: number; thr?: number; frac?: number },
-): Promise<{ canvas: HTMLCanvasElement; width: number; height: number; trim: BleedTrim; trimmed: boolean }> {
-  const srcW = 'width' in source && !(source instanceof HTMLCanvasElement)
-    ? source.width
-    : (source as HTMLCanvasElement).width;
-  const srcH = source instanceof HTMLCanvasElement ? source.height : source.height;
-
-  const probe = document.createElement('canvas');
-  probe.width = srcW;
-  probe.height = srcH;
-  const probeCtx = probe.getContext('2d', { willReadFrequently: true });
-  if (!probeCtx) throw new Error('ไม่สามารถประมวลผลรูปได้');
-  probeCtx.drawImage(source, 0, 0);
-  const { data } = probeCtx.getImageData(0, 0, srcW, srcH);
-  const trim = measureBleedTrim(data, srcW, srcH, opts);
-  const trimmed = trim.top + trim.right + trim.bottom + trim.left > 0;
-
-  if (!trimmed) {
-    return { canvas: probe, width: srcW, height: srcH, trim, trimmed: false };
-  }
-
-  const width = srcW - trim.left - trim.right;
-  const height = srcH - trim.top - trim.bottom;
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('ไม่สามารถประมวลผลรูปได้');
-  ctx.drawImage(probe, trim.left, trim.top, width, height, 0, 0, width, height);
-  return { canvas, width, height, trim, trimmed: true };
-}
 
 export type OptimizedImage = {
   blob: Blob;
@@ -184,48 +84,16 @@ function supportsWebpEncode(): boolean {
   }
 }
 
-async function encodeStatic(
-  file: Blob,
-  maxEdge: number,
+async function encodeCanvasLossy(
+  canvas: HTMLCanvasElement,
   quality: number,
   maxBytes: number,
-  trimBleed: boolean,
-): Promise<{ blob: Blob; mime: OptimizedImage['mime']; width: number; height: number }> {
-  const bitmap = await createImageBitmap(file);
-  let source: ImageBitmap | HTMLCanvasElement = bitmap;
-  let srcW = bitmap.width;
-  let srcH = bitmap.height;
-
-  if (trimBleed) {
-    try {
-      const trimmed = await trimImageBleed(bitmap);
-      if (trimmed.trimmed) {
-        source = trimmed.canvas;
-        srcW = trimmed.width;
-        srcH = trimmed.height;
-      }
-    } catch {
-      /* keep original bitmap */
-    }
-  }
-
-  const scale = Math.min(1, maxEdge / Math.max(srcW, srcH));
-  const width = Math.max(1, Math.round(srcW * scale));
-  const height = Math.max(1, Math.round(srcH * scale));
-
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) {
-    bitmap.close();
-    throw new Error('ไม่สามารถประมวลผลรูปได้');
-  }
-  ctx.drawImage(source, 0, 0, width, height);
-  bitmap.close();
-
+  minQuality = 0.45,
+): Promise<{ blob: Blob; mime: OptimizedImage['mime'] }> {
   const canWebp = supportsWebpEncode();
-  const qualities = [quality, 0.75, 0.65, 0.55, 0.45].filter((q, i, arr) => arr.indexOf(q) === i);
+  const qualities = [quality, 0.8, 0.75, 0.65, 0.55, 0.45]
+    .filter((q) => q >= minQuality)
+    .filter((q, i, arr) => arr.indexOf(q) === i);
 
   let best: { blob: Blob; mime: OptimizedImage['mime'] } | null = null;
 
@@ -246,7 +114,143 @@ async function encodeStatic(
   }
 
   if (!best) throw new Error('ไม่สามารถแปลงรูปได้');
+  return best;
+}
+
+async function encodeStatic(
+  file: Blob,
+  maxEdge: number,
+  quality: number,
+  maxBytes: number,
+): Promise<{ blob: Blob; mime: OptimizedImage['mime']; width: number; height: number }> {
+  const bitmap = await createImageBitmap(file);
+  const srcW = bitmap.width;
+  const srcH = bitmap.height;
+
+  const scale = Math.min(1, maxEdge / Math.max(srcW, srcH));
+  const width = Math.max(1, Math.round(srcW * scale));
+  const height = Math.max(1, Math.round(srcH * scale));
+
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    bitmap.close();
+    throw new Error('ไม่สามารถประมวลผลรูปได้');
+  }
+  ctx.drawImage(bitmap, 0, 0, width, height);
+  bitmap.close();
+
+  const best = await encodeCanvasLossy(canvas, quality, maxBytes);
   return { ...best, width, height };
+}
+
+async function loadImageElement(file: Blob): Promise<HTMLImageElement> {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.decoding = 'async';
+    img.src = url;
+    await img.decode();
+    return img;
+  } catch {
+    URL.revokeObjectURL(url);
+    throw new Error('อ่านรูปไม่ได้');
+  }
+}
+
+function sliceFileName(fileName: string, index: number, total: number): string {
+  if (total <= 1) return fileName;
+  const base = fileName.replace(/\.[^.]+$/, '') || fileName;
+  return `${base}_s${String(index + 1).padStart(2, '0')}.webp`;
+}
+
+/**
+ * Manga / webtoon page prepare:
+ * - Scale by width only (cap {@link MANGA_MAX_WIDTH}, never upscale, never shrink for height)
+ * - Slice tall strips into files of height ≤ {@link MANGA_MAX_SLICE_HEIGHT}
+ * - Draw each slice onto its own small canvas (Safari ~16.7M px canvas limit)
+ */
+export async function optimizeMangaStripFile(
+  file: File,
+  options?: { maxWidth?: number; maxSliceHeight?: number; maxBytes?: number; quality?: number },
+): Promise<OptimizedImage[]> {
+  if (!file.type.startsWith('image/') && !/\.(jpe?g|png|webp|gif)$/i.test(file.name)) {
+    throw new Error('กรุณาเลือกไฟล์รูปภาพ (JPEG, PNG, WebP, GIF, …)');
+  }
+  if (file.size > 25 * 1024 * 1024) {
+    throw new Error('ไฟล์ใหญ่เกินไป (สูงสุด 25MB)');
+  }
+
+  const animated = await detectAnimatedImage(file);
+  if (animated) {
+    // Keep animation as a single asset (no slice / flatten)
+    const one = await optimizeImageFile(file, {
+      maxEdge: options?.maxWidth ?? MANGA_MAX_WIDTH,
+      maxBytes: (options?.maxBytes ?? MANGA_SLICE_MAX_BYTES) * 2,
+      quality: options?.quality ?? 0.82,
+    });
+    return [one];
+  }
+
+  const maxWidth = options?.maxWidth ?? MANGA_MAX_WIDTH;
+  const maxSliceHeight = options?.maxSliceHeight ?? MANGA_MAX_SLICE_HEIGHT;
+  const maxBytes = options?.maxBytes ?? MANGA_SLICE_MAX_BYTES;
+  const quality = options?.quality ?? 0.82;
+
+  const img = await loadImageElement(file);
+  const objectUrl = img.src;
+  try {
+    const srcW = img.naturalWidth;
+    const srcH = img.naturalHeight;
+    if (!srcW || !srcH) throw new Error('อ่านขนาดรูปไม่ได้');
+
+    const scale = Math.min(1, maxWidth / srcW);
+    const outW = Math.max(1, Math.round(srcW * scale));
+    // Source-space step so each output slice is ≤ maxSliceHeight after scale
+    const srcStep = Math.max(1, Math.floor(maxSliceHeight / scale));
+
+    const slices: OptimizedImage[] = [];
+    let srcY = 0;
+    const planned: Array<{ sy: number; sh: number }> = [];
+    while (srcY < srcH) {
+      const sh = Math.min(srcStep, srcH - srcY);
+      planned.push({ sy: srcY, sh });
+      srcY += sh;
+    }
+
+    for (const part of planned) {
+      const outH = Math.max(1, Math.round(part.sh * scale));
+      // Guard Safari canvas area (~16.7M px): 1200×2400 is fine; never allocate full strip
+      if (outW * outH > 16_000_000) {
+        throw new Error('ท่อนภาพใหญ่เกินขีดจำกัดของเบราว์เซอร์');
+      }
+      const canvas = document.createElement('canvas');
+      canvas.width = outW;
+      canvas.height = outH;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('ไม่สามารถประมวลผลรูปได้');
+      // Crop in source pixels → draw only this slice (do not paint the full strip)
+      ctx.drawImage(img, 0, part.sy, srcW, part.sh, 0, 0, outW, outH);
+
+      const encoded = await encodeCanvasLossy(canvas, quality, maxBytes, MANGA_MIN_QUALITY);
+      const dataUrl = await blobToDataUrl(encoded.blob);
+      slices.push({
+        blob: encoded.blob,
+        dataUrl,
+        mime: encoded.mime,
+        animated: false,
+        width: outW,
+        height: outH,
+      });
+    }
+
+    return slices;
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+    img.src = '';
+  }
 }
 
 /**
@@ -268,7 +272,6 @@ export async function optimizeImageFile(
   const maxEdge = options.maxEdge ?? 1600;
   const maxBytes = options.maxBytes ?? 900_000;
   const quality = options.quality ?? 0.82;
-  const trimBleed = Boolean(options.trimBleed);
   const animated = await detectAnimatedImage(file);
 
   if (animated) {
@@ -294,7 +297,7 @@ export async function optimizeImageFile(
     return { blob, dataUrl, mime, animated: true, width, height };
   }
 
-  const encoded = await encodeStatic(file, maxEdge, quality, maxBytes, trimBleed);
+  const encoded = await encodeStatic(file, maxEdge, quality, maxBytes);
   const dataUrl = await blobToDataUrl(encoded.blob);
   return {
     blob: encoded.blob,
@@ -306,26 +309,4 @@ export async function optimizeImageFile(
   };
 }
 
-/**
- * @deprecated Reader no longer trims on the client (avoids eating art on published chapters).
- * Kept for scripts/tests that still want an optional object-URL trim.
- */
-export async function trimmedObjectUrlFromImageUrl(url: string): Promise<string | null> {
-  const res = await fetch(url);
-  if (!res.ok) return null;
-  const blob = await res.blob();
-  const bitmap = await createImageBitmap(blob);
-  try {
-    const trimmed = await trimImageBleed(bitmap);
-    if (!trimmed.trimmed) return null;
-    const out =
-      (await canvasToBlob(trimmed.canvas, 'image/webp', 0.92))
-      ?? (await canvasToBlob(trimmed.canvas, 'image/jpeg', 0.92));
-    if (!out) return null;
-    return URL.createObjectURL(out);
-  } finally {
-    bitmap.close();
-  }
-}
-
-export { blobToDataUrl };
+export { blobToDataUrl, sliceFileName };
