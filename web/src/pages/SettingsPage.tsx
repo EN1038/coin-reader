@@ -273,7 +273,7 @@ export function SettingsPage() {
                 <div className="sub" style={{ marginTop: 10 }}>หากต้องการปลดล็อกของตกแต่ง โปรดรับผ่านกิจกรรมหรือให้แอดมินมอบให้</div>
               </div>
             </div>
-            <Link to={`/authors/${myAuthor!.id}`} className="item">
+            <Link to={user ? `${profilePathFor(user)}?view=public` : `/authors/${myAuthor!.id}`} className="item">
               ดูหน้า Creator
               <span className="r"><IconChevronRight size={18} className="settings-row-ic" /></span>
             </Link>

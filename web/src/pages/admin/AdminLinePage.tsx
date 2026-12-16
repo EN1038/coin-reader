@@ -293,7 +293,10 @@ function SettingsTab({ settings, onSaved }: { settings: LineSettings; onSaved: (
     try {
       setStatus(await api.adminLineStatus());
     } catch (e) {
-      notifyError(e);
+      // Soft probe only — keep settings editable; avoid scary SYS-003 toast on LINE upstream blips.
+      console.warn('[AdminLinePage] status probe failed', e);
+      setStatus(null);
+      toast.info('ตรวจสถานะ LINE ไม่สำเร็จ — ตั้งค่าด้านล่างยังใช้ได้ ลองกดตรวจใหม่');
     } finally {
       setStatusLoading(false);
     }
@@ -378,7 +381,13 @@ function SettingsTab({ settings, onSaved }: { settings: LineSettings; onSaved: (
               {status.bot ? (
                 <Badge kind="ok">{status.bot.name} {status.bot.basic_id}</Badge>
               ) : status.bot_error ? (
-                <Badge kind="danger">{status.bot_error === 'TOKEN_INVALID' ? 'token ไม่ถูกต้อง' : `LINE ตอบ ${status.bot_error}`}</Badge>
+                <Badge kind="danger">
+                  {status.bot_error === 'TOKEN_INVALID'
+                    ? 'token ไม่ถูกต้อง'
+                    : status.bot_error === 'UPSTREAM_UNREACHABLE'
+                      ? 'ติดต่อ LINE ไม่ได้ชั่วคราว'
+                      : `LINE ตอบ ${status.bot_error}`}
+                </Badge>
               ) : (
                 <Badge kind="note">ยังไม่ทราบ</Badge>
               )}

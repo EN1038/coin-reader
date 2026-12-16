@@ -160,22 +160,32 @@ async function adminStatus(jwt: string): Promise<Response> {
   };
   void jwt;
 
+  // Never throw out of this probe — admin CMS still needs env/URL rows even when LINE is down.
   if (token) {
-    const info = await lineFetch(token, 'https://api.line.me/v2/bot/info');
-    if (info.ok) {
-      out.bot = {
-        name: String(info.data.displayName ?? ''),
-        basic_id: String(info.data.basicId ?? ''),
-      };
-    } else {
-      out.bot_error = info.status === 401 ? 'TOKEN_INVALID' : `HTTP_${info.status}`;
+    try {
+      const info = await lineFetch(token, 'https://api.line.me/v2/bot/info');
+      if (info.ok) {
+        out.bot = {
+          name: String(info.data.displayName ?? ''),
+          basic_id: String(info.data.basicId ?? ''),
+        };
+      } else {
+        out.bot_error = info.status === 401 ? 'TOKEN_INVALID' : `HTTP_${info.status}`;
+      }
+    } catch (e) {
+      console.error('[line-tools] admin_status bot/info failed', e instanceof Error ? e.message : 'unknown');
+      out.bot_error = 'UPSTREAM_UNREACHABLE';
     }
-    const hook = await lineFetch(token, 'https://api.line.me/v2/bot/channel/webhook/endpoint');
-    if (hook.ok) {
-      out.webhook = {
-        endpoint: String(hook.data.endpoint ?? ''),
-        active: Boolean(hook.data.active),
-      };
+    try {
+      const hook = await lineFetch(token, 'https://api.line.me/v2/bot/channel/webhook/endpoint');
+      if (hook.ok) {
+        out.webhook = {
+          endpoint: String(hook.data.endpoint ?? ''),
+          active: Boolean(hook.data.active),
+        };
+      }
+    } catch (e) {
+      console.error('[line-tools] admin_status webhook endpoint failed', e instanceof Error ? e.message : 'unknown');
     }
   }
   return json(200, out);

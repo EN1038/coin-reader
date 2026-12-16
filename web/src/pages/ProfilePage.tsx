@@ -17,7 +17,6 @@ import type { PublicReaderProfile } from '../lib/api';
 import type { AuthorRecord, CollectionPublicEquipment, SessionUser } from '../lib/types';
 import {
   IconBook,
-  IconBack,
   IconChevronRight,
   IconClock,
   IconDevices,
@@ -30,6 +29,7 @@ import {
   IconUser,
 } from '../components/icons';
 import { ProfileLookPickerModal } from '../components/ProfileLookPickerModal';
+import { PublicProfileView } from '../components/PublicProfileView';
 import { UserAvatar } from '../components/UserAvatar';
 import { PageLoading } from '../components/PageLoading';
 import { TWILIGHT_COLLECTION_HIDDEN } from '../lib/hiddenFeatures';
@@ -429,38 +429,22 @@ export function ProfilePage() {
     const publicName = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(profile.display_name)
       ? profile.display_name.split('@')[0] : profile.display_name;
     const publicSlug = publicLookup?.slug === slug ? (publicLookup.profile?.slug || handle) : handle;
-    const creatorId = publicLookup?.slug === slug ? publicLookup.profile?.author_id : (author?.status === 'approved' ? author.id : null);
+    const creatorId =
+      (publicLookup?.slug === slug ? publicLookup.profile?.author_id : null)
+      ?? (author?.status === 'approved' ? author.id : null)
+      ?? null;
     return (
-      <div className="author-page reader-public-page">
-        <div className={`author-banner${cardBannerUrl ? ' has-image' : ''}`}
-          style={cardBannerUrl ? { ['--author-banner' as string]: `url(${JSON.stringify(cardBannerUrl)})` } : undefined}>
-          <Link className="icon-btn author-page-back" to={isOwner && user ? profilePathFor(user) : '/'} aria-label={isOwner ? 'กลับไปหน้าโปรไฟล์ของฉัน' : 'กลับหน้าแรก'}>
-            <IconBack size={20} />
-          </Link>
-        </div>
-        <div className="author-page-frame author-profile-head">
-          <div className="author-identity">
-            <div className="author-av-slot">
-              <UserAvatar name={publicName} src={profile.avatar_url ?? null} className="author-page-av" size={112} />
-            </div>
-            <div className="author-profile-main">
-              <h1 className="author-page-name">{publicName}</h1>
-              <span className="author-handle">@{publicSlug}</span>
-              {profile.bio ? <p className="author-page-bio">{profile.bio}</p> : <p className="author-page-bio">นักอ่านบน Stock Comic</p>}
-            </div>
-            <div className="reader-public-role">นักอ่าน</div>
-          </div>
-        </div>
-        <div className="author-page-body">
-          <div className="author-page-frame reader-public-content">
-            {creatorId ? (
-              <Link to={`/authors/${creatorId}`} className="btn btn-primary">ดูโปรไฟล์ Creator และผลงาน</Link>
-            ) : isOwner ? (
-              <Link to="/me/settings" className="btn btn-ghost">แก้ไขโปรไฟล์ของฉัน</Link>
-            ) : null}
-          </div>
-        </div>
-      </div>
+      <PublicProfileView
+        authorId={creatorId}
+        backTo={isOwner && user ? profilePathFor(user) : '/'}
+        header={{
+          displayName: publicName,
+          handle: publicSlug,
+          bio: profile.bio ?? (creatorId ? null : 'นักอ่านบน Stock Comic'),
+          avatarUrl: profile.avatar_url,
+          bannerUrl: cardBannerUrl || profile.banner_url,
+        }}
+      />
     );
   }
 
@@ -517,7 +501,7 @@ export function ProfilePage() {
             <p className="profile-handle">/{handle}</p>
             {author?.status === 'approved' && (
               <div className="profile-role-row">
-                <Link to={`/authors/${author.id}`} className="profile-role-chip">
+                <Link to={`/u/${profile.id}?view=public`} className="profile-role-chip">
                   Creator
                 </Link>
                 {author.portfolio_url ? (
@@ -712,99 +696,79 @@ export function ProfilePage() {
           </header>
 
           <div className="profile-sheet">
-            {isOwn ? (
-              <>
-                <div className="profile-sheet-top profile-sheet-top-mobile">
-                  <div className="profile-sheet-top-row">
-                    <ThemeToggle />
-                  </div>
-                  <div className="profile-card-edit-form profile-card-edit-form-mobile">
-                    <div className="field">
-                      <label htmlFor="profile-card-name-mobile">ชื่อที่แสดง</label>
-                      <input
-                        id="profile-card-name-mobile"
-                        value={name}
-                        onChange={(e) => setName(e.target.value)}
-                        onBlur={() => { void saveName(); }}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') {
-                            e.preventDefault();
-                            (e.target as HTMLInputElement).blur();
-                          }
-                        }}
-                        maxLength={40}
-                        disabled={nameBusy}
-                        autoComplete="nickname"
-                      />
-                    </div>
-                    {cardCreatorFields}
-                  </div>
+            <div className="profile-sheet-top profile-sheet-top-mobile">
+              <div className="profile-sheet-top-row">
+                <ThemeToggle />
+              </div>
+              <div className="profile-card-edit-form profile-card-edit-form-mobile">
+                <div className="field">
+                  <label htmlFor="profile-card-name-mobile">ชื่อที่แสดง</label>
+                  <input
+                    id="profile-card-name-mobile"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    onBlur={() => { void saveName(); }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        (e.target as HTMLInputElement).blur();
+                      }
+                    }}
+                    maxLength={40}
+                    disabled={nameBusy}
+                    autoComplete="nickname"
+                  />
                 </div>
+                {cardCreatorFields}
+              </div>
+            </div>
 
-                {quickNav}
+            {quickNav}
 
-                <div className="profile-panels">
-                  <section className="profile-section">
-                    <h2 className="profile-section-title">บัญชี</h2>
-                    <nav className="profile-links">
-                      <ProfileLink to="/me/settings" icon={<IconImage size={18} />} label="รูปโปรไฟล์และพื้นหลัง" hint="เปลี่ยนหรือลบรูปของบัญชี" />
-                      <ProfileLink
-                        to="/me/settings/devices"
-                        icon={<IconDevices size={18} />}
-                        label="ความปลอดภัย"
-                        hint="อุปกรณ์ที่เข้าสู่ระบบ"
-                      />
-                      <ProfileLink
-                        to="/wallet"
-                        icon={<img src={goldIcon} alt="" width={18} height={18} decoding="async" />}
-                        label="กระเป๋าตัง"
-                        hint="ยอดคงเหลือและประวัติ"
-                      />
-                      <ProfileLink to="/library" icon={<IconShelf size={18} />} label="ชั้นหนังสือ" hint="เรื่องที่ติดตาม" />
-                      <ProfileLink to="/library?tab=history" icon={<IconClock size={18} />} label="ประวัติการอ่าน" hint="ตอนที่ค้างไว้ · อ่านต่อ" />
-                    </nav>
-                  </section>
-
-                  <section className="profile-section">
-                    <h2 className="profile-section-title">กิจกรรม</h2>
-                    <nav className="profile-links">
-                      <ProfileLink to="/help" icon={<IconSearch size={18} />} label="ศูนย์ช่วยเหลือ" />
-                      <ProfileLink
-                        to={writerLink.to}
-                        icon={<IconBook size={18} />}
-                        label={writerLink.label}
-                        hint={writerLink.hint}
-                        variant={writerLink.variant}
-                      />
-                      {showAdmin && (
-                        <ProfileLink to="/admin" icon={<IconUser size={18} />} label="แอดมิน" hint="CMS · คิวอนุมัติ" />
-                      )}
-                    </nav>
-                  </section>
-                </div>
-
-                <button type="button" className="profile-logout profile-logout-mobile" onClick={onLogout}>
-                  <IconLogout size={18} />
-                  <span>ออกจากระบบ</span>
-                </button>
-              </>
-            ) : (
-              <section className="profile-section" style={{ marginTop: 0 }}>
-                <h2 className="profile-section-title">โปรไฟล์สาธารณะ</h2>
-                {author?.status === 'approved' ? (
-                  <Link className="btn btn-primary btn-block" to={`/authors/${author.id}`}>
-                    ดูผลงาน Creator
-                  </Link>
-                ) : (
-                  <p className="muted" style={{ fontSize: 14 }}>ยังไม่มีผลงานสาธารณะ</p>
-                )}
-                {user && (
-                  <Link className="btn btn-ghost btn-block mt-2" to={profilePathFor(user)}>
-                    กลับโปรไฟล์ของฉัน
-                  </Link>
-                )}
+            <div className="profile-panels">
+              <section className="profile-section">
+                <h2 className="profile-section-title">บัญชี</h2>
+                <nav className="profile-links">
+                  <ProfileLink to="/me/settings" icon={<IconImage size={18} />} label="รูปโปรไฟล์และพื้นหลัง" hint="เปลี่ยนหรือลบรูปของบัญชี" />
+                  <ProfileLink
+                    to="/me/settings/devices"
+                    icon={<IconDevices size={18} />}
+                    label="ความปลอดภัย"
+                    hint="อุปกรณ์ที่เข้าสู่ระบบ"
+                  />
+                  <ProfileLink
+                    to="/wallet"
+                    icon={<img src={goldIcon} alt="" width={18} height={18} decoding="async" />}
+                    label="กระเป๋าตัง"
+                    hint="ยอดคงเหลือและประวัติ"
+                  />
+                  <ProfileLink to="/library" icon={<IconShelf size={18} />} label="ชั้นหนังสือ" hint="เรื่องที่ติดตาม" />
+                  <ProfileLink to="/library?tab=history" icon={<IconClock size={18} />} label="ประวัติการอ่าน" hint="ตอนที่ค้างไว้ · อ่านต่อ" />
+                </nav>
               </section>
-            )}
+
+              <section className="profile-section">
+                <h2 className="profile-section-title">กิจกรรม</h2>
+                <nav className="profile-links">
+                  <ProfileLink to="/help" icon={<IconSearch size={18} />} label="ศูนย์ช่วยเหลือ" />
+                  <ProfileLink
+                    to={writerLink.to}
+                    icon={<IconBook size={18} />}
+                    label={writerLink.label}
+                    hint={writerLink.hint}
+                    variant={writerLink.variant}
+                  />
+                  {showAdmin && (
+                    <ProfileLink to="/admin" icon={<IconUser size={18} />} label="แอดมิน" hint="CMS · คิวอนุมัติ" />
+                  )}
+                </nav>
+              </section>
+            </div>
+
+            <button type="button" className="profile-logout profile-logout-mobile" onClick={onLogout}>
+              <IconLogout size={18} />
+              <span>ออกจากระบบ</span>
+            </button>
           </div>
         </div>
       </div>
