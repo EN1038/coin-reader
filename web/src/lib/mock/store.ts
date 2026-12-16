@@ -2516,6 +2516,7 @@ export const mockDb = {
     workId: string,
     status: WorkAdminStatus,
     actor?: { id: string; name: string },
+    note?: string,
   ) {
     const i = state.writerWorks.findIndex((w) => w.id === workId);
     if (i < 0) throw new Error('NOT_FOUND');
@@ -2550,6 +2551,7 @@ export const mockDb = {
       ?? (state.user
         ? { id: state.user.id, name: state.user.display_name || 'แอดมิน' }
         : { id: 'admin', name: 'แอดมิน' });
+    const noteBit = note?.trim() ? ` · ${note.trim()}` : '';
     mockDb.pushActivityLog({
       actor_id: who.id,
       actor_name: who.name,
@@ -2558,7 +2560,7 @@ export const mockDb = {
       target_id: workId,
       work_id: workId,
       work_title: prev.title,
-      summary: `เปลี่ยนสถานะเป็น ${status} · ${prev.title}`,
+      summary: `เปลี่ยนสถานะเป็น ${status} · ${prev.title}${noteBit}`,
     });
     save(state);
     mockDb.syncReaderCatalog();
