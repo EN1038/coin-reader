@@ -2,6 +2,7 @@ import { Suspense, useEffect, useRef } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import { PageLoading } from './PageLoading';
 import { BottomNav } from './BottomNav';
+import { ReaderAnnouncementHost } from './ReaderAnnouncementHost';
 import { ReaderHeader } from './ReaderHeader';
 import { ScrollToTopButton } from './ScrollToTopButton';
 import { useScrollChrome } from '../hooks/useScrollChrome';
@@ -14,6 +15,7 @@ const PAGE_TOPBAR = [
   /^\/auth\//,
   /^\/legal\//,
   /^\/help/,
+  /^\/news/,
   /^\/me\/settings/,
   /^\/wallet/,
 ];
@@ -119,6 +121,7 @@ export function AppShell() {
       </div>
       {showBottomNav && <BottomNav />}
       <ScrollToTopButton visible={showScrollTop} />
+      <ReaderAnnouncementHost />
     </div>
   );
 }

@@ -6698,7 +6698,8 @@ a.ww-ov-buyer:focus-visible{
 .creator-news-dialog-foot a{color:var(--primary);font-weight:600}
 .creator-news-editor{display:grid;gap:16px;margin-bottom:22px}
 .creator-news-editor h2{font-size:19px}
-.creator-news-editor label:not(.creator-news-publish){display:grid;gap:7px;font-weight:600}
+.creator-news-editor label:not(.creator-news-publish),.creator-news-editor .creator-news-field-label{display:grid;gap:7px;font-weight:600}
+.creator-news-editor .field{display:grid;gap:7px}
 .creator-news-editor textarea{resize:vertical;min-height:150px}
 .creator-news-upload{border:2px dashed var(--line);padding:18px;border-radius:14px;cursor:pointer}
 .creator-news-upload input{margin-top:8px}

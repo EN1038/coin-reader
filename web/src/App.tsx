@@ -46,6 +46,7 @@ const LegalCoinsPage = lazyPage(() => import('./pages/LegalCoinsPage'), 'LegalCo
 const GuidePage = lazyPage(() => import('./pages/GuidePage'), 'GuidePage');
 const LegalTakedownPage = lazyPage(() => import('./pages/LegalTakedownPage'), 'LegalTakedownPage');
 const HelpPage = lazyPage(() => import('./pages/HelpPage'), 'HelpPage');
+const NewsPage = lazyPage(() => import('./pages/NewsPage'), 'NewsPage');
 const ReportPage = lazyPage(() => import('./pages/ReportPage'), 'ReportPage');
 const SettingsPage = lazyPage(() => import('./pages/SettingsPage'), 'SettingsPage');
 const DevicesPage = lazyPage(() => import('./pages/DevicesPage'), 'DevicesPage');
@@ -214,6 +215,7 @@ export default function App() {
             <Route path="me/settings/line" element={<LineAccountPage />} />
             <Route path="me/settings/delete" element={<DeleteAccountPage />} />
             <Route path="help" element={<HelpPage />} />
+            <Route path="news" element={<NewsPage />} />
             <Route path="guide" element={<GuidePage />} />
             <Route path="help/report" element={<ReportPage />} />
             <Route path="authors/:authorId" element={<AuthorPage />} />
