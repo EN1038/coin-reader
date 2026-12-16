@@ -3603,28 +3603,75 @@ html[data-theme='light'] .writer-register-panel .writer-form-back{
 @media (max-width:700px){
   .admin-detail-grid{grid-template-columns:1fr}
   .stat-grid.admin-stat-4{grid-template-columns:repeat(2,minmax(0,1fr))}
-  /* Admin keeps side nav (no bottom tabbar) — horizontal scroll chips */
+  /*
+   * Admin mobile chrome: one sticky bar only.
+   * Previously .creator-side and .creator-top both used sticky top:0 and stacked
+   * on top of each other (nav + “แอดมิน CMS” + email overlapping, page felt stuck).
+   */
+  .admin-shell{
+    min-width:0;
+    max-width:100%;
+  }
+  .admin-shell .creator-side{
+    display:grid;
+    grid-template-columns:minmax(0,1fr) auto;
+    grid-template-areas:
+      "brand foot"
+      "nav nav";
+    align-items:center;
+    gap:6px 8px;
+    padding:8px 10px 10px;
+    width:100%;
+    box-sizing:border-box;
+    position:sticky;
+    top:0;
+    z-index:40;
+    overflow:visible;
+  }
+  .admin-shell .creator-side-brand{
+    grid-area:brand;
+    margin:0;padding:2px 0;border:0;min-width:0;
+  }
+  .admin-shell .creator-side-foot{
+    grid-area:foot;
+    display:flex;margin:0;padding:0;border:0;justify-content:flex-end;
+  }
+  .admin-shell .creator-side-exit{
+    padding:6px 8px;font-size:11px;white-space:nowrap;
+  }
   .admin-shell .creator-nav{
+    grid-area:nav;
     display:flex;flex-direction:row;flex-wrap:nowrap;gap:6px;
     overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;
-    scrollbar-width:none;padding:2px 2px 6px;
+    touch-action:pan-x;
+    scrollbar-width:none;padding:2px 0 0;
+    flex:none;min-width:0;width:100%;
   }
   .admin-shell .creator-nav::-webkit-scrollbar{display:none}
   .admin-shell .creator-nav-group{display:contents}
   .admin-shell .creator-nav-label{display:none}
   .admin-shell .creator-nav-link{
     flex:0 0 auto;flex-direction:column;justify-content:center;gap:4px;
-    min-width:72px;min-height:56px;padding:8px 10px;font-size:11px;text-align:center;
+    min-width:68px;min-height:52px;padding:6px 8px;font-size:11px;text-align:center;
   }
   .admin-shell .creator-nav-ic{width:auto;margin:0 auto}
   .admin-shell .creator-nav-text{
     flex:none;width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
   }
-  .admin-shell .creator-side-foot{display:flex}
-  .admin-shell .creator-top-actions{display:flex}
-  .admin-shell .creator-body{
+  /* Drop second sticky header — brand/email lived here and collided with nav */
+  .admin-shell .creator-top{display:none}
+  .admin-shell .creator-main{min-width:0;overflow:visible}
+  .admin-shell .creator-body,
+  .admin-shell .admin-body{
     padding:12px 14px 28px;
+    min-width:0;
+    max-width:100%;
   }
+  .admin-page-head{
+    flex-direction:column;align-items:stretch;gap:10px;
+  }
+  .admin-page-head .muted{max-width:none}
+  .admin-page-head .btn{width:100%;justify-content:center}
 }
 
 /* Reader chrome — coin-site layout, Stock Comic palette */
@@ -6703,30 +6750,69 @@ a.ww-ov-buyer:focus-visible{
 .creator-news-dialog-content{padding:22px;overflow:auto;overscroll-behavior:contain}
 .creator-news-dialog-foot{border-top:1px solid var(--line);border-bottom:0}
 .creator-news-dialog-foot a{color:var(--primary);font-weight:600}
-.creator-news-editor{display:grid;gap:16px;margin-bottom:22px}
+.creator-news-editor{display:grid;gap:16px;margin-bottom:22px;min-width:0;box-sizing:border-box;width:100%}
 .creator-news-editor h2{font-size:19px}
-.creator-news-editor label:not(.creator-news-publish),.creator-news-editor .creator-news-field-label{display:grid;gap:7px;font-weight:600}
-.creator-news-editor .field{display:grid;gap:7px}
-.creator-news-editor textarea{resize:vertical;min-height:150px}
+.creator-news-editor label:not(.creator-news-publish),.creator-news-editor .creator-news-field-label{display:grid;gap:7px;font-weight:600;min-width:0}
+.creator-news-editor .field{display:grid;gap:7px;min-width:0}
+.creator-news-editor .input,
+.creator-news-editor input,
+.creator-news-editor textarea,
+.creator-news-editor .ui-select-combobox{
+  width:100%;max-width:100%;min-width:0;box-sizing:border-box;
+}
+.creator-news-editor textarea{
+  resize:vertical;min-height:180px;font-size:16px;line-height:1.5;
+  white-space:pre-wrap;overflow-wrap:anywhere;
+}
+.creator-news-editor .row-between{flex-wrap:wrap;gap:8px;min-width:0}
 .creator-news-upload{border:2px dashed var(--line);padding:18px;border-radius:14px;cursor:pointer}
 .creator-news-upload input{margin-top:8px}
 .creator-news-publish{display:flex;align-items:center;gap:9px;font-weight:600}
-.creator-news-actions{display:flex;justify-content:flex-end;gap:10px}
+.creator-news-actions{display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap}
+.creator-news-actions .btn{min-height:44px}
 .creator-news-edit-images{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:12px}
 .creator-news-edit-image{border:1px solid var(--line);border-radius:12px;padding:7px;display:grid;gap:7px}
 .creator-news-edit-image img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:8px}
 .creator-news-edit-image div{display:flex;justify-content:space-between}
 .creator-news-edit-image button{border:0;background:var(--surface-2);color:var(--text);border-radius:7px;padding:4px 8px;cursor:pointer}
-.creator-news-admin-row{display:flex;align-items:center;gap:16px;padding:16px}
+.creator-news-admin-row{display:flex;align-items:center;gap:16px;padding:16px;min-width:0;box-sizing:border-box}
 .creator-news-admin-row>img{width:110px;height:84px;object-fit:cover;border-radius:10px;flex:none}
 .creator-news-admin-row>div:nth-child(2){flex:1;min-width:0}
-.creator-news-admin-row h2{font-size:17px;margin:5px 0}
-.creator-news-admin-row p{margin:0 0 6px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.creator-news-admin-row h2{font-size:17px;margin:5px 0;overflow-wrap:anywhere}
+.creator-news-admin-row p{
+  margin:0 0 6px;color:var(--text-muted);
+  display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;
+  overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.45;
+}
 .creator-news-admin-row small{color:var(--text-muted)}
-.creator-news-row-actions{display:flex;gap:6px}
+.creator-news-row-actions{display:flex;gap:6px;flex-shrink:0}
 .creator-news-status{font-size:11px;font-weight:700;color:var(--text-muted)}
 .creator-news-status.on{color:var(--primary)}
-@media(max-width:600px){.creator-news-card>img{width:78px;height:78px}.creator-news-admin-row{align-items:flex-start;flex-wrap:wrap}.creator-news-row-actions{width:100%;justify-content:flex-end}.creator-news-dialog-content{padding:16px}.creator-news-dialog-foot{flex-wrap:wrap}}
+@media(max-width:600px){
+  .creator-news-card>img{width:78px;height:78px}
+  .creator-news-admin-row{
+    display:grid;
+    grid-template-columns:72px minmax(0,1fr);
+    grid-template-areas:
+      "img copy"
+      "actions actions";
+    align-items:start;gap:10px 12px;padding:12px;
+  }
+  .creator-news-admin-row>img{grid-area:img;width:72px;height:72px}
+  .creator-news-admin-row>div:nth-child(2){grid-area:copy}
+  .creator-news-admin-row h2{font-size:15px}
+  .creator-news-admin-row p{-webkit-line-clamp:4}
+  .creator-news-row-actions{
+    grid-area:actions;width:100%;justify-content:stretch;
+  }
+  .creator-news-row-actions .btn{flex:1;min-height:40px;justify-content:center}
+  .creator-news-editor{padding:14px;border-radius:16px}
+  .creator-news-editor textarea{min-height:220px}
+  .creator-news-actions{flex-direction:column-reverse}
+  .creator-news-actions .btn{width:100%;justify-content:center}
+  .creator-news-dialog-content{padding:16px}
+  .creator-news-dialog-foot{flex-wrap:wrap}
+}
 .wf-synopsis{min-height:160px}
 .wf-actions{
   display:flex;flex-wrap:wrap;gap:10px;
