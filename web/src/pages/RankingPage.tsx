@@ -56,7 +56,7 @@ export function RankingPage() {
     <div className="ranking-page">
       <div className="page-head ranking-head">
         <h1><IconCrown size={26} className="sec-ic" />อันดับ</h1>
-        <p className="muted">เรื่องยอดนิยมแยกตามช่วงวัน สัปดาห์ และเดือน</p>
+        <p className="muted">เรียงตามยอดดูจากการอ่านตอน</p>
       </div>
 
       <div className="cm-rank-tabs ranking-tabs" role="tablist" aria-label="ช่วงอันดับ">
