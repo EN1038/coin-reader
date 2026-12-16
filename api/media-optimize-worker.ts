@@ -2,7 +2,8 @@
  * Backfill cover .thumb.webp + recompress oversized manga-pages.
  *
  * Auth: Authorization: Bearer <CRON_SECRET>
- * Trigger: Vercel Cron every 5 minutes, or manual POST/GET.
+ * Trigger: Vercel Cron (Hobby-safe: several once-daily slots), or manual POST/GET.
+ * For faster catch-up, call repeatedly with ?offset= growing, or run the local script.
  *
  * Query:
  *   ?mode=covers|pages|all   (default all)
@@ -20,7 +21,7 @@ const PAGE_MAX_BYTES = 900_000;
 const PAGE_MIN_QUALITY = 78;
 /** How far the rotating cron window walks through the catalog. */
 const OFFSET_SPAN = 8000;
-const CRON_TICK_MS = 5 * 60 * 1000;
+const CRON_TICK_MS = 3 * 60 * 60 * 1000;
 
 function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {
