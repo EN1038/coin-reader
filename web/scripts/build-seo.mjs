@@ -35,12 +35,11 @@ for (const [path, [title, description]] of Object.entries(PUBLIC_PAGES)) {
   await writeFile(new URL(path === '/' ? 'index.html' : 'seo-pages/' + path.slice(1).replaceAll('/', '-') + '.html', dist), html);
 }
 await writeFile(new URL('spa.html', out), template.replace(headRange, () => marked(seoHead({
-  title: 'Stock Comic', description: PUBLIC_PAGES['/'][1],
+  title: PUBLIC_PAGES['/'][0], description: PUBLIC_PAGES['/'][1], path: '/',
 }))));
 
 await writeFile(new URL('dynamic.html', out), template.replace(headRange, () =>
-  marked(seoHead({ title: 'Stock Comic', description: PUBLIC_PAGES['/'][1] })
-    .replace('<meta name="robots" content="noindex, follow">', ''))));
+  marked(seoHead({ title: PUBLIC_PAGES['/'][0], description: PUBLIC_PAGES['/'][1], path: '/' }))));
 
 // Vercel serves this with status 404 for any path no rewrite claims; the SPA still boots
 // and renders its own "not found" page.
