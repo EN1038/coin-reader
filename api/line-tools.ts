@@ -18,11 +18,11 @@
 export const config = { runtime: 'nodejs' };
 
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { env } from './_lib/env';
-import { supabaseAuthUserStrict, supabaseRpc } from './_lib/supabaseAdmin';
-import { adminSetUserEmail } from './_lib/supabaseAuthAdmin';
-import { buildEmailBindMail, buildPayoutOtpMail, sendViaResend } from './_lib/authEmail';
-import { buildRichMenuPayload, sha256Hex, type MenuButton } from './_lib/line';
+import { env } from './_lib/env.js';
+import { supabaseAuthUserStrict, supabaseRpc } from './_lib/supabaseAdmin.js';
+import { adminSetUserEmail } from './_lib/supabaseAuthAdmin.js';
+import { buildEmailBindMail, buildPayoutOtpMail, sendViaResend } from './_lib/authEmail.js';
+import { buildRichMenuPayload, sha256Hex, type MenuButton } from './_lib/line.js';
 
 const MAX_IMAGE_BYTES = 1_000_000; // LINE จำกัด 1 MB
 

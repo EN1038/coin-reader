@@ -1,4 +1,4 @@
-import { env, requireEnv } from './env';
+import { env, requireEnv } from './env.js';
 
 const OMISE_API = 'https://api.omise.co';
 const OMISE_VERSION = '2019-05-29';

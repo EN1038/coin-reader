@@ -16,16 +16,15 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { createErrorReporter, notifyError, setErrorReporter } from './lib/errors';
 import { getSupabase } from './lib/supabase';
 import { HomePage } from './pages/HomePage';
-import { SearchPage } from './pages/SearchPage';
-import { SeriesPage } from './pages/SeriesPage';
 
 /**
- * Route-level code splitting: only the landing pages (home, discover, work) ship in the
- * entry bundle; every other page is fetched the first time its route is visited.
+ * Route-level code splitting: home stays eager; discover/work and the rest load on visit.
  */
 function lazyPage<M, K extends keyof M>(load: () => Promise<M>, name: K) {
   return lazy(() => load().then((m) => ({ default: m[name] as unknown as ComponentType })));
 }
+const SearchPage = lazyPage(() => import('./pages/SearchPage'), 'SearchPage');
+const SeriesPage = lazyPage(() => import('./pages/SeriesPage'), 'SeriesPage');
 const ReadNovelPage = lazyPage(() => import('./pages/ReadNovelPage'), 'ReadNovelPage');
 const ReadMangaPage = lazyPage(() => import('./pages/ReadMangaPage'), 'ReadMangaPage');
 const NotFoundPage = lazyPage(() => import('./pages/NotFoundPage'), 'NotFoundPage');

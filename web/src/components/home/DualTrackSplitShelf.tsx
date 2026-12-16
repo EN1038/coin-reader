@@ -258,7 +258,14 @@ function ShelfTrack({
                         >
                           <span className="book">
                             <span className="bcover">
-                              <img src={w.cover_url?.trim() || fallback} alt="" loading="lazy" />
+                              <img
+                                src={w.cover_url?.trim() || fallback}
+                                alt=""
+                                width={180}
+                                height={240}
+                                loading="lazy"
+                                decoding="async"
+                              />
                               <span className="cover-badges"><AgeRatingBadge work={w} /></span>
                             </span>
                           </span>

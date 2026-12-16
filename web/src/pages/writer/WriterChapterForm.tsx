@@ -777,7 +777,7 @@ export function WriterChapterForm() {
               </div>
             </div>
             <p className="wf-zip-note">รองรับ .zip / .rar สูงสุด 100MB · รูปถูกย่ออัตโนมัติ · RAR ที่มีรหัสผ่านหรือแยกหลายวอลุ่มยังไม่รองรับ · ถ้า RAR อ่านไม่ได้ลองเซฟเป็น ZIP</p>
-            <p className="wf-zip-note">แนะนำกว้าง 800–1200 px · สูงไม่จำกัด (ระบบย่อความกว้างเหลือสูงสุด 1200 และหั่นท่อนสูงเกิน ~2400 ให้เอง)</p>
+            <p className="wf-zip-note">แนะนำกว้าง 800–900 px · สูงไม่จำกัด (ระบบย่อความกว้างเหลือสูงสุด 900 และหั่นท่อนสูงเกิน ~2400 ให้เอง)</p>
             <div
               className={`wf-dropzone${dragOver ? ' drag' : ''}`}
               role="button"
@@ -935,7 +935,7 @@ export function WriterChapterForm() {
         ) : (
           <section className="wf-card">
             <h2 className="wf-card-h">หน้าภาพ ({pages.length})</h2>
-            <p className="wf-zip-note">แนะนำกว้าง 800–1200 px · สูงไม่จำกัด (ระบบย่อความกว้างเหลือสูงสุด 1200 และหั่นท่อนสูงเกิน ~2400 ให้เอง)</p>
+            <p className="wf-zip-note">แนะนำกว้าง 800–900 px · สูงไม่จำกัด (ระบบย่อความกว้างเหลือสูงสุด 900 และหั่นท่อนสูงเกิน ~2400 ให้เอง)</p>
             <div
               className={`wf-dropzone${dragOver ? ' drag' : ''}`}
               role="button"

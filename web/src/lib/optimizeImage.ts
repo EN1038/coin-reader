@@ -2,13 +2,13 @@
 
 const MAX_UPLOAD_BYTES = 12 * 1024 * 1024;
 
-/** Manga strip: cap width only (never shrink just because the strip is tall). */
-export const MANGA_MAX_WIDTH = 1200;
+/** Manga strip: cap width for phone DPR (~2× on 412 CSS px ≈ 824). */
+export const MANGA_MAX_WIDTH = 900;
 /** Manga strip: max height per stored file; taller sources are sliced. */
 export const MANGA_MAX_SLICE_HEIGHT = 2400;
-/** Soft target bytes per slice; quality stays ≥ 0.8 (do not crush further). */
-export const MANGA_SLICE_MAX_BYTES = 1_400_000;
-const MANGA_MIN_QUALITY = 0.8;
+/** Soft target bytes per slice for new uploads (existing pages unchanged). */
+export const MANGA_SLICE_MAX_BYTES = 900_000;
+const MANGA_MIN_QUALITY = 0.78;
 
 export type OptimizeImageOptions = {
   /** Longest edge after resize (static only). Default 1600 — covers/avatars, not manga strips */

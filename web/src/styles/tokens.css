@@ -39,7 +39,7 @@
   --star:#F5B942;
   /* type */
   --font-head:'Prompt','Noto Sans Thai',system-ui,sans-serif;
-  --font-body:'Noto Sans Thai','Sarabun',system-ui,sans-serif;
+  --font-body:'Noto Sans Thai',system-ui,sans-serif;
   --fs-xs:12px; --fs-sm:14px; --fs-base:16px; --fs-lg:18px;
   --fs-h4:18px; --fs-h3:22px; --fs-h2:26px; --fs-h1:32px; --fs-display:40px;
   --fs-reader:18px;

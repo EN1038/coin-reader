@@ -83,26 +83,74 @@ export function countryFlagUrl(code: string) {
   return `https://flagcdn.com/w40/${code.toLowerCase()}.png`;
 }
 
-export async function detectCountryCode(): Promise<string | null> {
-  try {
-    const res = await fetch('https://ipwho.is/', { signal: AbortSignal.timeout(4000) });
-    if (res.ok) {
-      const data = (await res.json()) as { success?: boolean; country_code?: string };
-      if (data.success !== false && data.country_code) {
-        return String(data.country_code).toUpperCase();
-      }
-    }
-  } catch {
-    /* fall through */
+const COUNTRY_CACHE_KEY = 'sc-country-v1';
+const COUNTRY_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+let countryMemory: { code: string | null; at: number } | null = null;
+let countryInflight: Promise<string | null> | null = null;
+
+function readCountryCache(): string | null | undefined {
+  if (countryMemory && Date.now() - countryMemory.at < COUNTRY_CACHE_TTL_MS) {
+    return countryMemory.code;
   }
   try {
-    const res = await fetch('https://ipapi.co/country_code/', { signal: AbortSignal.timeout(4000) });
-    if (res.ok) {
-      const text = (await res.text()).trim().toUpperCase();
-      if (/^[A-Z]{2}$/.test(text)) return text;
+    const raw = sessionStorage.getItem(COUNTRY_CACHE_KEY);
+    if (!raw) return undefined;
+    const parsed = JSON.parse(raw) as { code: string | null; at: number };
+    if (Date.now() - parsed.at < COUNTRY_CACHE_TTL_MS) {
+      countryMemory = parsed;
+      return parsed.code;
     }
   } catch {
     /* ignore */
   }
-  return null;
+  return undefined;
+}
+
+function writeCountryCache(code: string | null) {
+  countryMemory = { code, at: Date.now() };
+  try {
+    sessionStorage.setItem(COUNTRY_CACHE_KEY, JSON.stringify(countryMemory));
+  } catch {
+    /* ignore */
+  }
+}
+
+export async function detectCountryCode(): Promise<string | null> {
+  const cached = readCountryCache();
+  if (cached !== undefined) return cached;
+  if (countryInflight) return countryInflight;
+
+  countryInflight = (async () => {
+    let code: string | null = null;
+    try {
+      const res = await fetch('https://ipwho.is/', { signal: AbortSignal.timeout(4000) });
+      if (res.ok) {
+        const data = (await res.json()) as { success?: boolean; country_code?: string };
+        if (data.success !== false && data.country_code) {
+          code = String(data.country_code).toUpperCase();
+        }
+      }
+    } catch {
+      /* fall through */
+    }
+    if (!code) {
+      try {
+        const res = await fetch('https://ipapi.co/country_code/', { signal: AbortSignal.timeout(4000) });
+        if (res.ok) {
+          const text = (await res.text()).trim().toUpperCase();
+          if (/^[A-Z]{2}$/.test(text)) code = text;
+        }
+      } catch {
+        /* ignore */
+      }
+    }
+    writeCountryCache(code);
+    return code;
+  })();
+
+  try {
+    return await countryInflight;
+  } finally {
+    countryInflight = null;
+  }
 }

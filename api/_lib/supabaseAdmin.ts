@@ -1,4 +1,4 @@
-import { supabaseConfig } from './env';
+import { supabaseConfig } from './env.js';
 
 type RpcResult = { data: unknown; error: string | null; status: number };
 

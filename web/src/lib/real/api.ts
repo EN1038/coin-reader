@@ -1406,14 +1406,21 @@ export const realApi: CoinReaderApi = {
     return withAvatar;
   },
 
-  async getWork(id) {
+  async getWork(id, opts) {
     const { data, error } = await sb().from('works').select('*').eq('id', id).maybeSingle();
     if (error) throw toAppError(error, { scope: 'getWork' });
     if (!data) throw appErr('CNT-001', 404);
     const row = data as Record<string, unknown>;
-    const covered = await hydrateWorkCover(mapWork(row), coverPathOf(row));
-    const [withAvatar] = await hydrateWorkAuthorAvatars([covered]);
-    return withAvatar;
+    const mapped = mapWork(row);
+    // Reader path skips author avatars — they are not on the strip LCP path.
+    if (opts?.skipAuthorAvatar) {
+      return hydrateWorkCover(mapped, coverPathOf(row));
+    }
+    const [covered, withAvatars] = await Promise.all([
+      hydrateWorkCover(mapped, coverPathOf(row)),
+      hydrateWorkAuthorAvatars([mapped]),
+    ]);
+    return { ...withAvatars[0], cover_url: covered.cover_url };
   },
 
   async listChapters(workId) {
@@ -2359,8 +2366,10 @@ export const realApi: CoinReaderApi = {
     return hit;
   },
 
-  async getMangaPageUrls(chapterId) {
-    const allowed = await this.isChapterUnlocked(chapterId);
+  async getMangaPageUrls(chapterId, opts) {
+    const allowed = opts?.alreadyUnlocked === true
+      ? true
+      : await this.isChapterUnlocked(chapterId);
     if (!allowed) throw appErr('PERM-011', 403);
 
     const { data: pageRows, error } = await sb()
@@ -2513,11 +2522,26 @@ export const realApi: CoinReaderApi = {
       ? [...source].sort((a, b) => +new Date(b.latest_at) - +new Date(a.latest_at))
       : source
     ).slice(0, limit);
-    const out = [];
-    for (const work of selected) {
-      const chapters = await this.listChapters(work.id);
-      const episodes = [...chapters]
-        .sort((a, b) => b.number - a.number)
+    if (!selected.length) return [];
+
+    // One chapters query for the whole shelf instead of N sequential round-trips.
+    const ids = selected.map((w) => w.id);
+    const admin = await this.isAdmin().catch(() => false);
+    let q = sb().from('chapters').select('*').in('work_id', ids).order('number', { ascending: false });
+    if (!admin) {
+      q = q.eq('status', 'published').lte('publish_at', new Date().toISOString());
+    }
+    const { data, error } = await q;
+    if (error) throw toAppError(error, { scope: 'listRecentUpdates' });
+    const byWork = new Map<string, ReturnType<typeof mapChapter>[]>();
+    for (const row of (data as Record<string, unknown>[] ?? [])) {
+      const ch = mapChapter(row);
+      const list = byWork.get(ch.work_id) ?? [];
+      list.push(ch);
+      byWork.set(ch.work_id, list);
+    }
+    return selected.map((work) => {
+      const episodes = (byWork.get(work.id) ?? [])
         .slice(0, 2)
         .map((c) => ({
           id: c.id,
@@ -2525,9 +2549,8 @@ export const realApi: CoinReaderApi = {
           title: c.title,
           published_at: c.published_at,
         }));
-      out.push({ work, episodes });
-    }
-    return out;
+      return { work, episodes };
+    });
   },
   async checkInCalendar() {
     const { data, error } = await sb().rpc('check_in_calendar');

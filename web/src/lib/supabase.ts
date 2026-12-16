@@ -1,5 +1,4 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { mockApi } from './mock/api';
 import { realApi } from './real/api';
 import type { CoinReaderApi } from './api';
 
@@ -20,7 +19,10 @@ export function getSupabase(): SupabaseClient | null {
   return supabaseClient;
 }
 
-export const api: CoinReaderApi = isMockMode ? mockApi : realApi;
+/** Mock stays out of the prod entry graph unless VITE_USE_MOCK is on. */
+export const api: CoinReaderApi = isMockMode
+  ? (await import('./mock/api')).mockApi
+  : realApi;
 
 export function newIdempotencyKey(): string {
   return crypto.randomUUID();

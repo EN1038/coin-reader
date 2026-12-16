@@ -1,4 +1,4 @@
-import { supabaseConfig } from './env';
+import { supabaseConfig } from './env.js';
 
 // เรียก GoTrue Admin API ด้วย service role — ใช้ใน api/ เท่านั้น ห้ามให้ browser เรียก
 

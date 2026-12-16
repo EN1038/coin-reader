@@ -360,7 +360,7 @@ export async function prepareChapterPages(
 
     let slices;
     try {
-      // Width cap 1200 + tall-strip slice (≤2400px each). Schema already stores
+      // Width cap 900 + tall-strip slice (≤2400px each). Schema already stores
       // one chapter_pages row per file, so slices become consecutive page_numbers.
       slices = await optimizeMangaStripFile(file);
     } catch {
