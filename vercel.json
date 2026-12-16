@@ -1,8 +1,14 @@
 {
-  "installCommand": "npm install --prefix web",
+  "installCommand": "npm install --prefix web && npm install --prefix api",
   "buildCommand": "npm run build --prefix web",
   "outputDirectory": "web/dist",
   "framework": "vite",
+  "crons": [
+    {
+      "path": "/api/media-optimize-worker?mode=all&limit=25",
+      "schedule": "*/5 * * * *"
+    }
+  ],
   "redirects": [
     {
       "source": "/:path((?!api/).*)",

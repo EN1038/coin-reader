@@ -1,2 +1,5 @@
 .vercel
 supabase/node_modules/
+api/node_modules/
+.env.backfill.local
+web/tmp-page-inspect/
