@@ -5,6 +5,8 @@ import { COVER_DEFAULT } from '../lib/brand';
 const EAGER_PAGES = 1;
 /** Load the next page when it is within ~one viewport of the screen. */
 const LAZY_ROOT_MARGIN = '100% 0px';
+/** Placeholder only — cleared to the real image ratio on load (avoids black letterbox gaps). */
+const PLACEHOLDER_RATIO = '3 / 4';
 
 /** One strip frame — shows the stored page as-is (no client crop). */
 export function MangaStripPage({
@@ -17,8 +19,10 @@ export function MangaStripPage({
   const eager = pageNumber <= EAGER_PAGES;
   const ref = useRef<HTMLImageElement>(null);
   const [src, setSrc] = useState(eager ? url : undefined);
+  const [ratio, setRatio] = useState(PLACEHOLDER_RATIO);
 
   useEffect(() => {
+    setRatio(PLACEHOLDER_RATIO);
     if (eager) {
       setSrc(url);
       return;
@@ -43,12 +47,10 @@ export function MangaStripPage({
   }, [eager, url]);
 
   return (
-    <div className="manga-strip-page-wrap" style={{ aspectRatio: '800 / 1280' }}>
+    <div className="manga-strip-page-wrap" style={{ aspectRatio: ratio }}>
       <img
         ref={ref}
         src={src}
-        width={800}
-        height={1280}
         alt=""
         className="manga-strip-page"
         data-page={pageNumber}
@@ -56,6 +58,12 @@ export function MangaStripPage({
         decoding="async"
         loading={eager ? 'eager' : 'lazy'}
         fetchPriority={pageNumber === 1 ? 'high' : eager ? 'auto' : 'low'}
+        onLoad={(e) => {
+          const img = e.currentTarget;
+          if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+            setRatio(`${img.naturalWidth} / ${img.naturalHeight}`);
+          }
+        }}
         onError={(e) => {
           const img = e.currentTarget;
           if (img.dataset.fallback === '1') return;
