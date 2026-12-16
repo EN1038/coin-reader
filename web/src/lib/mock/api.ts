@@ -344,12 +344,10 @@ export const mockApi: CoinReaderApi = {
     if (params?.featured) list = list.filter((w) => w.featured);
     if (params?.status) list = list.filter((w) => w.status === params.status);
     const sort = params?.sort;
-    if (sort === 'views') list.sort((a, b) => b.views - a.views);
-    else if (sort === 'rating') list.sort((a, b) => b.score - a.score || b.rating_count - a.rating_count);
+    if (sort === 'views' || sort === 'daily' || sort === 'weekly' || sort === 'monthly') {
+      list.sort((a, b) => b.views - a.views || b.latest_at.localeCompare(a.latest_at));
+    } else if (sort === 'rating') list.sort((a, b) => b.score - a.score || b.rating_count - a.rating_count);
     else if (sort === 'new') list.sort((a, b) => Number(!!b.is_new) - Number(!!a.is_new) || b.latest_at.localeCompare(a.latest_at));
-    else if (sort === 'daily') list.sort((a, b) => b.rank_daily - a.rank_daily);
-    else if (sort === 'weekly') list.sort((a, b) => b.rank_weekly - a.rank_weekly);
-    else if (sort === 'monthly') list.sort((a, b) => b.rank_monthly - a.rank_monthly);
     else if (sort === 'updated' || sort) list.sort((a, b) => b.latest_at.localeCompare(a.latest_at));
     const withAv = withAuthorAvatars(list);
     if (getShowAdultCatalog()) return withAv;

@@ -26,6 +26,10 @@ function byLatestUpdate(a: Work, b: Work) {
   return +new Date(b.latest_at) - +new Date(a.latest_at);
 }
 
+function byViews(a: Work, b: Work) {
+  return b.views - a.views || +new Date(b.latest_at) - +new Date(a.latest_at);
+}
+
 function isTranslated(w: Work) {
   return w.origin === 'translation';
 }
@@ -234,18 +238,10 @@ export function HomePage() {
     [works],
   );
 
-  const rankWeekly = useMemo(
-    () => [...works].sort((a, b) => b.rank_weekly - a.rank_weekly).slice(0, 5),
-    [works],
-  );
-  const rankMonthly = useMemo(
-    () => [...works].sort((a, b) => b.rank_monthly - a.rank_monthly).slice(0, 5),
-    [works],
-  );
-  const rankAll = useMemo(
-    () => [...works].sort((a, b) => b.rank_daily - a.rank_daily || b.views - a.views).slice(0, 5),
-    [works],
-  );
+  // Period tabs share lifetime views until day/week/month view windows exist.
+  const rankWeekly = useMemo(() => [...works].sort(byViews).slice(0, 5), [works]);
+  const rankMonthly = useMemo(() => [...works].sort(byViews).slice(0, 5), [works]);
+  const rankAll = useMemo(() => [...works].sort(byViews).slice(0, 5), [works]);
 
   const fallbackUpdates = useMemo(() => {
     const byId = new Map(updates.map((row) => [row.work.id, row]));

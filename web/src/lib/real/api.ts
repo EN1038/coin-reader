@@ -1287,13 +1287,13 @@ export const realApi: CoinReaderApi = {
       switch (params?.sort) {
         case 'views':
         case 'daily':
-          list = list.sort((a, b) => b.rank_daily - a.rank_daily);
-          break;
         case 'weekly':
-          list = list.sort((a, b) => b.rank_weekly - a.rank_weekly);
-          break;
         case 'monthly':
-          list = list.sort((a, b) => b.rank_monthly - a.rank_monthly);
+          // Popularity boards: sort by lifetime chapter-read views (period tabs share
+          // the same counter until day/week/month view windows exist).
+          list = list.sort(
+            (a, b) => b.views - a.views || +new Date(b.latest_at) - +new Date(a.latest_at),
+          );
           break;
         case 'rating':
           list = list.sort((a, b) => b.score - a.score);
