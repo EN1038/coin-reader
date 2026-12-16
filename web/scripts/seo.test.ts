@@ -104,7 +104,7 @@ assert.doesNotMatch(html, /<script>/);
 // Same document people get: the SPA shell boots, with the page content pre-rendered in #root.
 assert.match(html, /<script type="module" src="\/assets\/index\.js"><\/script>/);
 assert.match(html, /<div id="root"><main>/);
-assert.match(html, /og:image" content="https:\/\/fake\.supabase\.test\/storage\/v1\/object\/sign\/covers\/cover\.webp\?token=t"/);
+assert.match(html, /og:image" content="https:\/\/stockcomic\.com\/api\/cover\?work=b92d2f3c-7e0b-4c45-9cc1-d40f041963d5&amp;v=u1%2Fcover\.webp"/);
 assert.equal((html.match(/<title>/g) ?? []).length, 1);
 assert.doesNotMatch(work.headers.get('Vary') ?? '', /User-Agent/i);
 assert.match(work.headers.get('Cache-Control') ?? '', /s-maxage=/);
