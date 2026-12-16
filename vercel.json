@@ -1,8 +1,18 @@
 {
-  "installCommand": "npm install --prefix web",
+  "installCommand": "npm install --prefix web && npm install --prefix api",
   "buildCommand": "npm run build --prefix web",
   "outputDirectory": "web/dist",
   "framework": "vite",
+  "crons": [
+    { "path": "/api/media-optimize-worker?mode=all&limit=40", "schedule": "0 0 * * *" },
+    { "path": "/api/media-optimize-worker?mode=all&limit=40", "schedule": "0 3 * * *" },
+    { "path": "/api/media-optimize-worker?mode=all&limit=40", "schedule": "0 6 * * *" },
+    { "path": "/api/media-optimize-worker?mode=all&limit=40", "schedule": "0 9 * * *" },
+    { "path": "/api/media-optimize-worker?mode=all&limit=40", "schedule": "0 12 * * *" },
+    { "path": "/api/media-optimize-worker?mode=all&limit=40", "schedule": "0 15 * * *" },
+    { "path": "/api/media-optimize-worker?mode=all&limit=40", "schedule": "0 18 * * *" },
+    { "path": "/api/media-optimize-worker?mode=all&limit=40", "schedule": "0 21 * * *" }
+  ],
   "redirects": [
     {
       "source": "/:path((?!api/).*)",
