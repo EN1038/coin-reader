@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Topbar } from '../components/Topbar';
 import { ThemeToggle } from '../components/ThemeToggle';
@@ -16,6 +16,7 @@ import { IconArrowRight, IconUserPlus } from '../components/icons';
 import { PasswordStrengthMeter } from '../components/PasswordStrengthMeter';
 import { toast } from '../components/Toast';
 import { evaluatePassword } from '../lib/passwordStrength';
+import { prepareCaptcha } from '../lib/captcha';
 
 export function SignupPage() {
   const { signup, isMock } = useApp();
@@ -30,6 +31,7 @@ export function SignupPage() {
   const { iso: birthIso, ok: birthOk, error: birthError, isAdult } = birth;
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [busy, setBusy] = useState(false);
+  useEffect(() => prepareCaptcha(), []);
   const [attempted, setAttempted] = useState(false);
 
   const strength = evaluatePassword(password);
