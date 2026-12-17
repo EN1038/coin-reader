@@ -160,7 +160,7 @@ export default async function handler(request: Request): Promise<Response> {
   const slug = (reqUrl.searchParams.get('slug') || '').trim();
   const workId = (reqUrl.searchParams.get('workId') || '').trim();
   const defaultImage = absoluteUrl(origin, '/brand/cover-default.webp');
-  const defaultDesc = `อ่านคอมิกและนิยายออนไลน์บน ${PRODUCT_NAME}`;
+  const defaultDesc = `อ่านคอมมิคออนไลน์บน ${PRODUCT_NAME}`;
 
   let pageUrl = absoluteUrl(origin, '/');
   let title = PRODUCT_NAME;

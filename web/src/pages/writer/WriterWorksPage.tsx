@@ -199,7 +199,7 @@ export function WriterWorksPage() {
             onChange={setKind}
             options={[
               { value: 'all', label: 'ประเภท' },
-              { value: 'manga', label: 'คอมิก' },
+              { value: 'manga', label: 'คอมมิค' },
               { value: 'novel', label: 'นิยาย' },
             ]}
             aria-label="ประเภท"
@@ -337,7 +337,7 @@ export function WriterWorksPage() {
                       </td>
                       <td>
                         <Badge kind={w.kind === 'manga' ? 'lock' : 'ok'}>
-                          {w.kind === 'manga' ? 'คอมิก' : 'นิยาย'}
+                          {w.kind === 'manga' ? 'คอมมิค' : 'นิยาย'}
                         </Badge>
                       </td>
                       <td>

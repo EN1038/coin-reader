@@ -11,7 +11,7 @@ import { requireApprovedAuthor } from './WriterLayout';
 const TYPE_TH: Record<string, string> = {
   novel: 'นิยาย',
   manga: 'มังงะ',
-  comic: 'คอมิก',
+  comic: 'คอมมิค',
   translation: 'Fan-Comic',
   original: 'ผลงานต้นฉบับ',
 };

@@ -55,7 +55,7 @@ export function LoginPage() {
         <div className="auth-hero">
           <BrandLogo size="xl" />
           <h1 className="auth-hero-title">เข้าสู่ระบบ</h1>
-          <p className="auth-hero-sub">อ่านคอมิก · ปลดล็อกตอนด้วยเหรียญ</p>
+          <p className="auth-hero-sub">อ่านคอมมิค · ปลดล็อกตอนด้วยเหรียญ</p>
         </div>
         {isMock && (
           <div className="mb-3">

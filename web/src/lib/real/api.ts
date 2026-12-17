@@ -153,7 +153,7 @@ const FALLBACK_BANNERS: HeroBanner[] = [
   {
     id: 'fallback-hero',
     title: 'Stock Comic',
-    alt: 'อ่านคอมิกออนไลน์ อัปเดตตอนใหม่ทุกวัน',
+    alt: 'อ่านคอมมิคออนไลน์ อัปเดตตอนใหม่ทุกวัน',
     image_url: '/brand/hero-banner.webp',
     href: '/discover',
     badge: '',
@@ -164,7 +164,7 @@ const FALLBACK_BANNERS: HeroBanner[] = [
   {
     id: 'fallback-hero-creator',
     title: 'สมัครเป็น Creator',
-    alt: 'สมัครเป็น Creator — สร้างผลงานคอมิก เผยแพร่สู่ผู้อ่านทั่วประเทศ',
+    alt: 'สมัครเป็น Creator — สร้างผลงานคอมมิค เผยแพร่สู่ผู้อ่านทั่วประเทศ',
     image_url: '/brand/hero-creator.webp',
     href: '/writer/register',
     badge: '',
