@@ -8,6 +8,7 @@ import {
   audienceLabel,
   creatorAnnouncementImageUrl,
   deleteCreatorAnnouncement,
+  isPopupActive,
   listCreatorAnnouncements,
   removeCreatorAnnouncementImages,
   saveCreatorAnnouncement,
@@ -24,6 +25,8 @@ type Form = {
   image_paths: string[];
   audience: AnnouncementAudience;
   is_published: boolean;
+  /** datetime-local value in the admin's time zone; empty = popup until acknowledged. */
+  popup_until: string;
 };
 
 const blank = (): Form => ({
@@ -32,7 +35,28 @@ const blank = (): Form => ({
   image_paths: [],
   audience: 'creator',
   is_published: false,
+  popup_until: '',
 });
+
+function toLocalInput(iso: string | null): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function fromLocalInput(value: string): string | null {
+  if (!value) return null;
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+}
+
+function popupLabel(row: CreatorAnnouncement): string {
+  if (!row.popup_until) return 'popup จนกว่าจะกดรับทราบ';
+  const when = new Date(row.popup_until).toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short' });
+  return isPopupActive(row) ? `popup ถึง ${when}` : `popup หมดเวลาแล้ว (${when})`;
+}
 
 const AUDIENCE_OPTIONS: { value: AnnouncementAudience; label: string }[] = [
   { value: 'creator', label: 'Creator' },
@@ -89,6 +113,7 @@ export function AdminCreatorNewsPage() {
       image_paths: [...row.image_paths],
       audience: row.audience,
       is_published: row.is_published,
+      popup_until: toLocalInput(row.popup_until),
     });
     setFiles([]);
     setEditing(true);
@@ -105,7 +130,11 @@ export function AdminCreatorNewsPage() {
     let saved = false;
     try {
       newPaths = await uploadCreatorAnnouncementImages(files);
-      await saveCreatorAnnouncement({ ...form, image_paths: [...form.image_paths, ...newPaths] });
+      await saveCreatorAnnouncement({
+        ...form,
+        image_paths: [...form.image_paths, ...newPaths],
+        popup_until: fromLocalInput(form.popup_until),
+      });
       saved = true;
       const previous = rows.find((r) => r.id === form.id)?.image_paths || [];
       const removed = previous.filter((path) => !form.image_paths.includes(path));
@@ -209,6 +238,27 @@ export function AdminCreatorNewsPage() {
               aria-label="กลุ่มผู้รับประกาศ"
             />
           </div>
+          <div className="field creator-news-popup-until">
+            <label htmlFor="news-popup-until" className="creator-news-field-label">แสดงเป็น popup ถึงวันเวลา</label>
+            <div className="creator-news-popup-until-row">
+              <input
+                id="news-popup-until"
+                className="input"
+                type="datetime-local"
+                value={form.popup_until}
+                min={form.id ? undefined : toLocalInput(new Date().toISOString())}
+                onChange={(e) => setForm((f) => ({ ...f, popup_until: e.target.value }))}
+              />
+              {form.popup_until && (
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setForm((f) => ({ ...f, popup_until: '' }))}>
+                  ไม่จำกัด
+                </button>
+              )}
+            </div>
+            <small className="muted">
+              เว้นว่าง = popup จนกว่าผู้ใช้แต่ละคนจะกดรับทราบ · พ้นเวลานี้แล้ว popup จะไม่ขึ้น แต่ประกาศยังอยู่ในหน้ารวมประกาศ
+            </small>
+          </div>
           <label className="creator-news-upload">
             เพิ่มรูปภาพ (JPEG, PNG, WebP · ไม่เกิน 5 MB ต่อรูป)
             <input
@@ -303,7 +353,7 @@ export function AdminCreatorNewsPage() {
                 )}
                 <div className="creator-news-admin-copy">
                   <span className={row.is_published ? 'creator-news-status on' : 'creator-news-status'}>
-                    {row.is_published ? 'เผยแพร่แล้ว' : 'ฉบับร่าง'} · {audienceLabel(row.audience)}
+                    {row.is_published ? 'เผยแพร่แล้ว' : 'ฉบับร่าง'} · {audienceLabel(row.audience)} · {popupLabel(row)}
                   </span>
                   <h2>{row.title}</h2>
                   <p>{row.body}</p>

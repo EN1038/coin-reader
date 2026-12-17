@@ -10,13 +10,15 @@ export type CreatorAnnouncement = {
   audience: AnnouncementAudience;
   is_published: boolean;
   published_at: string | null;
+  /** Popup (modal) shows until this time; null = until each user acknowledges it. */
+  popup_until: string | null;
   created_at: string;
   updated_at: string;
 };
 
 const TABLE = 'creator_announcements';
 const MOCK_KEY = 'stockcomic.creator-announcements.mock';
-const COLS = 'id,title,body,image_paths,audience,is_published,published_at,created_at,updated_at';
+const COLS = 'id,title,body,image_paths,audience,is_published,published_at,popup_until,created_at,updated_at';
 
 function normalizeAudience(raw: unknown): AnnouncementAudience {
   return raw === 'reader' || raw === 'both' || raw === 'creator' ? raw : 'creator';
@@ -31,6 +33,7 @@ function normalizeRow(row: Record<string, unknown>): CreatorAnnouncement {
     audience: normalizeAudience(row.audience),
     is_published: Boolean(row.is_published),
     published_at: row.published_at != null ? String(row.published_at) : null,
+    popup_until: row.popup_until != null ? String(row.popup_until) : null,
     created_at: String(row.created_at ?? ''),
     updated_at: String(row.updated_at ?? ''),
   };
@@ -83,6 +86,7 @@ export async function saveCreatorAnnouncement(input: {
   image_paths: string[];
   audience: AnnouncementAudience;
   is_published: boolean;
+  popup_until: string | null;
 }): Promise<void> {
   const client = getSupabase();
   const now = new Date().toISOString();
@@ -97,6 +101,7 @@ export async function saveCreatorAnnouncement(input: {
       audience: input.audience,
       is_published: input.is_published,
       published_at: input.is_published ? (old?.published_at || now) : null,
+      popup_until: input.popup_until,
       created_at: old?.created_at || now,
       updated_at: now,
     };
@@ -113,6 +118,7 @@ export async function saveCreatorAnnouncement(input: {
     audience: input.audience,
     is_published: input.is_published,
     published_at: input.is_published ? (old?.published_at || now) : null,
+    popup_until: input.popup_until,
     updated_at: now,
   };
   const result = input.id
@@ -199,6 +205,13 @@ export async function markCreatorAnnouncementRead(id: string, userId: string): P
     { onConflict: 'announcement_id,user_id', ignoreDuplicates: true },
   );
   if (error) throw error;
+}
+
+/** Whether an announcement should still pop up as a modal (its popup window has not ended). */
+export function isPopupActive(row: CreatorAnnouncement, now: number = Date.now()): boolean {
+  if (!row.popup_until) return true;
+  const end = Date.parse(row.popup_until);
+  return Number.isNaN(end) || end > now;
 }
 
 export function audienceLabel(audience: AnnouncementAudience): string {

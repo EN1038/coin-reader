@@ -21,7 +21,7 @@ import {
   IconX,
 } from '../../components/icons';
 import type { WriterFinanceInfo, WriterSaleRow, WriterSalesDayRow } from '../../lib/api';
-import { listCreatorAnnouncements, listReadCreatorAnnouncementIds, markCreatorAnnouncementRead, type CreatorAnnouncement } from '../../lib/creatorAnnouncements';
+import { isPopupActive, listCreatorAnnouncements, listReadCreatorAnnouncementIds, markCreatorAnnouncementRead, type CreatorAnnouncement } from '../../lib/creatorAnnouncements';
 import { relativeTime } from '../../lib/format';
 import { profilePathFor } from '../../lib/profileSlug';
 import { api } from '../../lib/supabase';
@@ -290,7 +290,7 @@ export function WriterDashboard() {
     if (gate || !user) return;
     let cancelled = false;
     Promise.all([listCreatorAnnouncements({ audience: 'creator' }), listReadCreatorAnnouncementIds(user.id)])
-      .then(([rows, read]) => { if (!cancelled) setUnreadNews(rows.filter((row) => !read.has(row.id))); })
+      .then(([rows, read]) => { if (!cancelled) setUnreadNews(rows.filter((row) => !read.has(row.id) && isPopupActive(row))); })
       .catch(notifyError);
     return () => { cancelled = true; };
   }, [gate, user?.id]);

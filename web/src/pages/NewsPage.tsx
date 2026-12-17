@@ -43,14 +43,20 @@ export function NewsPage() {
 
   return (
     <div className="page creator-news-page">
-      <Topbar title="ข่าวสาร" back="/" showCoin={false} />
+      <Topbar title="ประกาศ" back="/" showCoin={false} />
       <div className="pad" style={{ paddingTop: 12 }}>
+        {!selected && (
+          <header className="reader-news-head">
+            <h1>ข่าวสารและประกาศ</h1>
+            <p className="muted">อัปเดตจากทีมงาน Stock Comic อ่านย้อนหลังได้ทุกเวลา</p>
+          </header>
+        )}
         {loading ? (
           <PageLoading label="กำลังโหลดข่าวสาร…" />
         ) : selected ? (
           <div className="creator-news-detail">
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => setParams({})}>
-              ข่าวสารทั้งหมด
+              ← ประกาศทั้งหมด
             </button>
             <CreatorAnnouncementView row={selected} />
           </div>

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import {
+  isPopupActive,
   listCreatorAnnouncements,
   listReadCreatorAnnouncementIds,
   markCreatorAnnouncementRead,
@@ -30,7 +31,7 @@ export function ReaderAnnouncementHost() {
       listReadCreatorAnnouncementIds(user.id),
     ])
       .then(([rows, read]) => {
-        if (!cancelled) setUnread(rows.filter((row) => !read.has(row.id)));
+        if (!cancelled) setUnread(rows.filter((row) => !read.has(row.id) && isPopupActive(row)));
       })
       .catch((e) => {
         if (!cancelled) notifyError(e);
