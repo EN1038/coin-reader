@@ -24,6 +24,7 @@ import {
   IconEye,
   IconImage,
   IconLogout,
+  IconMegaphone,
   IconSearch,
   IconShelf,
   IconUser,
@@ -750,6 +751,7 @@ export function ProfilePage() {
               <section className="profile-section">
                 <h2 className="profile-section-title">กิจกรรม</h2>
                 <nav className="profile-links">
+                  <ProfileLink to="/news" icon={<IconMegaphone size={18} />} label="ประกาศ" hint="ข่าวสารจากทีมงาน · อ่านย้อนหลัง" />
                   <ProfileLink to="/help" icon={<IconSearch size={18} />} label="ศูนย์ช่วยเหลือ" />
                   <ProfileLink
                     to={writerLink.to}

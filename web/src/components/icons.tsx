@@ -292,6 +292,16 @@ export function IconBell({ size = 20, className }: IconProps) {
   );
 }
 
+export function IconMegaphone({ size = 20, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" className={className} {...base}>
+      <path d="M4 10v4a1 1 0 0 0 1 1h2l8 4V5L7 9H5a1 1 0 0 0-1 1z" />
+      <path d="M18.5 9a4 4 0 0 1 0 6" />
+      <path d="M8 15l1.2 4.2a1 1 0 0 0 1 .8h1.1" />
+    </svg>
+  );
+}
+
 export function IconStar({ size = 16, className }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" className={className} fill="currentColor" aria-hidden>

@@ -5,6 +5,7 @@ import {
   IconBell,
   IconFolder,
   IconHome,
+  IconMegaphone,
   IconPlus,
   IconSearch,
   IconShelf,
@@ -34,6 +35,11 @@ const LINKS: NavItem[] = [
     to: '/library',
     label: 'คอลเลกชัน',
     icon: <IconShelf size={16} className="desk-nav-ic" />,
+  },
+  {
+    to: '/news',
+    label: 'ประกาศ',
+    icon: <IconMegaphone size={16} className="desk-nav-ic" />,
   },
 ];
 
