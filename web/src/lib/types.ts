@@ -267,6 +267,8 @@ export interface WriterChapter {
   reading_format: ReadingFormat;
   page_count: number;
   views: number;
+  /** Distinct readers who unlocked this chapter (paid chapter or full-work buy). */
+  buyer_count?: number;
   publish_at?: string | null;
   created_at: string;
   pages: WriterChapterPage[];
