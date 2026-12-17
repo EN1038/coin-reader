@@ -918,16 +918,19 @@ type AuthUserLite = {
 };
 
 async function fetchProfileRow(userId: string): Promise<ProfileRow | null> {
-  const { data } = await withTimeout(
+  // Do not select dropped columns (phone_verified_at was removed in 20261203130000).
+  // A bad select makes PostgREST error → null profile → false "needs birth date" gate.
+  const { data, error } = await withTimeout(
     sb()
       .from('profiles')
-      .select('display_name,watermark_id,avatar_url,banner_url,bio,is_adult,birth_date,status,phone,phone_verified_at')
+      .select('display_name,watermark_id,avatar_url,banner_url,bio,is_adult,birth_date,status,phone')
       .eq('id', userId)
       .maybeSingle()
       .then((r) => r),
     2500,
     'profile',
   );
+  if (error) throw error;
   return (data as ProfileRow | null) ?? null;
 }
 
