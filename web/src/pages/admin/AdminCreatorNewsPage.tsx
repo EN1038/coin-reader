@@ -2,12 +2,15 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { AdminPageHeader } from '../../components/AdminModal';
 import { Select } from '../../components/Select';
 import { Switch } from '../../components/Switch';
+import { TextInput } from '../../components/TextInput';
 import { toast } from '../../components/Toast';
 import { IconChevronDown, IconChevronUp, IconPencil, IconPlus, IconTrash } from '../../components/icons';
 import {
   audienceLabel,
   creatorAnnouncementImageUrl,
+  dateInputFromEndsAt,
   deleteCreatorAnnouncement,
+  endsAtFromDateInput,
   listCreatorAnnouncements,
   removeCreatorAnnouncementImages,
   saveCreatorAnnouncement,
@@ -24,6 +27,8 @@ type Form = {
   image_paths: string[];
   audience: AnnouncementAudience;
   is_published: boolean;
+  /** YYYY-MM-DD in Asia/Bangkok; empty = no expiry */
+  ends_date: string;
 };
 
 const blank = (): Form => ({
@@ -32,6 +37,7 @@ const blank = (): Form => ({
   image_paths: [],
   audience: 'creator',
   is_published: false,
+  ends_date: '',
 });
 
 const AUDIENCE_OPTIONS: { value: AnnouncementAudience; label: string }[] = [
@@ -89,6 +95,7 @@ export function AdminCreatorNewsPage() {
       image_paths: [...row.image_paths],
       audience: row.audience,
       is_published: row.is_published,
+      ends_date: dateInputFromEndsAt(row.ends_at),
     });
     setFiles([]);
     setEditing(true);
@@ -105,7 +112,15 @@ export function AdminCreatorNewsPage() {
     let saved = false;
     try {
       newPaths = await uploadCreatorAnnouncementImages(files);
-      await saveCreatorAnnouncement({ ...form, image_paths: [...form.image_paths, ...newPaths] });
+      await saveCreatorAnnouncement({
+        id: form.id,
+        title: form.title,
+        body: form.body,
+        image_paths: [...form.image_paths, ...newPaths],
+        audience: form.audience,
+        is_published: form.is_published,
+        ends_at: endsAtFromDateInput(form.ends_date),
+      });
       saved = true;
       const previous = rows.find((r) => r.id === form.id)?.image_paths || [];
       const removed = previous.filter((path) => !form.image_paths.includes(path));
@@ -157,7 +172,7 @@ export function AdminCreatorNewsPage() {
     <div className="admin-page creator-news-admin">
       <AdminPageHeader
         title="ข่าวสาร"
-        desc="สร้างประกาศแบบ popup — เลือกส่งให้นักอ่าน Creator หรือทั้งสองกลุ่ม"
+        desc="สร้างประกาศแบบ popup — เลือกกลุ่มผู้รับ และกำหนดวันหมดอายุได้"
         action={
           <button type="button" className="btn btn-primary" onClick={openNew}>
             <IconPlus size={18} />
@@ -209,6 +224,18 @@ export function AdminCreatorNewsPage() {
               aria-label="กลุ่มผู้รับประกาศ"
             />
           </div>
+          <label>
+            แสดงถึงวันที่
+            <TextInput
+              type="date"
+              value={form.ends_date}
+              onChange={(e) => setForm((f) => ({ ...f, ends_date: e.target.value }))}
+              aria-label="วันสุดท้ายที่แสดงประกาศ"
+            />
+            <span className="muted" style={{ fontSize: 12, display: 'block', marginTop: 6 }}>
+              ว่างไว้ = ไม่หมดอายุ · หลังวันนี้คนเข้าเว็บหรือสมัครใหม่จะไม่เห็นป๊อปอัป
+            </span>
+          </label>
           <label className="creator-news-upload">
             เพิ่มรูปภาพ (JPEG, PNG, WebP · ไม่เกิน 5 MB ต่อรูป)
             <input
@@ -309,6 +336,10 @@ export function AdminCreatorNewsPage() {
                   <p>{row.body}</p>
                   <small>
                     {new Date(row.published_at || row.created_at).toLocaleString('th-TH')} · {row.image_paths.length} รูป
+                    {row.ends_at
+                      ? ` · ถึง ${new Date(row.ends_at).toLocaleDateString('th-TH', { timeZone: 'Asia/Bangkok' })}`
+                      : ' · ไม่จำกัดเวลา'}
+                    {row.ends_at && row.ends_at < new Date().toISOString() ? ' · หมดอายุแล้ว' : ''}
                     {' · '}
                     แตะเพื่อดู/แก้ไขข้อความเต็ม
                   </small>
