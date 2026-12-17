@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import { CreatorAnnouncementView } from '../components/CreatorAnnouncementView';
-import { IconChevronRight, IconMegaphone } from '../components/icons';
+import { IconChevronLeft, IconChevronRight, IconMegaphone } from '../components/icons';
 import { PageLoading } from '../components/PageLoading';
 import { useApp } from '../context/AppContext';
 import {
@@ -52,7 +52,8 @@ export function NewsPage() {
         ) : selected ? (
           <div className="creator-news-detail">
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => setParams({})}>
-              ← ประกาศทั้งหมด
+              <IconChevronLeft size={16} aria-hidden />
+              <span>ประกาศทั้งหมด</span>
             </button>
             <CreatorAnnouncementView row={selected} />
           </div>

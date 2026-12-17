@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useOutletContext, useSearchParams } from 'react-router-dom';
 import { CreatorAnnouncementView } from '../../components/CreatorAnnouncementView';
+import { IconChevronLeft } from '../../components/icons';
 import { PageLoading } from '../../components/PageLoading';
 import { creatorAnnouncementImageUrl, listCreatorAnnouncements, type CreatorAnnouncement } from '../../lib/creatorAnnouncements';
 import { notifyError } from '../../lib/errors';
@@ -35,7 +36,7 @@ export function WriterNewsPage() {
       </header>
       {loading ? <PageLoading label="กำลังโหลดข่าวสาร…" /> : selected ? (
         <div className="creator-news-detail">
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setParams({})}>← ข่าวสารทั้งหมด</button>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setParams({})}><IconChevronLeft size={16} aria-hidden /><span>ข่าวสารทั้งหมด</span></button>
           <CreatorAnnouncementView row={selected} />
         </div>
       ) : rows.length === 0 ? (
