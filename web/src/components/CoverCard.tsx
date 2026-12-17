@@ -64,7 +64,7 @@ export function CoverRailItem({ work, badge }: { work: Work; badge?: ReactNode }
     <Link to={`/works/${work.slug}`} className="item">
       <Cover work={work} tag={badge} />
       <div className="name">{work.title}</div>
-      <div className="by">ตัวอย่าง · {work.kind === 'manga' ? 'คอมิก' : 'นิยาย'}</div>
+      <div className="by">ตัวอย่าง · {work.kind === 'manga' ? 'คอมมิค' : 'นิยาย'}</div>
     </Link>
   );
 }
@@ -78,7 +78,7 @@ export function WorkListCard({ work }: { work: Work }) {
       <div className="meta">
         <div className="t">{work.title}</div>
         <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>
-          {work.author_name} · {work.kind === 'manga' ? 'คอมิก' : 'นิยาย'} · {work.category}
+          {work.author_name} · {work.kind === 'manga' ? 'คอมมิค' : 'นิยาย'} · {work.category}
         </div>
         <div style={{ marginTop: 6, display: 'flex', gap: 6, flexWrap: 'wrap' }}>
           <Badge kind="ex">ตัวอย่าง</Badge>

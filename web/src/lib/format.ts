@@ -81,7 +81,7 @@ export function isMangaWork(w: { kind: string }): boolean {
 }
 
 export function kindLabel(kind: 'novel' | 'manga'): string {
-  return kind === 'manga' ? 'คอมิก' : 'นิยาย';
+  return kind === 'manga' ? 'คอมมิค' : 'นิยาย';
 }
 
 export function statusLabel(status: 'published' | 'completed'): string {

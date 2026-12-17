@@ -14,7 +14,7 @@ export function HeroCarousel({ banners }: { banners: HeroBanner[] }) {
     {
       id: 'fallback-hero',
       title: 'Stock Comic',
-      alt: 'อ่านคอมิกออนไลน์ อัปเดตตอนใหม่ทุกวัน — คลังคอมิกคุณภาพ หลากหลายแนว อ่านได้ฟรี สะดวก ทุกอุปกรณ์',
+      alt: 'อ่านคอมมิคออนไลน์ อัปเดตตอนใหม่ทุกวัน — คลังคอมมิคคุณภาพ หลากหลายแนว อ่านได้ฟรี สะดวก ทุกอุปกรณ์',
       image_url: heroFallback,
       href: '/discover',
       badge: '',
@@ -25,7 +25,7 @@ export function HeroCarousel({ banners }: { banners: HeroBanner[] }) {
     {
       id: 'fallback-hero-creator',
       title: 'สมัครเป็น Creator',
-      alt: 'สมัครเป็น Creator — สร้างผลงานคอมิก เผยแพร่สู่ผู้อ่านทั่วประเทศ',
+      alt: 'สมัครเป็น Creator — สร้างผลงานคอมมิค เผยแพร่สู่ผู้อ่านทั่วประเทศ',
       image_url: '/brand/hero-creator.webp',
       href: CREATOR_APPLY_PATH,
       badge: '',

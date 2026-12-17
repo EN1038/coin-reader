@@ -101,7 +101,7 @@ export function AdminWorkTypesPage() {
     <div className="admin-page">
       <AdminPageHeader
         title="ประเภทผลงาน"
-        desc="ตัวเลือกในใบสมัคร Creator · ขณะนี้เปิดรับคอมิกเป็นหลัก"
+        desc="ตัวเลือกในใบสมัคร Creator · ขณะนี้เปิดรับคอมมิคเป็นหลัก"
         action={
           <button type="button" className="btn btn-primary" onClick={openCreate}>
             + สร้างประเภท

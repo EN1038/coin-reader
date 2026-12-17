@@ -48,7 +48,7 @@ function toHeroItems(
         {
           id: 'fallback-hero',
           title: 'Stock Comic',
-          alt: 'อ่านคอมิกออนไลน์ อัปเดตตอนใหม่ทุกวัน — คลังคอมิกคุณภาพ หลากหลายแนว อ่านได้ฟรี สะดวก ทุกอุปกรณ์',
+          alt: 'อ่านคอมมิคออนไลน์ อัปเดตตอนใหม่ทุกวัน — คลังคอมมิคคุณภาพ หลากหลายแนว อ่านได้ฟรี สะดวก ทุกอุปกรณ์',
           image_url: heroFallback,
           href: '/discover',
           badge: '',
@@ -59,7 +59,7 @@ function toHeroItems(
         {
           id: 'fallback-hero-creator',
           title: 'สมัครเป็น Creator',
-          alt: 'สมัครเป็น Creator — สร้างผลงานคอมิก เผยแพร่สู่ผู้อ่านทั่วประเทศ',
+          alt: 'สมัครเป็น Creator — สร้างผลงานคอมมิค เผยแพร่สู่ผู้อ่านทั่วประเทศ',
           image_url: '/brand/hero-creator.webp',
           href: '/writer/register',
           badge: '',
@@ -249,7 +249,7 @@ export function HomePage() {
     <div className="home clean-home home-v7">
       <div className="hv7-wrap">
         <HeroAccordion items={heroItems} loading={loading} />
-        <h1 className="sr-only">อ่านคอมิกออนไลน์บน Stock Comic</h1>
+        <h1 className="sr-only">อ่านคอมมิคออนไลน์บน Stock Comic</h1>
         <DualTrackSplitShelf
           translated={translatedShelf}
           canvas={canvasShelf}

@@ -23,7 +23,7 @@ export function SiteFooter() {
             <BrandLogo variant="topbar" size="md" className="site-footer-logo-img" />
           </Link>
           <p className="site-footer-tagline">
-            แพลตฟอร์มอ่านคอมิก · ปลดล็อกตอนด้วย Gold · Creator รับรายได้เป็น Diamond
+            แพลตฟอร์มอ่านคอมมิค · ปลดล็อกตอนด้วย Gold · Creator รับรายได้เป็น Diamond
           </p>
           <Link to="/guide" className="site-footer-guide">
             <IconBook size={16} />

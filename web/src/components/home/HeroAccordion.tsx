@@ -99,7 +99,7 @@ export function HeroAccordion({ items, loading }: { items: HeroComicItem[]; load
         <div className="hv7-empty">
           <BrandMascot size="md" />
           <strong>ยินดีต้อนรับสู่ Stock Comic</strong>
-          <p className="muted">ยังไม่มีแบนเนอร์ — เริ่มสำรวจคลังคอมิกได้เลย</p>
+          <p className="muted">ยังไม่มีแบนเนอร์ — เริ่มสำรวจคลังคอมมิคได้เลย</p>
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', justifyContent: 'center' }}>
             <Link to="/discover" className="btn-cobalt">ไปคลังการ์ตูน</Link>
             <Link to="/writer/register" className="btn-gold">สมัคร Creator</Link>
