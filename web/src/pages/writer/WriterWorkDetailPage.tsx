@@ -14,6 +14,7 @@ import {
   IconBook,
   IconChevronLeft,
   IconChevronRight,
+  IconCart,
   IconCoin,
   IconExternalLink,
   IconEye,
@@ -440,6 +441,7 @@ export function WriterWorkDetailPage() {
                     <th>ชื่อตอน</th>
                     <th>ราคา</th>
                     <th>ยอดดู</th>
+                    <th>คนซื้อ</th>
                     <th>สถานะ</th>
                     <th>เผยแพร่เมื่อ</th>
                     <th>สร้างเมื่อ</th>
@@ -487,6 +489,16 @@ export function WriterWorkDetailPage() {
                             <IconEye size={14} />
                             {Number(c.views || 0).toLocaleString()}
                           </span>
+                        </td>
+                        <td>
+                          {c.pricing === 'free' || !(c.coin_price > 0) ? (
+                            <span className="ww-ch-buyers muted" title="ตอนฟรีไม่มียอดซื้อ">—</span>
+                          ) : (
+                            <span className="ww-ch-buyers" title="จำนวนคนที่ปลดล็อกตอนนี้">
+                              <IconCart size={14} />
+                              {Number(c.buyer_count || 0).toLocaleString()}
+                            </span>
+                          )}
                         </td>
                         <td>
                           <Badge kind={contentStatusBadgeKind(c.status)}>
@@ -545,7 +557,7 @@ export function WriterWorkDetailPage() {
                   })}
                   {!paged.length && (
                     <tr>
-                      <td colSpan={10} className="ww-ch-empty">ไม่พบตอนที่ตรงกับคำค้น</td>
+                      <td colSpan={11} className="ww-ch-empty">ไม่พบตอนที่ตรงกับคำค้น</td>
                     </tr>
                   )}
                 </tbody>

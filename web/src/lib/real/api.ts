@@ -5746,6 +5746,7 @@ async function listWriterChaptersByWorkIdsImpl(workIds: string[]): Promise<Recor
   const rows = (data ?? []) as Array<Record<string, unknown>>;
   const chapterIds = rows.map((r) => String(r.id));
   const commentCount = new Map<string, number>();
+  const buyerCount = new Map<string, number>();
   if (chapterIds.length) {
     const { data: comments } = await client
       .from('comments')
@@ -5756,17 +5757,43 @@ async function listWriterChaptersByWorkIdsImpl(workIds: string[]): Promise<Recor
       commentCount.set(cid, (commentCount.get(cid) ?? 0) + 1);
     }
   }
+  await Promise.all(ids.map(async (workId) => {
+    const { data: buyerRows, error: buyerErr } = await client.rpc('writer_chapter_buyer_counts', {
+      p_work: workId,
+    });
+    if (buyerErr) {
+      // Older DBs without the RPC still list chapters; buyer column stays 0.
+      if (!/function .*writer_chapter_buyer_counts/i.test(buyerErr.message || '')
+        && !String(buyerErr.message || '').includes('PGRST202')) {
+        throw toAppError(buyerErr, { scope: 'writer_chapter_buyer_counts' });
+      }
+      return;
+    }
+    for (const row of (buyerRows ?? []) as Array<{ chapter_id?: string; buyers?: number }>) {
+      const cid = String(row.chapter_id ?? '');
+      if (!cid) continue;
+      buyerCount.set(cid, Number(row.buyers ?? 0));
+    }
+  }));
   const out: Record<string, WriterChapter[]> = {};
   for (const id of ids) out[id] = [];
   for (const row of rows) {
     const wid = String(row.work_id);
     if (!out[wid]) out[wid] = [];
-    out[wid].push(mapWriterChapterLite(row, commentCount.get(String(row.id)) ?? 0));
+    out[wid].push(mapWriterChapterLite(
+      row,
+      commentCount.get(String(row.id)) ?? 0,
+      buyerCount.get(String(row.id)) ?? 0,
+    ));
   }
   return out;
 }
 
-function mapWriterChapterLite(row: Record<string, unknown>, commentCount = 0): WriterChapter {
+function mapWriterChapterLite(
+  row: Record<string, unknown>,
+  commentCount = 0,
+  buyerCount = 0,
+): WriterChapter {
   const statusRaw = String(row.status ?? 'draft');
   return {
     id: String(row.id),
@@ -5783,6 +5810,7 @@ function mapWriterChapterLite(row: Record<string, unknown>, commentCount = 0): W
     reading_format: (row.reading_format === 'page' ? 'page' : 'webtoon') as 'webtoon' | 'page',
     page_count: Number(row.page_count ?? 0),
     views: Number(row.views ?? 0),
+    buyer_count: buyerCount,
     publish_at: row.publish_at ? String(row.publish_at) : null,
     created_at: String(row.created_at ?? new Date().toISOString()),
     pages: [],

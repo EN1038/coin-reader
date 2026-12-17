@@ -6209,9 +6209,11 @@ html[data-theme='dark'] .cm-detail-stars .ic-star-off,
   background:color-mix(in srgb,var(--primary) 14%,transparent);
   color:var(--primary);
 }
-.ww-ch-views{
+.ww-ch-views,
+.ww-ch-buyers{
   display:inline-flex;align-items:center;gap:5px;font-weight:600;color:var(--text-muted);
 }
+.ww-ch-buyers:not(.muted){color:var(--text)}
 .ww-ch-time{font-size:12px;color:var(--text-muted)}
 .ww-ch-actions-h{text-align:right}
 .ww-ch-row-actions{display:inline-flex;align-items:center;gap:4px;justify-content:flex-end}
