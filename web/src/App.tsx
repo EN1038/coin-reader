@@ -15,6 +15,7 @@ import { ToastProvider } from './components/Toast';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { createErrorReporter, notifyError, setErrorReporter } from './lib/errors';
 import { getSupabase } from './lib/supabase';
+import { warmupCaptcha } from './lib/captcha';
 import { HomePage } from './pages/HomePage';
 
 /**
@@ -119,8 +120,16 @@ const AdminContactLinksPage = lazyPage(() => import('./pages/admin/AdminContactL
  * Otherwise guards see `user === null` and send a still-signed-in reader to login.
  */
 function AuthHydrationGate({ children }: { children: ReactNode }) {
-  const { loading } = useApp();
+  const { loading, user } = useApp();
   const { pathname } = useLocation();
+  // Signed-out visitors may log in soon: fetch the Turnstile script once the page is idle,
+  // so the login form does not wait on the CDN. Solving still starts on the auth pages.
+  useSeoEffect(() => {
+    if (loading || user) return;
+    const w = window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number };
+    if (w.requestIdleCallback) w.requestIdleCallback(warmupCaptcha, { timeout: 5000 });
+    else window.setTimeout(warmupCaptcha, 3000);
+  }, [loading, user]);
   // Password-reset / OAuth callbacks must paint immediately — do not wait on
   // the main session hydrate (which also skips consuming the recovery hash).
   if (loading && !pathname.startsWith('/auth/')) {

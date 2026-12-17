@@ -166,6 +166,12 @@ export function prepareCaptcha(): () => void {
   };
 }
 
+/** Fetch the Turnstile script only (no check is solved), for signed-out visitors on any page. */
+export function warmupCaptcha(): void {
+  if (!SITE_KEY || typeof window === 'undefined') return;
+  void loadTurnstile().catch(() => undefined);
+}
+
 function takeReady(): string | undefined {
   if (!tokenFresh()) {
     ready = null;
