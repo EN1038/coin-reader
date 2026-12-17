@@ -50,6 +50,12 @@ function loadTurnstile(): Promise<TurnstileApi> {
   return scriptPromise;
 }
 
+/** Prefetch the Turnstile script on the login screen so submit does not wait on CDN. */
+export function warmupCaptcha(): void {
+  if (!SITE_KEY || typeof window === 'undefined') return;
+  void loadTurnstile().catch(() => undefined);
+}
+
 /** A fresh Turnstile token for one auth request, or undefined when CAPTCHA is not configured. */
 export async function getCaptchaToken(action: string): Promise<string | undefined> {
   if (!SITE_KEY || typeof window === 'undefined') return undefined;

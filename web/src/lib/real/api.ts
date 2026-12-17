@@ -655,7 +655,7 @@ async function registerCurrentDevice(): Promise<void> {
     p_user_agent: p.user_agent,
   }));
   // Cap wait so a hung RPC cannot leave the login button spinning.
-  const { error } = await withTimeout(rpc, 4000, 'register_user_device');
+  const { error } = await withTimeout(rpc, 2500, 'register_user_device');
   if (error) throw rpcErr(error, 'registerCurrentDevice');
 }
 
@@ -898,6 +898,89 @@ export let lastSessionBootstrapTimings: {
   parallel: boolean;
 } | null = null;
 
+type ProfileRow = {
+  display_name?: string;
+  bio?: string | null;
+  watermark_id?: string;
+  avatar_url?: string | null;
+  banner_url?: string | null;
+  is_adult?: boolean;
+  birth_date?: string | null;
+  status?: string;
+  phone?: string | null;
+  phone_verified_at?: string | null;
+};
+
+type AuthUserLite = {
+  id: string;
+  email?: string | null;
+  user_metadata?: Record<string, unknown> | null;
+};
+
+async function fetchProfileRow(userId: string): Promise<ProfileRow | null> {
+  const { data } = await withTimeout(
+    sb()
+      .from('profiles')
+      .select('display_name,watermark_id,avatar_url,banner_url,bio,is_adult,birth_date,status,phone,phone_verified_at')
+      .eq('id', userId)
+      .maybeSingle()
+      .then((r) => r),
+    2500,
+    'profile',
+  );
+  return (data as ProfileRow | null) ?? null;
+}
+
+function sessionUserFromAuthAndProfile(user: AuthUserLite, profile: ProfileRow | null): SessionUser {
+  const meta = user.user_metadata as {
+    display_name?: string;
+    avatar_url?: string;
+    picture?: string;
+    birth_date?: string;
+  } | undefined;
+  const avatar =
+    (profile?.avatar_url && String(profile.avatar_url).trim())
+    || (meta?.avatar_url && String(meta.avatar_url).trim())
+    || (meta?.picture && String(meta.picture).trim())
+    || null;
+  const birthFromProfile = profile?.birth_date ? String(profile.birth_date).slice(0, 10) : null;
+  const birthFromMeta = meta?.birth_date ? String(meta.birth_date).slice(0, 10) : null;
+  return {
+    id: user.id,
+    email: user.email ?? '',
+    display_name: (profile?.display_name || meta?.display_name || user.email || 'ผู้ใช้') as string,
+    watermark_id: profile?.watermark_id ?? user.id.slice(0, 8),
+    avatar_url: avatar,
+    banner_url: profile?.banner_url ?? null,
+    bio: profile?.bio ?? null,
+    is_adult: Boolean(profile?.is_adult),
+    birth_date: birthFromProfile || birthFromMeta,
+    phone: profile?.phone ?? null,
+    phone_verified_at: profile?.phone_verified_at ? String(profile.phone_verified_at) : null,
+  };
+}
+
+/**
+ * After a fresh sign-in/sign-up/OTP: skip Auth `getUser()` round-trip and run
+ * device registration in parallel with the profile read.
+ */
+async function finishFreshAuth(sessionUser: AuthUserLite): Promise<SessionUser> {
+  const t0 = performance.now();
+  const [profile] = await Promise.all([
+    fetchProfileRow(sessionUser.id).catch(() => null),
+    enforceDeviceOrSignOut(),
+  ]);
+  const blocked = profileStatusError(profile?.status);
+  if (blocked) {
+    await sb().auth.signOut().catch(() => undefined);
+    throw blocked;
+  }
+  if (import.meta.env.DEV) {
+    console.info('[session-bootstrap] fresh-auth', { ms: Math.round(performance.now() - t0) });
+  }
+  return sessionUserFromAuthAndProfile(sessionUser, profile);
+}
+
 async function mapUser(opts?: { allowInactive?: boolean }): Promise<SessionUser | null> {
   const t0 = performance.now();
   const client = sb();
@@ -919,18 +1002,6 @@ async function mapUser(opts?: { allowInactive?: boolean }): Promise<SessionUser 
   }
 
   const sessionUserId = session.user?.id;
-  type ProfileRow = {
-    display_name?: string;
-    bio?: string | null;
-    watermark_id?: string;
-    avatar_url?: string | null;
-    banner_url?: string | null;
-    is_adult?: boolean;
-    birth_date?: string | null;
-    status?: string;
-    phone?: string | null;
-    phone_verified_at?: string | null;
-  };
 
   // Parallel: verify JWT + load profile (device touch stays background-only).
   const tUser0 = performance.now();
@@ -940,24 +1011,15 @@ async function mapUser(opts?: { allowInactive?: boolean }): Promise<SessionUser 
   );
   const tProf0 = performance.now();
   const profileP = sessionUserId
-    ? withTimeout(
-      client
-        .from('profiles')
-        .select('display_name,watermark_id,avatar_url,banner_url,bio,is_adult,birth_date,status')
-        .eq('id', sessionUserId)
-        .maybeSingle()
-        .then((r) => r),
-      2500,
-      'profile',
-    ).then(
-      (r) => ({ ok: true as const, data: r.data as ProfileRow | null, ms: performance.now() - tProf0 }),
+    ? fetchProfileRow(sessionUserId).then(
+      (data) => ({ ok: true as const, data, ms: performance.now() - tProf0 }),
       (e) => ({ ok: false as const, error: e, ms: performance.now() - tProf0 }),
     )
     : Promise.resolve({ ok: false as const, error: new Error('no session user'), ms: 0 });
 
   const [userOutcome, profileOutcome] = await Promise.all([userP, profileP]);
 
-  let verified: { id: string; email?: string | null; user_metadata?: Record<string, unknown> | null } | null = null;
+  let verified: AuthUserLite | null = null;
   let userError: unknown = null;
   if (userOutcome.ok) {
     const u = userOutcome.res.data.user;
@@ -1005,7 +1067,6 @@ async function mapUser(opts?: { allowInactive?: boolean }): Promise<SessionUser 
     return null;
   }
 
-  const data = { user: verified };
   const profile = profileOutcome.ok ? profileOutcome.data : null;
 
   const status = String(profile?.status ?? 'active');
@@ -1016,19 +1077,6 @@ async function mapUser(opts?: { allowInactive?: boolean }): Promise<SessionUser 
       throw blocked;
     }
   }
-  const meta = data.user.user_metadata as {
-    display_name?: string;
-    avatar_url?: string;
-    picture?: string;
-    birth_date?: string;
-  } | undefined;
-  const avatar =
-    (profile?.avatar_url && String(profile.avatar_url).trim())
-    || (meta?.avatar_url && String(meta.avatar_url).trim())
-    || (meta?.picture && String(meta.picture).trim())
-    || null;
-  const birthFromProfile = profile?.birth_date ? String(profile.birth_date).slice(0, 10) : null;
-  const birthFromMeta = meta?.birth_date ? String(meta.birth_date).slice(0, 10) : null;
   lastSessionBootstrapTimings = {
     getSessionMs,
     getUserMs: userOutcome.ms,
@@ -1039,19 +1087,7 @@ async function mapUser(opts?: { allowInactive?: boolean }): Promise<SessionUser 
   if (import.meta.env.DEV) {
     console.info('[session-bootstrap]', lastSessionBootstrapTimings);
   }
-  return {
-    id: data.user.id,
-    email: data.user.email ?? '',
-    display_name: (profile?.display_name || meta?.display_name || data.user.email || 'ผู้ใช้') as string,
-    watermark_id: profile?.watermark_id ?? data.user.id.slice(0, 8),
-    avatar_url: avatar,
-    banner_url: profile?.banner_url ?? null,
-    bio: profile?.bio ?? null,
-    is_adult: Boolean(profile?.is_adult),
-    birth_date: birthFromProfile || birthFromMeta,
-    phone: profile?.phone ?? null,
-    phone_verified_at: profile?.phone_verified_at ? String(profile.phone_verified_at) : null,
-  };
+  return sessionUserFromAuthAndProfile(verified, profile);
 }
 
 /** Positive unlock memo so read path does not call can_read_chapter twice in a row. */
@@ -1105,7 +1141,7 @@ export const realApi: CoinReaderApi = {
   },
 
   async login(email, password) {
-    const { error } = await sb().auth.signInWithPassword({
+    const { data, error } = await sb().auth.signInWithPassword({
       email,
       password,
       options: { captchaToken: await getCaptchaToken('login') },
@@ -1117,11 +1153,14 @@ export const realApi: CoinReaderApi = {
       }
       throw authErr;
     }
+    const authUser = data.user ?? data.session?.user;
+    if (!authUser?.id) throw appErr('AUTH-003', 401);
     try {
-      await enforceDeviceOrSignOut();
-    const u = await mapUser();
-    if (!u) throw appErr('AUTH-003', 401);
-    return u;
+      return await finishFreshAuth({
+        id: authUser.id,
+        email: authUser.email,
+        user_metadata: (authUser.user_metadata ?? null) as Record<string, unknown> | null,
+      });
     } catch (e) {
       if (isCode(e, 'AUTH-012') || isCode(e, 'AUTH-013')) {
         await sb().auth.signOut().catch(() => undefined);
@@ -1164,13 +1203,16 @@ export const realApi: CoinReaderApi = {
         }).eq('id', data.user.id);
       }
     }
-    const u = await mapUser();
-    if (!u) {
+    const authUser = data.user ?? data.session?.user;
+    if (!authUser?.id || !data.session) {
       // Confirm-email enabled: account created, wait for OTP on /auth/verify
       throw new ApiError(401, 'EMAIL_PENDING', normalized, { email: normalized });
     }
-    await enforceDeviceOrSignOut();
-    return u;
+    return finishFreshAuth({
+      id: authUser.id,
+      email: authUser.email,
+      user_metadata: (authUser.user_metadata ?? null) as Record<string, unknown> | null,
+    });
   },
 
   async requestEmailOtp(email) {
@@ -1204,10 +1246,14 @@ export const realApi: CoinReaderApi = {
     }
     if (error) throw toAppError(error, { scope: 'verify_otp' });
 
-    await enforceDeviceOrSignOut();
-    const u = await mapUser();
-    if (!u) throw appErr('AUTH-021', 401);
-    return u;
+    const { data: sessionData } = await sb().auth.getSession();
+    const authUser = sessionData.session?.user;
+    if (!authUser?.id) throw appErr('AUTH-021', 401);
+    return finishFreshAuth({
+      id: authUser.id,
+      email: authUser.email,
+      user_metadata: (authUser.user_metadata ?? null) as Record<string, unknown> | null,
+    });
   },
 
   async logout() {
