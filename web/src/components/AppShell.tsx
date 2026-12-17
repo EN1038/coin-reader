@@ -57,6 +57,9 @@ export function AppShell() {
   useEffect(() => {
     const root = contentRef.current;
     if (!root) return undefined;
+    // Auth screens are short-lived and must never sit at opacity:0 if the
+    // intersection observer misses (looked like a black blank page on reset).
+    if (hideChrome) return undefined;
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
 
     const nodes = [...root.querySelectorAll(REVEAL_SEL)].filter(
@@ -98,7 +101,7 @@ export function AppShell() {
       window.cancelAnimationFrame(raf);
       io.disconnect();
     };
-  }, [pathname]);
+  }, [pathname, hideChrome]);
 
   const shellClass = [
     'app-shell',
