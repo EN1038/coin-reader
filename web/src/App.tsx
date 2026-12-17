@@ -120,7 +120,12 @@ const AdminContactLinksPage = lazyPage(() => import('./pages/admin/AdminContactL
  */
 function AuthHydrationGate({ children }: { children: ReactNode }) {
   const { loading } = useApp();
-  if (loading) return <PageLoading variant="full" label="กำลังตรวจสอบเซสชัน…" />;
+  const { pathname } = useLocation();
+  // Password-reset / OAuth callbacks must paint immediately — do not wait on
+  // the main session hydrate (which also skips consuming the recovery hash).
+  if (loading && !pathname.startsWith('/auth/')) {
+    return <PageLoading variant="full" label="กำลังตรวจสอบเซสชัน…" />;
+  }
   return children;
 }
 

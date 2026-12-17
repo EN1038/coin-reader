@@ -1,6 +1,9 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { realApi } from './real/api';
 import type { CoinReaderApi } from './api';
+import { isPasswordSetupHash } from './passwordSetupHash';
+
+export { isPasswordSetupHash } from './passwordSetupHash';
 
 const useMockFlag = (import.meta.env.VITE_USE_MOCK ?? 'true') === 'true';
 const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
@@ -10,9 +13,12 @@ export const isMockMode = useMockFlag || !url || !anon;
 
 // Consume email credentials only in memory. The normal device restore must
 // never sign out a recovery session or supply another account to this form.
-const resetRoute = typeof window !== 'undefined' && /^\/auth\/reset\/*$/.test(window.location.pathname);
-const resetType = resetRoute ? new URLSearchParams(window.location.hash.slice(1)).get('type') : null;
-export const passwordClient = !isMockMode && url && anon && (resetType === 'recovery' || resetType === 'invite')
+const resetRoute = typeof window !== 'undefined' && /^\/auth\/reset\/?$/.test(window.location.pathname);
+const passwordSetupHash = resetRoute && typeof window !== 'undefined'
+  ? isPasswordSetupHash(window.location.hash)
+  : false;
+
+export const passwordClient = !isMockMode && url && anon && passwordSetupHash
   ? createClient(url, anon, {
       auth: {
         storageKey: 'stockcomic-password-setup',
@@ -29,6 +35,7 @@ export function getSupabase(): SupabaseClient | null {
   if (isMockMode || !url || !anon) return null;
   if (supabaseClient !== undefined) return supabaseClient;
   supabaseClient = createClient(url, anon, {
+    // On /auth/reset the dedicated passwordClient owns the hash tokens.
     auth: { detectSessionInUrl: !resetRoute, persistSession: true, autoRefreshToken: true },
   });
   return supabaseClient;

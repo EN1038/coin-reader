@@ -34,19 +34,46 @@ export function ResetPasswordPage() {
       setChecking(false);
       return;
     }
-    let cancelled = false;
-    async function checkLink() {
-      try {
-        const result = await passwordClient?.auth.getSession();
-        if (!cancelled) setReady(Boolean(result?.data.session));
-      } catch {
-        if (!cancelled) setReady(false);
-      } finally {
-        if (!cancelled) setChecking(false);
-      }
+    if (!passwordClient) {
+      setReady(false);
+      setChecking(false);
+      return;
     }
-    void checkLink();
-    return () => { cancelled = true; };
+
+    let cancelled = false;
+    let settled = false;
+
+    const finish = (ok: boolean) => {
+      if (cancelled || settled) return;
+      settled = true;
+      setReady(ok);
+      setChecking(false);
+    };
+
+    // detectSessionInUrl is async — do not trust a single immediate getSession().
+    void passwordClient.auth.getSession().then(({ data }) => {
+      if (data.session) finish(true);
+    }).catch(() => undefined);
+
+    const { data: sub } = passwordClient.auth.onAuthStateChange((event, session) => {
+      if (!session) return;
+      if (
+        event === 'PASSWORD_RECOVERY'
+        || event === 'SIGNED_IN'
+        || event === 'INITIAL_SESSION'
+        || event === 'TOKEN_REFRESHED'
+      ) {
+        finish(true);
+      }
+    });
+
+    const timer = window.setTimeout(() => finish(false), 8000);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+      sub.subscription.unsubscribe();
+    };
   }, []);
 
   async function onSubmit(e: React.FormEvent) {
@@ -92,7 +119,7 @@ export function ResetPasswordPage() {
       <div className="auth-screen">
         <Topbar title="ตั้งรหัสผ่านใหม่" back="/auth/forgot" showCoin={false} transparent right={<ThemeToggle compact />} />
         <div className="pad form-narrow">
-          <div className="card">
+          <div className="card auth-reset-card">
             <p style={{ fontWeight: 700, marginBottom: 8 }}>ลิงก์หมดอายุหรือยังไม่เปิดจากอีเมล</p>
             <p className="muted" style={{ fontSize: 14, lineHeight: 1.6 }}>
               ขอลิงก์ใหม่แล้วเปิดอีเมลฉบับล่าสุด ลิงก์ใช้ได้ครั้งเดียว
