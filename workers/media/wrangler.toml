@@ -1,0 +1,21 @@
+name = "stockcomic-media"
+main = "src/index.js"
+compatibility_date = "2024-12-01"
+account_id = "765de64a10528ae6310f4f770e7c2092"
+workers_dev = true
+
+[[r2_buckets]]
+binding = "COVERS"
+bucket_name = "stockcomic-covers"
+
+[[r2_buckets]]
+binding = "MANGA"
+bucket_name = "stockcomic-manga"
+
+# Secrets (set via dashboard / wrangler secret):
+#   MEDIA_SIGNING_SECRET
+#   SUPABASE_SERVICE_ROLE_KEY
+#
+# Plain vars:
+[vars]
+SUPABASE_URL = "https://shimkosdlzrbcodmdrur.supabase.co"

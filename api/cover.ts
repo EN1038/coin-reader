@@ -1,4 +1,6 @@
 /** Cacheable cover preview for published, non-adult works only. Draft and 18+ covers stay private. */
+import { coverMediaUrl, mediaBaseOnly } from './_lib/mediaSign';
+
 export const config = { runtime: 'edge' };
 
 type CoverWork = { cover_path: string | null; status: string; rating: string; deleted_at: string | null };
@@ -47,7 +49,26 @@ export default async function handler(request: Request): Promise<Response> {
     return new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
   }
 
-  // New uploads have a 400 px thumbnail. Older covers fall back to the original until replaced.
+  // Prefer R2 media Worker (302) so browsers fetch bytes from Cloudflare, not Supabase.
+  const mediaBase = mediaBaseOnly();
+  if (mediaBase) {
+    for (const candidate of [`${work.cover_path}.thumb.webp`, `${work.cover_path}.thumb.jpg`, work.cover_path]) {
+      const target = coverMediaUrl(mediaBase, candidate);
+      if (!target) continue;
+      const probe = await fetch(target, { method: 'HEAD' });
+      if (probe.ok) {
+        return new Response(null, {
+          status: 302,
+          headers: {
+            Location: target,
+            'Cache-Control': 'public, max-age=300, s-maxage=300',
+          },
+        });
+      }
+    }
+  }
+
+  // Fallback: signed Supabase object (legacy / media Worker not ready).
   const image = await signedObject(cfg, `${work.cover_path}.thumb.webp`)
     || await signedObject(cfg, `${work.cover_path}.thumb.jpg`)
     || await signedObject(cfg, work.cover_path);

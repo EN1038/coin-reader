@@ -33,6 +33,7 @@ import { COVER_DEFAULT } from '../brand';
 import { normalizeAgeRating } from '../ageRating';
 import { getShowAdultCatalog, workIsAdult } from '../adultCatalog';
 import { publicCoverUrl } from '../publicCoverUrl';
+import { mediaEnabled } from '../mediaUrls';
 import { isAdultFromBirthDate, validateSignupBirthDate } from '../age';
 import { deferDeviceRevokeCheck, deviceRegisterPayload, getDeviceKey } from '../device';
 import {
@@ -2370,6 +2371,29 @@ export const realApi: CoinReaderApi = {
       ? true
       : await this.isChapterUnlocked(chapterId);
     if (!allowed) throw appErr('PERM-011', 403);
+
+    // Prefer R2 media Worker (signed server-side) to cut Supabase storage egress.
+    if (mediaEnabled()) {
+      const client = sb();
+      const { data: sessionData } = await client.auth.getSession();
+      const accessToken = sessionData.session?.access_token;
+      if (!accessToken) throw appErr('AUTH-003', 401);
+      const res = await fetch('/api/media-sign-pages', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ chapter_id: chapterId }),
+      });
+      if (res.status === 401) throw appErr('AUTH-003', 401);
+      if (res.status === 403) throw appErr('PERM-011', 403);
+      if (res.status === 404) throw appErr('CNT-001', 404);
+      if (!res.ok) throw appErr('UPL-013', 500);
+      const payload = (await res.json()) as { pages?: MangaPageUrl[] };
+      if (!payload.pages?.length) throw appErr('CNT-001', 404);
+      return payload.pages;
+    }
 
     const { data: pageRows, error } = await sb()
       .from('chapter_pages')
