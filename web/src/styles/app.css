@@ -8577,4 +8577,7 @@ a.ww-ov-buyer:focus-visible{
 /* Turnstile (lib/captcha.ts): invisible unless Cloudflare asks the visitor for a check */
 .captcha-overlay{position:fixed;inset:0;z-index:1500;display:flex;align-items:center;justify-content:center;pointer-events:none;opacity:0}
 .captcha-overlay.visible{pointer-events:auto;opacity:1;background:rgba(0,0,0,.35)}
-.captcha-overlay.visible .captcha-panel{padding:16px;border-radius:14px;background:var(--surface,#fff);box-shadow:var(--glass-shadow)}
+.captcha-overlay.visible .captcha-panel{padding:16px;border-radius:14px;background:var(--surface,#fff);box-shadow:var(--glass-shadow);max-width:calc(100vw - 24px)}
+.captcha-label{display:none;margin:0 0 10px;font-size:14px;color:var(--text,inherit);text-align:center}
+.captcha-overlay.visible .captcha-label{display:block}
+.captcha-slot{min-width:300px;min-height:65px}

@@ -90,6 +90,12 @@ function startSolve(): Solve {
     host.setAttribute('aria-label', 'ยืนยันว่าไม่ใช่บอท');
     const panel = document.createElement('div');
     panel.className = 'captcha-panel';
+    const label = document.createElement('p');
+    label.className = 'captcha-label';
+    label.textContent = 'ยืนยันว่าไม่ใช่บอท แตะช่องด้านล่างเพื่อดำเนินการต่อ';
+    const slot = document.createElement('div');
+    slot.className = 'captcha-slot';
+    panel.append(label, slot);
     host.appendChild(panel);
     document.body.appendChild(host);
     solve.host = host;
@@ -102,7 +108,7 @@ function startSolve(): Solve {
         solve.host = null;
         fn();
       };
-      widgetId = api.render(panel, {
+      widgetId = api.render(slot, {
         sitekey: SITE_KEY,
         action: 'auth',
         appearance: 'interaction-only',
