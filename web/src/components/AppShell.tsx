@@ -15,7 +15,6 @@ const PAGE_TOPBAR = [
   /^\/auth\//,
   /^\/legal\//,
   /^\/help/,
-  /^\/news/,
   /^\/me\/settings/,
   /^\/wallet/,
 ];
