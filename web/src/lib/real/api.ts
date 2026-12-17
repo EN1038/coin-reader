@@ -648,12 +648,14 @@ function withTimeout<T>(promise: PromiseLike<T>, ms: number, label: string): Pro
 
 async function registerCurrentDevice(): Promise<void> {
   const p = deviceRegisterPayload();
-  const { error } = await sb().rpc('register_user_device', {
+  const rpc = Promise.resolve(sb().rpc('register_user_device', {
     p_device_key: p.device_key,
     p_label: p.label,
     p_platform: p.platform,
     p_user_agent: p.user_agent,
-  });
+  }));
+  // Cap wait so a hung RPC cannot leave the login button spinning.
+  const { error } = await withTimeout(rpc, 4000, 'register_user_device');
   if (error) throw rpcErr(error, 'registerCurrentDevice');
 }
 
@@ -1526,18 +1528,18 @@ export const realApi: CoinReaderApi = {
   },
 
   async myWallet() {
-    const { data, error } = await sb().rpc('my_wallet');
-    if (error) throw toAppError(error, { scope: 'myWallet' });
-    const balance = typeof data === 'number' ? data : (data as { balance?: number })?.balance ?? 0;
-    let diamond = 0;
-    try {
-      const { data: fin } = await sb().rpc('my_writer_finance');
-      const row = fin as { diamond_balance?: number } | null;
-      diamond = Number(row?.diamond_balance ?? 0);
-    } catch {
-      diamond = 0;
-    }
-    const free = await loadFreeWallet();
+    // Parallel RPCs — serial calls stacked ~3 round-trips on mobile login.
+    const [walletRes, finRes, free] = await Promise.all([
+      sb().rpc('my_wallet'),
+      sb().rpc('my_writer_finance').then((r) => r, () => ({ data: null, error: null })),
+      loadFreeWallet(),
+    ]);
+    if (walletRes.error) throw toAppError(walletRes.error, { scope: 'myWallet' });
+    const balance = typeof walletRes.data === 'number'
+      ? walletRes.data
+      : (walletRes.data as { balance?: number })?.balance ?? 0;
+    const row = finRes.data as { diamond_balance?: number } | null;
+    const diamond = Number(row?.diamond_balance ?? 0);
     const total = Number(balance) + free.balance;
     return {
       gold: total,

@@ -162,12 +162,26 @@ export function AppProvider({ children }: { children: ReactNode }) {
     };
   }, [clearWallet, commitUser, hydrateSession]);
 
+  /** Commit session immediately; wallet is a follow-up paint (same as hydrateSession). */
+  const commitAuthUser = useCallback((u: SessionUser) => {
+    const ticket = ++sessionGen.current;
+    commitUser(u);
+    void (async () => {
+      try {
+        const w = await api.myWallet();
+        if (ticket !== sessionGen.current) return;
+        applyWallet(w);
+      } catch {
+        if (ticket !== sessionGen.current) return;
+        clearWallet();
+      }
+    })();
+  }, [applyWallet, clearWallet, commitUser]);
+
   const login = useCallback(async (email: string, password: string) => {
     const u = await api.login(email, password);
-    commitUser(u);
-    sessionGen.current += 1;
-    applyWallet(await api.myWallet());
-  }, [applyWallet, commitUser]);
+    commitAuthUser(u);
+  }, [commitAuthUser]);
 
   const signup = useCallback(async (
     email: string,
@@ -176,20 +190,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     birthDate?: string,
   ) => {
     const u = await api.signup(email, password, name, birthDate);
-    commitUser(u);
-    sessionGen.current += 1;
-    applyWallet(await api.myWallet());
-  }, [applyWallet, commitUser]);
+    commitAuthUser(u);
+  }, [commitAuthUser]);
 
   const applySession = useCallback(async (u: SessionUser) => {
-    commitUser(u);
-    sessionGen.current += 1;
-    try {
-      applyWallet(await api.myWallet());
-    } catch {
-      clearWallet();
-    }
-  }, [applyWallet, clearWallet, commitUser]);
+    commitAuthUser(u);
+  }, [commitAuthUser]);
 
   const logout = useCallback(async () => {
     await api.logout();
