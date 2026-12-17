@@ -32,6 +32,7 @@ import type {
 import { COVER_DEFAULT } from '../brand';
 import { normalizeAgeRating } from '../ageRating';
 import { getShowAdultCatalog, workIsAdult } from '../adultCatalog';
+import { publicCoverUrl } from '../publicCoverUrl';
 import { isAdultFromBirthDate, validateSignupBirthDate } from '../age';
 import { deferDeviceRevokeCheck, deviceRegisterPayload, getDeviceKey } from '../device';
 import {
@@ -282,9 +283,7 @@ async function hydrateWorkCovers(
   return works.map((w, i) => {
     const path = paths[i];
     if (!path) return withCover(w);
-    const url = w.status === 'published' && !workIsAdult(w.rating)
-      ? `/api/cover?work=${encodeURIComponent(w.id)}&v=${encodeURIComponent(path)}`
-      : signed.get(path) ?? null;
+    const url = publicCoverUrl(w, path) ?? signed.get(path) ?? null;
     return withCover({ ...w, cover_url: url });
   });
 }
