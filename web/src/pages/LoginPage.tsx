@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Topbar } from '../components/Topbar';
 import { ThemeToggle } from '../components/ThemeToggle';
@@ -12,6 +12,7 @@ import { GoogleLoginButton } from '../components/GoogleLoginButton';
 import { isGoogleLoginEnabled } from '../lib/googleFlag';
 import { IconLogIn } from '../components/icons';
 import { toast } from '../components/Toast';
+import { warmupCaptcha } from '../lib/captcha';
 export function LoginPage() {
   const { login, isMock } = useApp();
   const nav = useNavigate();
@@ -20,6 +21,10 @@ export function LoginPage() {
   const [email, setEmail] = useState(isMock ? 'demo@example.com' : '');
   const [password, setPassword] = useState(isMock ? 'demo1234' : '');
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    warmupCaptcha();
+  }, []);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
