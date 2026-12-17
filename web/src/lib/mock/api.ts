@@ -2658,7 +2658,7 @@ function mapMockWriterChapter(c: {
     reading_format: 'webtoon' as const,
     page_count: c.page_count,
     views: 0,
-    buyer_count: mockDb.unlocks.filter((u) => u.chapter_id === c.id && !u.free).length,
+    buyer_count: mockDb.getState().unlocks.filter((u) => u.chapter_id === c.id && !u.free).length,
     publish_at: c.publish_at ?? (c.status === 'published' ? created : null),
     created_at: created,
     pages: (c.image_names ?? []).map((name, i) => ({
