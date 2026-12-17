@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import { CreatorAnnouncementView } from '../components/CreatorAnnouncementView';
-import { IconChevronRight } from '../components/icons';
+import { IconChevronRight, IconMegaphone } from '../components/icons';
 import { PageLoading } from '../components/PageLoading';
-import { Topbar } from '../components/Topbar';
 import { useApp } from '../context/AppContext';
 import {
   creatorAnnouncementImageUrl,
@@ -42,15 +41,12 @@ export function NewsPage() {
   if (!user) return <Navigate to="/auth/login?next=/news" replace />;
 
   return (
-    <div className="page creator-news-page">
-      <Topbar title="ประกาศ" back="/" showCoin={false} />
+    <div className="creator-news-page reader-news-page">
+      <div className="page-head">
+        <h1><IconMegaphone size={26} className="sec-ic" />ข่าวสารและประกาศ</h1>
+        <p className="muted">อัปเดตจากทีมงาน Stock Comic อ่านย้อนหลังได้ทุกเวลา</p>
+      </div>
       <div className="pad" style={{ paddingTop: 12 }}>
-        {!selected && (
-          <header className="reader-news-head">
-            <h1>ข่าวสารและประกาศ</h1>
-            <p className="muted">อัปเดตจากทีมงาน Stock Comic อ่านย้อนหลังได้ทุกเวลา</p>
-          </header>
-        )}
         {loading ? (
           <PageLoading label="กำลังโหลดข่าวสาร…" />
         ) : selected ? (
