@@ -10,6 +10,7 @@ import { IconCheck, IconMail } from '../components/icons';
 import { toast } from '../components/Toast';
 import { api } from '../lib/supabase';
 import { notifyError, notifyCode } from '../lib/errors';
+import { prepareCaptcha } from '../lib/captcha';
 
 const RESEND_COOLDOWN_SEC = 60;
 
@@ -25,6 +26,7 @@ export function VerifyEmailPage() {
   const [busy, setBusy] = useState(false);
   const [cooldown, setCooldown] = useState(0);
   const [autoSent, setAutoSent] = useState(false);
+  useEffect(() => prepareCaptcha(), []);
   useEffect(() => {
     if (emailParam) setEmail(emailParam);
   }, [emailParam]);

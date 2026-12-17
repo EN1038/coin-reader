@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Topbar } from '../components/Topbar';
 import { useApp } from '../context/AppContext';
@@ -7,12 +7,14 @@ import { BrandMascot } from '../components/BrandAssets';
 import { IconCheck } from '../components/icons';
 import { toAppError } from '../lib/errors/translate';
 import { notifyError } from '../lib/errors';
+import { prepareCaptcha } from '../lib/captcha';
 
 export function ForgotPasswordPage() {
   const { isMock } = useApp();
   const [email, setEmail] = useState(isMock ? 'demo@example.com' : '');
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
+  useEffect(() => prepareCaptcha(), []);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
