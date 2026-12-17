@@ -8,13 +8,14 @@ import { PasswordStrengthMeter } from '../components/PasswordStrengthMeter';
 import { IconCheck } from '../components/icons';
 import { toast } from '../components/Toast';
 import { useApp } from '../context/AppContext';
-import { api, getSupabase, isMockMode } from '../lib/supabase';
+import { passwordClient, isMockMode } from '../lib/supabase';
 import { evaluatePassword } from '../lib/passwordStrength';
 import { MockBanner } from '../components/MockBanner';
+import { toAppError } from '../lib/errors/translate';
 import { appErr, notifyError, notifyCode } from '../lib/errors';
 
 export function ResetPasswordPage() {
-  const { isMock, refresh } = useApp();
+  const { isMock } = useApp();
   const nav = useNavigate();
   const [ready, setReady] = useState(isMockMode);
   const [checking, setChecking] = useState(!isMockMode);
@@ -33,41 +34,19 @@ export function ResetPasswordPage() {
       setChecking(false);
       return;
     }
-    const client = getSupabase();
-    if (!client) {
-      setChecking(false);
-      return;
-    }
-
     let cancelled = false;
-    let settled = false;
-
-    const markReady = () => {
-      if (cancelled || settled) return;
-      settled = true;
-      setReady(true);
-      setChecking(false);
-    };
-
-    void client.auth.getSession().then(({ data }) => {
-      if (data.session) markReady();
-    });
-
-    const { data: sub } = client.auth.onAuthStateChange((event, session) => {
-      if (event === 'PASSWORD_RECOVERY' || (session && (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED'))) {
-        markReady();
+    async function checkLink() {
+      try {
+        const result = await passwordClient?.auth.getSession();
+        if (!cancelled) setReady(Boolean(result?.data.session));
+      } catch {
+        if (!cancelled) setReady(false);
+      } finally {
+        if (!cancelled) setChecking(false);
       }
-    });
-
-    const timer = window.setTimeout(() => {
-      if (!cancelled && !settled) setChecking(false);
-    }, 2500);
-
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-      sub.subscription.unsubscribe();
-    };
+    }
+    void checkLink();
+    return () => { cancelled = true; };
   }, []);
 
   async function onSubmit(e: React.FormEvent) {
@@ -84,15 +63,12 @@ export function ResetPasswordPage() {
     }
     setBusy(true);
     try {
-      if (api.updatePassword) {
-        await api.updatePassword(password);
-      } else if (isMockMode) {
-        setDone(true);
-        return;
-      } else {
-        throw appErr('SYS-015');
+      if (!isMockMode) {
+        if (!passwordClient) throw appErr('SYS-015');
+        const { error } = await passwordClient.auth.updateUser({ password });
+        if (error) throw toAppError(error, { scope: 'change_password' });
+        await passwordClient.auth.signOut({ scope: 'local' }).catch(() => undefined);
       }
-      await refresh();
       setDone(true);
       toast.ok('ตั้งรหัสผ่านใหม่แล้ว');
     } catch (err) {
@@ -119,7 +95,7 @@ export function ResetPasswordPage() {
           <div className="card">
             <p style={{ fontWeight: 700, marginBottom: 8 }}>ลิงก์หมดอายุหรือยังไม่เปิดจากอีเมล</p>
             <p className="muted" style={{ fontSize: 14, lineHeight: 1.6 }}>
-              เปิดลิงก์รีเซ็ตจากอีเมลอีกครั้ง หรือขอลิงก์ใหม่
+              ขอลิงก์ใหม่แล้วเปิดอีเมลฉบับล่าสุด ลิงก์ใช้ได้ครั้งเดียว
             </p>
             <Link to="/auth/forgot" className="btn btn-primary btn-block" style={{ marginTop: 16 }}>
               ขอลิงก์ใหม่

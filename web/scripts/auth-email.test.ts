@@ -128,6 +128,18 @@ test('recovery → ลิงก์ verify ใช้ token_hash และ redirec
   assert.match(mail.subject, /รีเซ็ตรหัสผ่าน/);
 });
 
+test('dashboard recovery and invite always land on the password form', () => {
+  for (const email_action_type of ['recovery', 'invite']) {
+    for (const redirect_to of [undefined, 'https://stockcomic.com/', 'https://example.org/']) {
+      const mail = buildAuthEmail({
+        user: { email: 'a@example.com' },
+        email_data: { email_action_type, token_hash: 'abc123', redirect_to },
+      }, SUPABASE_URL);
+      assert.ok(mail?.text.includes('redirect_to=' + encodeURIComponent('https://stockcomic.com/auth/reset')));
+    }
+  }
+});
+
 test('email_change → ส่งไปที่อีเมลใหม่', () => {
   const mail = buildAuthEmail(
     {
