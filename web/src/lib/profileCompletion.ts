@@ -15,7 +15,8 @@ export function needsProfileCompletion(
 export function isProfileCompletionExemptPath(pathname: string): boolean {
   const path = pathname.split('?')[0]?.replace(/\/+$/, '') || '/';
   return (
-    path === '/auth/complete'
+    path === '/auth/reset'
+    || path === '/auth/complete'
     || path === '/auth/line/complete'
     || path === '/auth/google/callback'
     || path === '/auth/line/callback'
