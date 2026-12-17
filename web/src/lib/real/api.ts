@@ -453,7 +453,7 @@ function mapChapter(row: Record<string, unknown>): Chapter {
     pricing: row.pricing === 'coin' ? 'coin' : 'free',
     coin_price: Number(row.coin_price ?? 0),
     follow_free: Boolean(row.follow_to_read ?? row.follow_free),
-    published_at: String(row.publish_at ?? row.published_at ?? new Date().toISOString()),
+    published_at: String(row.publish_at ?? row.published_at ?? row.created_at ?? ''),
     status: (['published', 'draft', 'pending_review', 'suspended', 'takedown'].includes(statusRaw)
       ? statusRaw
       : 'published') as Chapter['status'],
@@ -2525,11 +2525,11 @@ export const realApi: CoinReaderApi = {
 
     // One chapters query for the whole shelf instead of N sequential round-trips.
     const ids = selected.map((w) => w.id);
-    const admin = await this.isAdmin().catch(() => false);
-    let q = sb().from('chapters').select('*').in('work_id', ids).order('number', { ascending: false });
-    if (!admin) {
-      q = q.eq('status', 'published').lte('publish_at', new Date().toISOString());
-    }
+    // The home feed is public for every viewer, including admins. Drafts have no
+    // publish_at and must never appear as a fresh update or override the real episode.
+    const q = sb().from('chapters').select('*').in('work_id', ids)
+      .eq('status', 'published').lte('publish_at', new Date().toISOString())
+      .order('number', { ascending: false });
     const { data, error } = await q;
     if (error) throw toAppError(error, { scope: 'listRecentUpdates' });
     const byWork = new Map<string, ReturnType<typeof mapChapter>[]>();
