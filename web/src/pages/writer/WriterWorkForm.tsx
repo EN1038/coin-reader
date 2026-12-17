@@ -475,7 +475,7 @@ export function WriterWorkForm({
                 disabled={savedWorkStatus === 'published'}
                 options={[
                   { value: 'original', label: 'ต้นฉบับของฉัน (Original)' },
-                  { value: 'translation', label: 'Fan-Comic' },
+                  { value: 'translation', label: 'งานแปล/แฟนฟิค/โดจินชิ' },
                 ]}
                 aria-label="ประเภทสิทธิ์"
               />
