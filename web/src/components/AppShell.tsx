@@ -3,6 +3,7 @@ import { Outlet, useLocation } from 'react-router-dom';
 import { PageLoading } from './PageLoading';
 import { BottomNav } from './BottomNav';
 import { ReaderAnnouncementHost } from './ReaderAnnouncementHost';
+import { InstallAppPrompt } from './InstallAppPrompt';
 import { ReaderHeader } from './ReaderHeader';
 import { ScrollToTopButton } from './ScrollToTopButton';
 import { useScrollChrome } from '../hooks/useScrollChrome';
@@ -122,6 +123,7 @@ export function AppShell() {
         </div>
       </div>
       {showBottomNav && <BottomNav />}
+      <InstallAppPrompt />
       <ScrollToTopButton visible={showScrollTop} />
       <ReaderAnnouncementHost />
     </div>

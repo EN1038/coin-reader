@@ -8647,3 +8647,51 @@ button.site-footer-guide{
   .install-sheet-bg{place-items:center}
   .install-sheet{border-radius:20px}
 }
+.install-prompt{
+  position:fixed;z-index:46;
+  left:max(12px, env(safe-area-inset-left, 0px));
+  right:max(12px, env(safe-area-inset-right, 0px));
+  bottom:calc(var(--bottomnav, 64px) + max(16px, env(safe-area-inset-bottom, 0px) + 10px) + 12px);
+  display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;align-items:center;gap:10px;
+  padding:10px 10px 10px 12px;border-radius:18px;
+  border:1px solid var(--glass-border);
+  background:var(--surface);
+  color:var(--text);
+  box-shadow:var(--glass-shadow);
+}
+.app-shell:not(.has-nav) .install-prompt,
+.app-shell.chrome-away .install-prompt{
+  bottom:max(12px, env(safe-area-inset-bottom, 0px));
+}
+.install-prompt-ic{
+  width:36px;height:36px;border-radius:12px;
+  display:grid;place-items:center;
+  color:var(--primary);background:var(--accent-bg);
+}
+.install-prompt-copy{min-width:0;display:flex;flex-direction:column;gap:2px}
+.install-prompt-copy strong{font-family:var(--font-head);font-size:14px;font-weight:700}
+.install-prompt-copy span{font-size:12px;color:var(--text-muted);line-height:1.35}
+.install-prompt-go{min-height:36px;padding:0 12px;white-space:nowrap}
+.install-prompt-close{
+  width:32px;height:32px;border:0;border-radius:999px;
+  display:grid;place-items:center;
+  background:var(--surface-2);color:var(--text-muted);cursor:pointer;
+}
+@media (max-width:520px){
+  .install-prompt{
+    grid-template-columns:auto minmax(0,1fr) auto;
+    align-items:start;
+  }
+  .install-prompt-ic{margin-top:2px}
+  .install-prompt-go{grid-column:1 / -1;width:100%}
+  .install-prompt-close{grid-column:3;grid-row:1}
+}
+@media (min-width:861px){
+  .install-prompt{
+    left:50%;
+    right:auto;
+    width:min(460px, calc(100% - 32px));
+    transform:translateX(-50%);
+    bottom:20px;
+  }
+}
