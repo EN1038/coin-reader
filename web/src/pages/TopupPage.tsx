@@ -11,10 +11,9 @@ import { TopupCycleBar } from '../components/TopupCycleBar';
 import { useApp } from '../context/AppContext';
 import { useSiteAsset } from '../context/SiteAssetsContext';
 import { toast } from '../components/Toast';
-import { IconDownload, IconUpload, IconX } from '../components/icons';
+import { IconDownload, IconX } from '../components/icons';
 import { TextInput } from '../components/TextInput';
 import { downloadQrImage, qrFilename } from '../lib/qrImage';
-import { prepareSlipImage } from '../lib/slipImage';
 import { TOPUP_MAINTENANCE } from '../lib/topupAvailability';
 import {
   CUSTOM_TOPUP_PACK_ID,
@@ -92,8 +91,6 @@ export function TopupPage() {
   const [paymentChannel, setPaymentChannel] = useState<'promptpay' | 'bank'>('promptpay');
   /** ยอดบาทที่ผู้ใช้กรอกเอง (เฉพาะตอน selected === CUSTOM_SELECT) */
   const [customAmount, setCustomAmount] = useState('');
-  const [slipName, setSlipName] = useState('');
-  const [slipUrl, setSlipUrl] = useState('');
   const [busy, setBusy] = useState(false);
   const [waitingPay, setWaitingPay] = useState(false);
   const [live, setLive] = useState<LiveCharge | null>(null);
@@ -102,15 +99,6 @@ export function TopupPage() {
   const [restoring, setRestoring] = useState(false);
   const [cycle, setCycle] = useState<TopupCycleStatusInfo | null>(null);
   const [savingQr, setSavingQr] = useState(false);
-  // สลิปหลักฐาน (โหมดจริง): แนบเผื่อจ่ายแล้วเหรียญไม่เข้า ให้ทีมงานตรวจย้อนหลัง
-  const [evFile, setEvFile] = useState<File | null>(null);
-  const [evPreview, setEvPreview] = useState('');
-  const [evNote, setEvNote] = useState('');
-  const [evBusy, setEvBusy] = useState(false);
-  const [evSent, setEvSent] = useState(0);
-  const [evInputKey, setEvInputKey] = useState(0);
-  const [evDragging, setEvDragging] = useState(false);
-  const evInputRef = useRef<HTMLInputElement | null>(null);
   const [ref] = useState(() => `SM${Date.now().toString().slice(-8)}`);
   const pollTimerRef = useRef<number | null>(null);
   const pollFailRef = useRef(0);
@@ -361,63 +349,6 @@ export function TopupPage() {
     : 0;
   const mockQr = pack && mockPath ? fakeQr(`${ref}-${pack.amount_thb}`) : '';
 
-  function onSlip(file: File | undefined) {
-    setSlipName(file?.name ?? '');
-    if (slipUrl) URL.revokeObjectURL(slipUrl);
-    setSlipUrl(file ? URL.createObjectURL(file) : '');
-  }
-
-  function pickEvidence(file: File | undefined) {
-    setEvPreview((prev) => {
-      if (prev) URL.revokeObjectURL(prev);
-      return file ? URL.createObjectURL(file) : '';
-    });
-    setEvFile(file ?? null);
-  }
-
-  async function sendEvidence() {
-    if (TOPUP_MAINTENANCE) {
-      notifyCode('PAY-102');
-      return;
-    }
-    if (!live || evBusy) return;
-    if (!evFile) {
-      notifyCode('PAY-016');
-      return;
-    }
-    if (!api.submitTopupSlip) {
-      notifyCode('SYS-015');
-      return;
-    }
-    setEvBusy(true);
-    try {
-      const blob = await prepareSlipImage(evFile);
-      await api.submitTopupSlip({ payment_id: live.paymentId, file: blob, note: evNote });
-      const charge = encodeURIComponent(live.chargeId || live.paymentId.slice(0, 8));
-      const paymentStatus = await syncTopupPayment(live.paymentId, { maxAttempts: 2 }).catch(() => null);
-      if (paymentStatus?.status === 'successful') {
-        stopPoll();
-        clearPendingTopup();
-        setBalance(paymentStatus.balance);
-        await reloadCycle();
-        nav(`/wallet/pay/success?charge=${charge}`, {
-          replace: true,
-          state: { coins: live.coins + live.bonusCoins, balance: paymentStatus.balance },
-        });
-        return;
-      }
-      setEvSent((n) => n + 1);
-      pickEvidence(undefined);
-      setEvNote('');
-      setEvInputKey((k) => k + 1);
-      nav(`/wallet/pay/submitted?charge=${charge}`, { replace: true, state: { slipSubmitted: true } });
-    } catch (e) {
-      notifyError(e, { scope: 'topup' });
-    } finally {
-      setEvBusy(false);
-    }
-  }
-
   async function saveQr(src: string, amountThb: number, refCode: string) {
     if (!src || savingQr) return;
     setSavingQr(true);
@@ -597,10 +528,6 @@ export function TopupPage() {
       notifyCode('PAY-126');
       return;
     }
-    if (!slipName) {
-      notifyCode('PAY-016');
-      return;
-    }
     setBusy(true);
     nav('/wallet/pay/pending');
     try {
@@ -645,7 +572,7 @@ export function TopupPage() {
                 ระบบเติมเงินอยู่ระหว่างการปรับปรุง
               </h1>
               <p className="muted mt-3" style={{ lineHeight: 1.7 }}>
-                ขออภัยในความไม่สะดวก ขณะนี้ไม่สามารถสร้างรายการเติมเงินหรือส่งสลิปได้
+                ขออภัยในความไม่สะดวก ขณะนี้ไม่สามารถสร้างรายการเติมเงินได้
                 <br />
                 กรุณากลับมาใช้บริการใหม่ภายหลัง
               </p>
@@ -754,7 +681,7 @@ export function TopupPage() {
               </MockBanner>
             ) : (
               <MockBanner>
-                PromptPay/สลิปเป็นการจำลอง · แพ็กเกจมาจาก CMS เดียวกับหน้าจัดการแพ็ก
+                PromptPay เป็นการจำลอง · แพ็กเกจมาจาก CMS เดียวกับหน้าจัดการแพ็ก
               </MockBanner>
             )}
             {cycle && (
@@ -960,104 +887,6 @@ export function TopupPage() {
                       </button>
                     </div>
                   )}
-                  {mockPath && (
-                    <>
-                      <label className="slip-drop">
-                        <span>{slipName ? `สลิป: ${slipName}` : 'อัปโหลดสลิป (ไฟล์รูปจำลอง)'}</span>
-                        <input
-                          type="file"
-                          accept="image/*"
-                          onChange={(e) => onSlip(e.target.files?.[0])}
-                        />
-                      </label>
-                      {slipUrl && <img className="slip-preview" src={slipUrl} alt="ตัวอย่างสลิปที่เลือก" />}
-                    </>
-                  )}
-                  {livePayPath && live && (
-                    <div className="slip-evidence" id="topup-slip-evidence">
-                      {evFile ? (
-                        <div className="slip-selected">
-                          {evPreview && (
-                            <img className="slip-preview" src={evPreview} alt="ตัวอย่างสลิปที่เลือก" />
-                          )}
-                          <p className="slip-selected-name">{evFile.name}</p>
-                          <button
-                            type="button"
-                            className="slip-remove"
-                            onClick={() => pickEvidence(undefined)}
-                            aria-label="ลบรูปสลิปที่เลือก"
-                          >
-                            <IconX size={16} />
-                            <span>ลบรูป</span>
-                          </button>
-                        </div>
-                      ) : (
-                        <div
-                          className={`slip-drop slip-dropzone${evDragging ? ' is-dragging' : ''}`}
-                          onClick={(e) => {
-                            if (e.target !== evInputRef.current) evInputRef.current?.click();
-                          }}
-                          onDragOver={(e) => {
-                            e.preventDefault();
-                            setEvDragging(true);
-                          }}
-                          onDragLeave={() => setEvDragging(false)}
-                          onDrop={(e) => {
-                            e.preventDefault();
-                            setEvDragging(false);
-                            const file = e.dataTransfer.files.item(0);
-                            if (!file) return;
-                            if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
-                              notifyCode('UPL-002');
-                              return;
-                            }
-                            pickEvidence(file);
-                          }}
-                        >
-                          <span className="slip-drop-label">
-                            <span className="slip-drop-icon"><IconUpload size={24} /></span>
-                            <span>เลือกรูปสลิป (JPEG / PNG / WebP)</span>
-                          </span>
-                          <span className="slip-drop-hint">หรือลากไฟล์มาวางตรงนี้</span>
-                          <input
-                            ref={evInputRef}
-                            key={evInputKey}
-                            type="file"
-                            accept="image/jpeg,image/png,image/webp"
-                            onChange={(e) => {
-                              pickEvidence(e.target.files?.[0]);
-                              e.currentTarget.value = '';
-                            }}
-                            hidden
-                          />
-                        </div>
-                      )}
-                      <TextInput
-                        value={evNote}
-                        onChange={(e) => setEvNote(e.target.value)}
-                        placeholder="หมายเหตุถึงทีมงาน (ไม่บังคับ)"
-                        maxLength={500}
-                        aria-label="หมายเหตุสลิป"
-                      />
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-sm slip-evidence-send"
-                        disabled={evBusy || !evFile}
-                        onClick={() => { void sendEvidence(); }}
-                      >
-                        <IconUpload size={18} />
-                        <span>{evBusy ? 'กำลังส่งสลิป…' : 'ส่งสลิป'}</span>
-                      </button>
-                      {evSent > 0 && (
-                        <p className="muted">ส่งสลิปแล้ว {evSent} ใบ · รหัสอ้างอิง {live.chargeId || live.paymentId.slice(0, 8)}</p>
-                      )}
-                      <h3>โอนแล้วแต่ Gold ยังไม่เข้า?</h3>
-                      <p className="muted">
-                        แนบสลิปไว้เป็นหลักฐาน ทีมงานจะตรวจสอบย้อนหลังให้ ·
-                        หากระบบตรวจพบการชำระ Gold จะเข้าอัตโนมัติอยู่แล้ว
-                      </p>
-                    </div>
-                  )}
                 </section>
               )}
 
@@ -1091,20 +920,16 @@ export function TopupPage() {
                   <button
                     type="button"
                     className="btn btn-coin btn-block"
-                    disabled={waitingPay && !qrExpired ? evBusy : !canCreateQr}
+                    disabled={waitingPay && !qrExpired ? true : !canCreateQr}
                     onClick={() => {
-                      if (waitingPay && !qrExpired && live) {
-                        document.getElementById('topup-slip-evidence')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                        if (evFile) void sendEvidence();
-                        return;
-                      }
+                      if (waitingPay && !qrExpired) return;
                       void startPromptPay();
                     }}
                   >
                     {busy
                       ? 'กำลังสร้าง QR…'
                       : waitingPay && !qrExpired
-                        ? 'ส่งสลิป'
+                        ? 'รอการชำระเงิน'
                         : !pack
                           ? (selected === CUSTOM_SELECT ? 'ระบุยอดที่ต้องการ' : 'เลือกแพ็ก')
                           : qrExpired || live

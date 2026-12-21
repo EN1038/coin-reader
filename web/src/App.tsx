@@ -80,7 +80,6 @@ const AdminTakedownsPage = lazyPage(() => import('./pages/admin/AdminTakedownsPa
 const AdminLedgerPage = lazyPage(() => import('./pages/admin/AdminLedgerPage'), 'AdminLedgerPage');
 const AdminPayoutsPage = lazyPage(() => import('./pages/admin/AdminPayoutsPage'), 'AdminPayoutsPage');
 const AdminRefundsPage = lazyPage(() => import('./pages/admin/AdminRefundsPage'), 'AdminRefundsPage');
-const AdminTopupSlipsPage = lazyPage(() => import('./pages/admin/AdminTopupSlipsPage'), 'AdminTopupSlipsPage');
 const AdminFreeCoinsPage = lazyPage(() => import('./pages/admin/AdminFreeCoinsPage'), 'AdminFreeCoinsPage');
 const AdminEmailsPage = lazyPage(() => import('./pages/admin/AdminEmailsPage'), 'AdminEmailsPage');
 const AdminLinePage = lazyPage(() => import('./pages/admin/AdminLinePage'), 'AdminLinePage');
@@ -285,7 +284,7 @@ export default function App() {
               <Route path="ledger" element={<AdminLedgerPage />} />
               <Route path="payouts" element={<AdminPayoutsPage />} />
               <Route path="refunds" element={<AdminRefundsPage />} />
-              <Route path="topup-slips" element={<AdminTopupSlipsPage />} />
+              <Route path="topup-slips" element={<Navigate to="/admin/ledger" replace />} />
               <Route path="free-coins" element={<AdminFreeCoinsPage />} />
               <Route path="emails" element={<AdminEmailsPage />} />
               <Route path="line" element={<AdminLinePage />} />
