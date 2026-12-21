@@ -9,7 +9,7 @@ import {
   PROFILE_POST_IMAGE_MAX,
 } from '../lib/profilePosts';
 import { useApp } from '../context/AppContext';
-import { notifyError } from '../lib/errors';
+import { notifyCode, notifyError } from '../lib/errors';
 import { toast } from './Toast';
 import { TextArea } from './TextInput';
 import { UserAvatar } from './UserAvatar';
@@ -101,7 +101,7 @@ function CommentThread({
     }
     const body = draft.trim();
     if (!body) {
-      toast.error('กรุณาเขียนความคิดเห็น');
+      notifyCode('VAL-021');
       return;
     }
     setBusy(true);
@@ -135,7 +135,7 @@ function CommentThread({
     const reason = window.prompt('เหตุผลที่รายงานความคิดเห็นนี้');
     if (reason == null) return;
     if (!reason.trim()) {
-      toast.error('กรุณาระบุเหตุผล');
+      notifyCode('VAL-027');
       return;
     }
     try {
@@ -390,7 +390,7 @@ function PostCard({
     const reason = window.prompt('เหตุผลที่รายงานโพสต์นี้');
     if (reason == null) return;
     if (!reason.trim()) {
-      toast.error('กรุณาระบุเหตุผล');
+      notifyCode('VAL-027');
       return;
     }
     try {
@@ -541,7 +541,7 @@ export function ProfilePostFeed({
     e.preventDefault();
     if (!canPost) return;
     if (!body.trim() && files.length === 0) {
-      toast.error('เขียนข้อความหรือแนบรูปก่อนโพสต์');
+      notifyCode('VAL-014');
       return;
     }
     setBusy(true);
