@@ -650,20 +650,13 @@ export function TopupPage() {
               <button
                 type="button"
                 className="topup-channel"
-                aria-pressed={paymentChannel === 'bank'}
-                disabled={Boolean(live && !qrExpired)}
-                onClick={() => {
-                  setPaymentChannel('bank');
-                  const eligiblePacks = visiblePacks;
-                  if (selected !== CUSTOM_SELECT && !eligiblePacks.some((p) => p.id === selected)) {
-                    setSelected(eligiblePacks[0]?.id ?? '');
-                  }
-                }}
+                aria-pressed={false}
+                disabled
+                aria-label="โอนผ่านธนาคาร ปิดให้บริการ"
                 style={{
-                  width: '100%', margin: 0, minHeight: 84, cursor: live && !qrExpired ? 'not-allowed' : 'pointer',
-                  textAlign: 'left', font: 'inherit', opacity: live && !qrExpired ? 0.62 : 1,
-                  borderColor: paymentChannel === 'bank' ? 'var(--primary)' : 'var(--line)',
-                  boxShadow: paymentChannel === 'bank' ? '0 0 0 2px color-mix(in srgb, var(--primary) 18%, transparent)' : undefined,
+                  width: '100%', margin: 0, minHeight: 84, cursor: 'not-allowed',
+                  textAlign: 'left', font: 'inherit', opacity: 0.55,
+                  borderColor: 'var(--line)',
                 }}
               >
                 <span aria-hidden="true" style={{ display: 'flex', flex: '0 0 132px', flexWrap: 'wrap', alignContent: 'center', justifyContent: 'center', gap: 5 }}>
@@ -684,6 +677,7 @@ export function TopupPage() {
                 </span>
                 <span>
                   <strong>โอนผ่านธนาคาร</strong>
+                  <span className="muted" style={{ display: 'block', marginTop: 3, fontSize: 12 }}>ปิดให้บริการ</span>
                 </span>
               </button>
             </div>
