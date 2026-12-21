@@ -863,6 +863,68 @@ export function IconMore({ size = 18, className }: IconProps) {
   );
 }
 
+export function IconList({ size = 18, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" className={className} {...base}>
+      <path d="M9 7h11M9 12h11M9 17h11" />
+      <path d="M5 7h.01M5 12h.01M5 17h.01" />
+    </svg>
+  );
+}
+
+export function IconListOrdered({ size = 18, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" className={className} {...base}>
+      <path d="M10 7h10M10 12h10M10 17h10" />
+      <path d="M4.5 6.5h1.2v4M4 16.2c.3-.7 1.8-.8 1.8.2 0 .8-1.8 1.2-1.8 2.1h2.1" />
+    </svg>
+  );
+}
+
+export function IconQuote({ size = 18, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" className={className} {...base}>
+      <path d="M8.5 10.5H6A2.5 2.5 0 0 1 6 5.5h1.2A3.2 3.2 0 0 1 10.5 9v6.5H6.2" />
+      <path d="M18 10.5h-2.5A2.5 2.5 0 0 1 15.5 5.5h1.2A3.2 3.2 0 0 1 20 9v6.5h-4.3" />
+    </svg>
+  );
+}
+
+export function IconImageFull({ size = 18, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" className={className} {...base}>
+      <rect x="3.5" y="6" width="17" height="12" rx="2" />
+    </svg>
+  );
+}
+
+export function IconImageLeft({ size = 18, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" className={className} {...base}>
+      <rect x="3.5" y="5.5" width="8" height="8" rx="1.5" />
+      <path d="M14 7h6.5M14 11h6.5M3.5 17h17" />
+    </svg>
+  );
+}
+
+export function IconImageRight({ size = 18, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" className={className} {...base}>
+      <rect x="12.5" y="5.5" width="8" height="8" rx="1.5" />
+      <path d="M3.5 7H10M3.5 11H10M3.5 17h17" />
+    </svg>
+  );
+}
+
+export function IconImages({ size = 18, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" className={className} {...base}>
+      <rect x="3.5" y="7.5" width="8" height="9" rx="1.5" />
+      <rect x="12.5" y="7.5" width="8" height="9" rx="1.5" />
+    </svg>
+  );
+}
+
 export function CategoryIcon({
   name,
   size = 16,

@@ -58,6 +58,7 @@ const AuthorPage = lazyPage(() => import('./pages/AuthorPage'), 'AuthorPage');
 const WriterLayout = lazyPage(() => import('./pages/writer/WriterLayout'), 'WriterLayout');
 const WriterDashboard = lazyPage(() => import('./pages/writer/WriterDashboard'), 'WriterDashboard');
 const WriterNewsPage = lazyPage(() => import('./pages/writer/WriterNewsPage'), 'WriterNewsPage');
+const WriterLearnPage = lazyPage(() => import('./pages/writer/WriterLearnPage'), 'WriterLearnPage');
 const WriterWorksPage = lazyPage(() => import('./pages/writer/WriterWorksPage'), 'WriterWorksPage');
 const WriterWorkDetailPage = lazyPage(() => import('./pages/writer/WriterWorkDetailPage'), 'WriterWorkDetailPage');
 const WriterWorkForm = lazyPage(() => import('./pages/writer/WriterWorkForm'), 'WriterWorkForm');
@@ -72,6 +73,7 @@ const WriterTermsPage = lazyPage(() => import('./pages/writer/WriterTermsPage'),
 const AdminLayout = lazyPage(() => import('./pages/admin/AdminLayout'), 'AdminLayout');
 const AdminDashboard = lazyPage(() => import('./pages/admin/AdminDashboard'), 'AdminDashboard');
 const AdminCreatorNewsPage = lazyPage(() => import('./pages/admin/AdminCreatorNewsPage'), 'AdminCreatorNewsPage');
+const AdminCreatorLearnPage = lazyPage(() => import('./pages/admin/AdminCreatorLearnPage'), 'AdminCreatorLearnPage');
 const AdminAuthorsPage = lazyPage(() => import('./pages/admin/AdminAuthorsPage'), 'AdminAuthorsPage');
 const AdminWorksPage = lazyPage(() => import('./pages/admin/AdminWorksPage'), 'AdminWorksPage');
 const AdminReportsPage = lazyPage(() => import('./pages/admin/AdminReportsPage'), 'AdminReportsPage');
@@ -239,6 +241,8 @@ export default function App() {
             <Route path="writer" element={<WriterLayout />}>
               <Route index element={<WriterDashboard />} />
               <Route path="news" element={<WriterNewsPage />} />
+              <Route path="learn" element={<WriterLearnPage />} />
+              <Route path="learn/:postId" element={<WriterLearnPage />} />
               <Route path="works" element={<WriterWorksPage />} />
               <Route path="works/new" element={<WriterWorkForm />} />
               <Route path="works/:workId" element={<WriterWorkDetailPage />} />
@@ -263,6 +267,7 @@ export default function App() {
             <Route path="admin" element={<AdminLayout />}>
               <Route index element={<AdminDashboard />} />
               <Route path="creator-news" element={<AdminCreatorNewsPage />} />
+              <Route path="creator-learn" element={<AdminCreatorLearnPage />} />
               <Route path="activity" element={<AdminActivityPage />} />
               <Route path="authors" element={<AdminAuthorsPage />} />
               <Route path="authors/:authorId" element={<AdminAuthorDetailPage />} />

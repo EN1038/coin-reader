@@ -17,6 +17,7 @@ import {
   IconLogOut,
   IconMore,
   IconScales,
+  IconSparkles,
   IconSettings,
   IconThumbsUp,
   IconTrophy,
@@ -50,6 +51,7 @@ const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
     items: [
       { to: '/writer', end: true, label: 'แดชบอร์ด', icon: <IconHome size={16} /> },
       { to: '/writer/news', label: 'ข่าวสาร Creator', icon: <IconBell size={16} /> },
+      { to: '/writer/learn', label: 'เรียนรู้', icon: <IconSparkles size={16} /> },
       { to: '/writer/works', label: 'เนื้อหา', icon: <IconBook size={16} /> },
       { to: '/writer/commission', label: 'อัตราส่วนแบ่ง', shortLabel: 'ส่วนแบ่ง', icon: <IconTrophy size={16} /> },
       { to: '/writer/payout', label: 'ถอนเงิน', icon: <IconDiamond size={16} /> },
@@ -86,6 +88,7 @@ const MOBILE_PRIMARY: NavItem[] = [
 
 const MOBILE_MORE: NavItem[] = [
   { to: '/writer/news', label: 'ข่าวสาร Creator', icon: <IconBell size={18} /> },
+  { to: '/writer/learn', label: 'เรียนรู้', icon: <IconSparkles size={18} /> },
   { to: '/writer/reports', label: 'รายงาน', icon: <IconFlag size={18} /> },
   { to: '/writer/comments', label: 'คอมเมนต์', icon: <IconThumbsUp size={18} /> },
   // TWILIGHT_COLLECTION_HIDDEN
@@ -111,6 +114,7 @@ const CRUMB_LABELS: Record<string, string> = {
   yearly: 'สรุปรายปี',
   notifications: 'การแจ้งเตือน',
   news: 'ข่าวสาร Creator',
+  learn: 'เรียนรู้',
   terms: 'ระเบียบและข้อบังคับ',
   register: 'สมัคร',
 };
@@ -128,6 +132,7 @@ function creatorCrumbs(pathname: string): { to: string; label: string }[] {
     if (!label) {
       if (prev === 'works' && part !== 'new') label = 'รายละเอียดเรื่อง';
       else if (prev === 'chapters') label = part === 'new' ? 'ตอนใหม่' : 'แก้ไขตอน';
+      else if (prev === 'learn') label = 'บทความ';
       else label = part;
     }
     crumbs.push({ to: acc, label });

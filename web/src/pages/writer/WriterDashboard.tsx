@@ -22,6 +22,7 @@ import {
 } from '../../components/icons';
 import type { WriterFinanceInfo, WriterSaleRow, WriterSalesDayRow } from '../../lib/api';
 import { isPopupActive, listCreatorAnnouncements, listReadCreatorAnnouncementIds, markCreatorAnnouncementRead, type CreatorAnnouncement } from '../../lib/creatorAnnouncements';
+import { learnCategoryLabel, learnCoverUrl, learnExcerpt, listCreatorLearnPosts, type CreatorLearnPost } from '../../lib/creatorLearn';
 import { relativeTime } from '../../lib/format';
 import { profilePathFor } from '../../lib/profileSlug';
 import { api } from '../../lib/supabase';
@@ -285,6 +286,7 @@ export function WriterDashboard() {
   const [viewsTotal, setViewsTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [unreadNews, setUnreadNews] = useState<CreatorAnnouncement[]>([]);
+  const [learnPosts, setLearnPosts] = useState<CreatorLearnPost[]>([]);
 
   useEffect(() => {
     if (gate || !user) return;
@@ -292,6 +294,9 @@ export function WriterDashboard() {
     Promise.all([listCreatorAnnouncements({ audience: 'creator' }), listReadCreatorAnnouncementIds(user.id)])
       .then(([rows, read]) => { if (!cancelled) setUnreadNews(rows.filter((row) => !read.has(row.id) && isPopupActive(row))); })
       .catch(notifyError);
+    listCreatorLearnPosts()
+      .then((rows) => { if (!cancelled) setLearnPosts(rows.slice(0, 3)); })
+      .catch(() => { if (!cancelled) setLearnPosts([]); });
     return () => { cancelled = true; };
   }, [gate, user?.id]);
 
@@ -486,7 +491,10 @@ export function WriterDashboard() {
           <IconHome size={22} />
           <h1 className="writer-page-title">แดชบอร์ด</h1>
         </div>
-        <Link className="btn btn-ghost btn-sm" to="/writer/news">ข่าวสาร Creator</Link>
+        <div className="wd-dash-links">
+          <Link className="btn btn-ghost btn-sm" to="/writer/learn">เรียนรู้</Link>
+          <Link className="btn btn-ghost btn-sm" to="/writer/news">ข่าวสาร Creator</Link>
+        </div>
       </header>
 
       <section className="wd-kpi-panel" aria-label="สรุปตัวเลข">
@@ -712,6 +720,29 @@ export function WriterDashboard() {
           <IconClock size={36} />
           <p>ไม่พบข้อมูล</p>
         </div>
+      </section>
+
+      <section className="wd-learn" aria-label="เรียนรู้">
+        <div className="row-between">
+          <h2>เรียนรู้</h2>
+          <Link className="btn btn-ghost btn-sm" to="/writer/learn">ดูทั้งหมด</Link>
+        </div>
+        {learnPosts.length === 0 ? (
+          <p className="muted">ยังไม่มีบทความใหม่</p>
+        ) : (
+          <div className="wd-learn-list">
+            {learnPosts.map((post) => (
+              <Link key={post.id} className="wd-learn-card" to={`/writer/learn/${post.id}`}>
+                {learnCoverUrl(post) ? <img src={learnCoverUrl(post)} alt="" /> : null}
+                <span>
+                  <small>{learnCategoryLabel(post.category)}</small>
+                  <strong>{post.title}</strong>
+                  <span>{learnExcerpt(post)}</span>
+                </span>
+              </Link>
+            ))}
+          </div>
+        )}
       </section>
 
       <p className="writer-foot-note">
