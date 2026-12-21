@@ -63,6 +63,8 @@ assert.match(robots, /Sitemap: https:\/\/stockcomic\.com\/sitemap\.xml/);
 assert.match(robots, /Disallow: \/admin/);
 const indexHtml = await readFile(new URL('../index.html', import.meta.url), 'utf8');
 assert.match(indexHtml, /rel="manifest" href="\/manifest\.webmanifest"/);
+assert.match(indexHtml, /name="theme-color" content="#F5F9FF"/);
+assert.match(indexHtml, /themeMeta\.setAttribute\('content', bg\)/);
 assert.match(indexHtml, /apple-mobile-web-app-capable/);
 const manifest = JSON.parse(await readFile(new URL('../public/manifest.webmanifest', import.meta.url), 'utf8')) as {
   name: string; short_name: string; start_url: string; display: string;

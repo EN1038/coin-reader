@@ -8,7 +8,7 @@
     <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png?v=4" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#0F52BA" />
+    <meta name="theme-color" content="#F5F9FF" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Stock Comic" />
@@ -50,6 +50,9 @@
           var ok = { sapphire: 1, rose: 1, emerald: 1, amber: 1 };
           if (!ok[p]) p = 'sapphire';
           document.documentElement.setAttribute('data-palette', p);
+          var bg = t === 'dark' ? '#000000' : ({ sapphire: '#F5F9FF', rose: '#FFF7F9', emerald: '#F3FAF6', amber: '#FFF9F0' })[p];
+          var themeMeta = document.querySelector('meta[name="theme-color"]');
+          if (themeMeta && bg) themeMeta.setAttribute('content', bg);
         } catch (e) {
           document.documentElement.setAttribute('data-theme', 'light');
           document.documentElement.setAttribute('data-palette', 'sapphire');

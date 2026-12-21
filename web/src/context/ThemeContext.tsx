@@ -4,6 +4,7 @@ import {
   isThemePaletteId,
   type ThemePaletteId,
 } from '../lib/themePalettes';
+import { syncThemeColor } from '../lib/themeColor';
 
 export type ThemeMode = 'light' | 'dark';
 
@@ -41,6 +42,7 @@ export function readStoredPalette(): ThemePaletteId {
 export function applyTheme(theme: ThemeMode, palette: ThemePaletteId = readStoredPalette()) {
   document.documentElement.setAttribute('data-theme', theme);
   document.documentElement.setAttribute('data-palette', palette);
+  syncThemeColor(theme, palette);
   try {
     localStorage.setItem(THEME_STORAGE_KEY, theme);
     localStorage.setItem(PALETTE_STORAGE_KEY, palette);
