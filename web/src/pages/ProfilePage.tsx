@@ -24,6 +24,7 @@ import {
   IconEye,
   IconImage,
   IconLogout,
+  IconChat,
   IconMegaphone,
   IconSearch,
   IconShelf,
@@ -438,6 +439,7 @@ export function ProfilePage() {
     return (
       <PublicProfileView
         authorId={creatorId}
+        profileId={profile.id}
         backTo={isOwner && user ? profilePathFor(user) : '/'}
         header={{
           displayName: publicName,
@@ -753,6 +755,12 @@ export function ProfilePage() {
               <section className="profile-section">
                 <h2 className="profile-section-title">กิจกรรม</h2>
                 <nav className="profile-links">
+                  <ProfileLink
+                    to={`/u/${profile.id}?view=public&tab=posts`}
+                    icon={<IconChat size={18} />}
+                    label="โพสต์ของฉัน"
+                    hint="โพสต์และความคิดเห็นบนหน้าสาธารณะ"
+                  />
                   <ProfileLink to="/news" icon={<IconMegaphone size={18} />} label="ประกาศ" hint="ข่าวสารจากทีมงาน · อ่านย้อนหลัง" />
                   <ProfileLink to="/help" icon={<IconSearch size={18} />} label="ศูนย์ช่วยเหลือ" />
                   <ProfileLink

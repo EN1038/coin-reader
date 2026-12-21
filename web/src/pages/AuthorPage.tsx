@@ -87,6 +87,7 @@ export function AuthorPage() {
   return (
     <PublicProfileView
       authorId={author.id}
+      profileId={author.user_id}
       header={{
         displayName: author.display_name,
         handle,

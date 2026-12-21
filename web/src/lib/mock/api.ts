@@ -24,6 +24,7 @@ import {
 import { mockCollection } from './collection';
 import type { CoinReaderApi, ReaderTopupPricingSettings } from '../api';
 import { filterVisibleNotifications } from '../notifications';
+import { mockProfilePosts } from './profilePosts';
 
 function requireUser(): SessionUser {
   const u = mockDb.getState().user;
@@ -1020,6 +1021,46 @@ export const mockApi: CoinReaderApi = {
     }
   },
 
+  async listProfilePosts(profileId, opts) {
+    return mockProfilePosts.list(profileId, opts);
+  },
+
+  async getProfilePost(postId) {
+    return mockProfilePosts.get(postId);
+  },
+
+  async createProfilePost(input) {
+    return mockProfilePosts.create(input.body, input.images ?? []);
+  },
+
+  async updateProfilePost(postId, body) {
+    return mockProfilePosts.update(postId, body);
+  },
+
+  async deleteProfilePost(postId) {
+    mockProfilePosts.remove(postId);
+  },
+
+  async toggleProfilePostLike(postId) {
+    return mockProfilePosts.toggleLike(postId);
+  },
+
+  async listProfilePostComments(postId) {
+    return mockProfilePosts.listComments(postId);
+  },
+
+  async addProfilePostComment(postId, body, parentId) {
+    return mockProfilePosts.addComment(postId, body, parentId);
+  },
+
+  async deleteProfilePostComment(commentId) {
+    mockProfilePosts.removeComment(commentId);
+  },
+
+  async reportProfilePost(input) {
+    mockProfilePosts.report(input.reason, input.postId, input.commentId);
+  },
+
   async toggleCommentLike(commentId) {
     const u = requireUser();
     try {
@@ -1640,6 +1681,22 @@ export const mockApi: CoinReaderApi = {
   async listAdminComments(opts) {
     requireUser();
     return mockDb.listAdminComments(opts);
+  },
+
+  async listAdminProfilePosts(opts) {
+    return mockProfilePosts.adminListPosts(opts);
+  },
+
+  async setAdminProfilePostStatus(postId, status) {
+    return mockProfilePosts.adminSetPost(postId, status);
+  },
+
+  async listAdminProfilePostComments(opts) {
+    return mockProfilePosts.adminListComments(opts);
+  },
+
+  async setAdminProfilePostCommentStatus(commentId, status) {
+    return mockProfilePosts.adminSetComment(commentId, status);
   },
 
   async setAdminCommentStatus(commentId, status, note) {

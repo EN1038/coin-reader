@@ -24,6 +24,7 @@ import type {
   Work, Chapter, ChapterContent, CoinPack, SessionUser,
   UnlockResult, BookshelfItem, ReadingProgress, LedgerEntry, LedgerKind, Category,
   HeroBanner, WriterWork, WriterChapter, WorkOrigin, ReaderComment, UserDevice,
+  ProfilePostStatus,
   LegalPageDoc, LegalPageId, CollectionItem, CollectionOwnershipRow,
   CollectionEquipmentInfo, CollectionGrantHistoryRow, CollectionSettingsInfo, QualifiedReadResult,
   CollectionPublicEquipment, AgeRating, MangaPageUrl, AutoUnlockState, FreeCoinLot,
@@ -43,6 +44,16 @@ import {
   TransientAuthError,
 } from '../authSession';
 import { filterVisibleNotifications } from '../notifications';
+import {
+  PROFILE_POST_BUCKET,
+  PROFILE_POST_BODY_MAX,
+  PROFILE_POST_COMMENT_MAX,
+  PROFILE_POST_IMAGE_MAX,
+  mapProfilePost,
+  mapProfilePostComment,
+  profilePostImageExt,
+} from '../profilePosts';
+import { optimizeImageFile } from '../optimizeImage';
 import {
   coverSignInflightKey,
   getCoverSignInflight,
@@ -2689,6 +2700,125 @@ export const realApi: CoinReaderApi = {
     return insertComment({ work_id: workId, body });
   },
 
+  async listProfilePosts(profileId, opts) {
+    const { data, error } = await sb().rpc('list_profile_posts', {
+      p_profile: profileId,
+      p_limit: opts?.limit ?? 20,
+      p_before: opts?.before ?? null,
+    });
+    if (error) throw rpcErr(error, 'listProfilePosts');
+    const rows = Array.isArray(data) ? (data as Array<Record<string, unknown>>) : [];
+    const urlFor = (path: string) => sb().storage.from(PROFILE_POST_BUCKET).getPublicUrl(path).data.publicUrl;
+    return rows.map((row) => mapProfilePost(row, urlFor));
+  },
+
+  async getProfilePost(postId) {
+    const { data, error } = await sb().rpc('get_profile_post', { p_post: postId });
+    if (error) throw rpcErr(error, 'getProfilePost');
+    const urlFor = (path: string) => sb().storage.from(PROFILE_POST_BUCKET).getPublicUrl(path).data.publicUrl;
+    return mapProfilePost((data ?? {}) as Record<string, unknown>, urlFor);
+  },
+
+  async createProfilePost(input) {
+    const u = await mapUser();
+    if (!u) throw appErr('AUTH-003', 401);
+    const body = input.body.trim();
+    const images = input.images ?? [];
+    if (body.length > PROFILE_POST_BODY_MAX) throw appErr('VAL-013', 400);
+    if (!body && images.length === 0) throw appErr('VAL-014', 400);
+    if (images.length > PROFILE_POST_IMAGE_MAX) throw appErr('VAL-015', 400);
+
+    const { data, error } = await sb().rpc('create_profile_post', { p_body: body });
+    if (error) throw rpcErr(error, 'createProfilePost');
+    const urlFor = (path: string) => sb().storage.from(PROFILE_POST_BUCKET).getPublicUrl(path).data.publicUrl;
+    let post = mapProfilePost((data ?? {}) as Record<string, unknown>, urlFor);
+    if (!images.length) return post;
+
+    const paths: string[] = [];
+    try {
+      for (let i = 0; i < images.length; i += 1) {
+        const optimized = await optimizeImageFile(images[i], { maxEdge: 1600, maxBytes: 900_000 });
+        if (optimized.mime === 'image/gif') throw appErr('VAL-032', 400);
+        const ext = profilePostImageExt(optimized.mime);
+        const path = `${u.id}/${post.id}/${i}.${ext}`;
+        const { error: upErr } = await sb().storage.from(PROFILE_POST_BUCKET).upload(path, optimized.blob, {
+          contentType: optimized.mime,
+          upsert: false,
+        });
+        if (upErr) throw toAppError(upErr, { scope: 'createProfilePost' });
+        paths.push(path);
+      }
+      const attached = await sb().rpc('attach_profile_post_images', { p_post: post.id, p_paths: paths });
+      if (attached.error) throw rpcErr(attached.error, 'createProfilePost');
+      post = mapProfilePost((attached.data ?? {}) as Record<string, unknown>, urlFor);
+      return post;
+    } catch (err) {
+      await sb().rpc('delete_profile_post', { p_post: post.id });
+      if (paths.length) await sb().storage.from(PROFILE_POST_BUCKET).remove(paths).catch(() => undefined);
+      throw err;
+    }
+  },
+
+  async updateProfilePost(postId, body) {
+    const text = body.trim();
+    if (text.length > PROFILE_POST_BODY_MAX) throw appErr('VAL-013', 400);
+    const { data, error } = await sb().rpc('update_profile_post', { p_post: postId, p_body: text });
+    if (error) throw rpcErr(error, 'updateProfilePost');
+    const urlFor = (path: string) => sb().storage.from(PROFILE_POST_BUCKET).getPublicUrl(path).data.publicUrl;
+    return mapProfilePost((data ?? {}) as Record<string, unknown>, urlFor);
+  },
+
+  async deleteProfilePost(postId) {
+    const { data, error } = await sb().rpc('delete_profile_post', { p_post: postId });
+    if (error) throw rpcErr(error, 'deleteProfilePost');
+    const paths = Array.isArray((data as { paths?: unknown } | null)?.paths)
+      ? ((data as { paths: unknown[] }).paths.map(String))
+      : [];
+    if (paths.length) await sb().storage.from(PROFILE_POST_BUCKET).remove(paths).catch(() => undefined);
+  },
+
+  async toggleProfilePostLike(postId) {
+    const { data, error } = await sb().rpc('toggle_profile_post_like', { p_post: postId });
+    if (error) throw rpcErr(error, 'toggleProfilePostLike');
+    const urlFor = (path: string) => sb().storage.from(PROFILE_POST_BUCKET).getPublicUrl(path).data.publicUrl;
+    return mapProfilePost((data ?? {}) as Record<string, unknown>, urlFor);
+  },
+
+  async listProfilePostComments(postId) {
+    const { data, error } = await sb().rpc('list_profile_post_comments', { p_post: postId });
+    if (error) throw rpcErr(error, 'listProfilePostComments');
+    const rows = Array.isArray(data) ? (data as Array<Record<string, unknown>>) : [];
+    return rows.map(mapProfilePostComment);
+  },
+
+  async addProfilePostComment(postId, body, parentId) {
+    const text = body.trim();
+    if (text.length < 1 || text.length > PROFILE_POST_COMMENT_MAX) throw appErr('VAL-021', 400);
+    const { data, error } = await sb().rpc('add_profile_post_comment', {
+      p_post: postId,
+      p_body: text,
+      p_parent: parentId ?? null,
+    });
+    if (error) throw rpcErr(error, 'addProfilePostComment');
+    return mapProfilePostComment((data ?? {}) as Record<string, unknown>);
+  },
+
+  async deleteProfilePostComment(commentId) {
+    const { error } = await sb().rpc('delete_profile_post_comment', { p_comment: commentId });
+    if (error) throw rpcErr(error, 'deleteProfilePostComment');
+  },
+
+  async reportProfilePost(input) {
+    const reason = input.reason.trim();
+    if (!reason) throw appErr('VAL-027', 400);
+    const { error } = await sb().rpc('report_profile_post', {
+      p_reason: reason,
+      p_post: input.postId ?? null,
+      p_comment: input.commentId ?? null,
+    });
+    if (error) throw rpcErr(error, 'reportProfilePost');
+  },
+
   async toggleCommentLike(commentId) {
     const u = await mapUser();
     if (!u) throw appErr('AUTH-003', 401);
@@ -5169,7 +5299,7 @@ export const realApi: CoinReaderApi = {
     const rows = Array.isArray(data) ? (data as Array<Record<string, unknown>>) : [];
     const kinds = new Set([
       'admin_chapter', 'system', 'payout', 'author',
-      'achievement', 'collection', 'creator_reward', 'new_chapter',
+      'achievement', 'collection', 'creator_reward', 'new_chapter', 'profile_post',
     ]);
     const mapped = rows.map((r): import('../types').AppNotification => {
       const kindRaw = String(r.kind ?? 'system');
@@ -5185,6 +5315,7 @@ export const realApi: CoinReaderApi = {
         work_slug: r.work_slug ? String(r.work_slug) : null,
         work_kind: workKind,
         chapter_number: r.chapter_number != null ? Number(r.chapter_number) : null,
+        href: r.href ? String(r.href) : null,
         created_at: String(r.created_at ?? ''),
         read: Boolean(r.read),
       };
@@ -5245,6 +5376,80 @@ export const realApi: CoinReaderApi = {
         like_count: Number(r.like_count ?? 0),
       };
     });
+  },
+
+  async listAdminProfilePosts(opts) {
+    const { data, error } = await sb().rpc('admin_list_profile_posts', {
+      p_status: opts?.status && opts.status !== 'all' ? opts.status : null,
+      p_q: opts?.q ?? null,
+      p_limit: opts?.limit ?? 100,
+    });
+    if (error) throw rpcErr(error, 'listAdminProfilePosts');
+    const rows = Array.isArray(data) ? (data as Array<Record<string, unknown>>) : [];
+    return rows.map((r) => ({
+      id: String(r.id ?? ''),
+      profile_id: String(r.profile_id ?? ''),
+      author_id: String(r.author_id ?? ''),
+      display_name: String(r.display_name ?? 'ผู้อ่าน'),
+      body: String(r.body ?? ''),
+      status: (['visible', 'hidden', 'deleted'].includes(String(r.status))
+        ? String(r.status)
+        : 'visible') as ProfilePostStatus,
+      created_at: String(r.created_at ?? ''),
+      moderated_at: r.moderated_at ? String(r.moderated_at) : null,
+      moderate_note: r.moderate_note ? String(r.moderate_note) : null,
+      like_count: Number(r.like_count ?? 0),
+      comment_count: Number(r.comment_count ?? 0),
+      image_count: Number(r.image_count ?? 0),
+      report_count: Number(r.report_count ?? 0),
+    }));
+  },
+
+  async setAdminProfilePostStatus(postId, status, note) {
+    const { data, error } = await sb().rpc('admin_set_profile_post_status', {
+      p_post: postId,
+      p_status: status,
+      p_note: note ?? null,
+    });
+    if (error) throw rpcErr(error, 'setAdminProfilePostStatus');
+    const row = (data ?? {}) as Record<string, unknown>;
+    return { id: String(row.id ?? postId), status: String(row.status ?? status) };
+  },
+
+  async listAdminProfilePostComments(opts) {
+    const { data, error } = await sb().rpc('admin_list_profile_post_comments', {
+      p_status: opts?.status && opts.status !== 'all' ? opts.status : null,
+      p_q: opts?.q ?? null,
+      p_limit: opts?.limit ?? 100,
+    });
+    if (error) throw rpcErr(error, 'listAdminProfilePostComments');
+    const rows = Array.isArray(data) ? (data as Array<Record<string, unknown>>) : [];
+    return rows.map((r) => ({
+      id: String(r.id ?? ''),
+      post_id: String(r.post_id ?? ''),
+      profile_id: String(r.profile_id ?? ''),
+      user_id: String(r.user_id ?? ''),
+      display_name: String(r.display_name ?? 'ผู้อ่าน'),
+      body: String(r.body ?? ''),
+      status: (['visible', 'hidden', 'deleted'].includes(String(r.status))
+        ? String(r.status)
+        : 'visible') as ProfilePostStatus,
+      created_at: String(r.created_at ?? ''),
+      moderated_at: r.moderated_at ? String(r.moderated_at) : null,
+      moderate_note: r.moderate_note ? String(r.moderate_note) : null,
+      report_count: Number(r.report_count ?? 0),
+    }));
+  },
+
+  async setAdminProfilePostCommentStatus(commentId, status, note) {
+    const { data, error } = await sb().rpc('admin_set_profile_post_comment_status', {
+      p_comment: commentId,
+      p_status: status,
+      p_note: note ?? null,
+    });
+    if (error) throw rpcErr(error, 'setAdminProfilePostCommentStatus');
+    const row = (data ?? {}) as Record<string, unknown>;
+    return { id: String(row.id ?? commentId), status: String(row.status ?? status) };
   },
 
   async setAdminCommentStatus(commentId, status, note) {

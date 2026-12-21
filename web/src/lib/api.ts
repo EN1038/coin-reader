@@ -4,6 +4,7 @@ import type {
   LedgerEntry, UnlockResult, TopupResult, MangaPageUrl, BookshelfItem,
   ReadingProgress, SeriesUpdate, CheckInCalendar, CheckInClaim,
   ReaderComment, RatingResult, Category, CategoryIconKey, UpdateProfileInput,
+  ProfilePost, ProfilePostComment, ProfilePostStatus,
   HeroBanner, AuthorRecord, AuthorStatus, WorkType, WriterWork, SaveWriterWorkInput, SaveWriterWorkAccessInput,
   WriterChapter, SaveWriterChapterInput, ChapterEditLogEntry, UserDevice,
 } from './types';
@@ -215,6 +216,16 @@ export interface CoinReaderApi {
   listWorkComments(workId: string): Promise<ReaderComment[]>;
   addWorkComment(workId: string, body: string): Promise<ReaderComment>;
   toggleCommentLike(commentId: string): Promise<ReaderComment>;
+  listProfilePosts(profileId: string, opts?: { limit?: number; before?: string }): Promise<ProfilePost[]>;
+  getProfilePost(postId: string): Promise<ProfilePost>;
+  createProfilePost(input: { body: string; images?: File[] }): Promise<ProfilePost>;
+  updateProfilePost(postId: string, body: string): Promise<ProfilePost>;
+  deleteProfilePost(postId: string): Promise<void>;
+  toggleProfilePostLike(postId: string): Promise<ProfilePost>;
+  listProfilePostComments(postId: string): Promise<ProfilePostComment[]>;
+  addProfilePostComment(postId: string, body: string, parentId?: string | null): Promise<ProfilePostComment>;
+  deleteProfilePostComment(commentId: string): Promise<void>;
+  reportProfilePost(input: { reason: string; postId?: string; commentId?: string }): Promise<void>;
   rateWork(workId: string, stars: number): Promise<RatingResult>;
   myRating(workId: string): Promise<number | null>;
   tipWriter(workId: string, coins: number): Promise<{ balance: number; transaction_id: string }>;
@@ -272,6 +283,26 @@ export interface CoinReaderApi {
   setAdminCommentStatus?(
     commentId: string,
     status: 'visible' | 'hidden' | 'deleted',
+    note?: string,
+  ): Promise<{ id: string; status: string }>;
+  listAdminProfilePosts?(opts?: {
+    status?: 'all' | ProfilePostStatus;
+    q?: string;
+    limit?: number;
+  }): Promise<AdminProfilePostRow[]>;
+  setAdminProfilePostStatus?(
+    postId: string,
+    status: ProfilePostStatus,
+    note?: string,
+  ): Promise<{ id: string; status: string }>;
+  listAdminProfilePostComments?(opts?: {
+    status?: 'all' | ProfilePostStatus;
+    q?: string;
+    limit?: number;
+  }): Promise<AdminProfilePostCommentRow[]>;
+  setAdminProfilePostCommentStatus?(
+    commentId: string,
+    status: ProfilePostStatus,
     note?: string,
   ): Promise<{ id: string; status: string }>;
   listCategories(activeOnly?: boolean): Promise<Category[]>;
@@ -1314,6 +1345,36 @@ export interface AdminCommentRow {
   chapter_number?: number | null;
   chapter_title?: string | null;
   like_count: number;
+}
+
+export interface AdminProfilePostRow {
+  id: string;
+  profile_id: string;
+  author_id: string;
+  display_name: string;
+  body: string;
+  status: ProfilePostStatus;
+  created_at: string;
+  moderated_at?: string | null;
+  moderate_note?: string | null;
+  like_count: number;
+  comment_count: number;
+  image_count: number;
+  report_count: number;
+}
+
+export interface AdminProfilePostCommentRow {
+  id: string;
+  post_id: string;
+  profile_id: string;
+  user_id: string;
+  display_name: string;
+  body: string;
+  status: ProfilePostStatus;
+  created_at: string;
+  moderated_at?: string | null;
+  moderate_note?: string | null;
+  report_count: number;
 }
 
 export interface AdminActivityRow {

@@ -767,7 +767,8 @@ export type AppNotificationKind =
   | 'achievement'
   | 'collection'
   | 'creator_reward'
-  | 'new_chapter';
+  | 'new_chapter'
+  | 'profile_post';
 
 export interface AppNotification {
   id: string;
@@ -780,8 +781,47 @@ export interface AppNotification {
   work_slug?: string | null;
   work_kind?: 'manga' | 'novel' | null;
   chapter_number?: number | null;
+  /** In-app path for kinds that are not a work/chapter, e.g. a profile post */
+  href?: string | null;
   created_at: string;
   read: boolean;
+}
+
+export type ProfilePostStatus = 'visible' | 'hidden' | 'deleted';
+
+export interface ProfilePostImage {
+  id: string;
+  storage_path: string;
+  url: string;
+  sort_order: number;
+}
+
+export interface ProfilePost {
+  id: string;
+  profile_id: string;
+  author_id: string;
+  display_name: string;
+  avatar_url: string | null;
+  body: string;
+  status: ProfilePostStatus;
+  created_at: string;
+  updated_at: string;
+  like_count: number;
+  liked_by_me: boolean;
+  comment_count: number;
+  images: ProfilePostImage[];
+}
+
+export interface ProfilePostComment {
+  id: string;
+  post_id: string;
+  user_id: string;
+  parent_id: string | null;
+  display_name: string;
+  avatar_url: string | null;
+  body: string;
+  status: ProfilePostStatus;
+  created_at: string;
 }
 
 /** Admin reader CRM-lite cohorts */

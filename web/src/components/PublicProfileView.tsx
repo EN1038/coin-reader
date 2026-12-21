@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../lib/supabase';
 import type { Author, Work } from '../lib/types';
 import {
@@ -8,11 +8,13 @@ import {
   IconCalendar,
   IconExternalLink,
   IconFacebook,
+  IconChat,
   IconHome,
   IconTrend,
   IconTrophy,
   IconUserPlus,
 } from './icons';
+import { ProfilePostFeed } from './ProfilePostFeed';
 import { Cover } from './CoverCard';
 import { CategoryPills } from './CategoryPills';
 import { RailSeriesCard, SeriesCard } from './SeriesCard';
@@ -26,7 +28,7 @@ import { CreatorFanRewardsPanel } from './CreatorFanRewardsPanel';
 import { TWILIGHT_COLLECTION_HIDDEN } from '../lib/hiddenFeatures';
 import { notifyError, notifyCode } from '../lib/errors';
 
-type TabId = 'home' | 'works';
+type TabId = 'home' | 'posts' | 'works';
 
 function pageUrlLabel(raw: string): string {
   try {
@@ -82,21 +84,27 @@ export type PublicProfileHeader = {
 export function PublicProfileView({
   header,
   authorId,
+  profileId,
   backTo,
 }: {
   header: PublicProfileHeader;
   authorId?: string | null;
+  /** Account id that owns this public page and its posts */
+  profileId?: string | null;
   /** Prefer a path; falls back to history back */
   backTo?: string;
 }) {
   const nav = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { user } = useApp();
   const [author, setAuthor] = useState<Author | null>(null);
   const [works, setWorks] = useState<Work[]>([]);
   const [loading, setLoading] = useState(Boolean(authorId));
   const [busy, setBusy] = useState(false);
   const [isOwner, setIsOwner] = useState(false);
-  const [tab, setTab] = useState<TabId>('home');
+  const tabParam = searchParams.get('tab');
+  const [tab, setTabState] = useState<TabId>(tabParam === 'posts' || tabParam === 'works' ? tabParam : 'home');
+  const focusPostId = searchParams.get('post');
   const [category, setCategory] = useState<string>('all');
   const [workQuery, setWorkQuery] = useState('');
   const [purchaseByWork, setPurchaseByWork] = useState<Map<string, number>>(() => new Map());
@@ -234,10 +242,24 @@ export function PublicProfileView({
     }
   }
 
+  function setTab(next: TabId) {
+    setTabState(next);
+    const params = new URLSearchParams(searchParams);
+    if (next === 'home') params.delete('tab');
+    else params.set('tab', next);
+    if (next !== 'posts') params.delete('post');
+    setSearchParams(params, { replace: true });
+  }
+
   function openWorksTab() {
     setTab('works');
     setCategory('all');
   }
+
+  useEffect(() => {
+    if (tabParam === 'posts' || tabParam === 'works') setTabState(tabParam);
+    else if (!tabParam) setTabState('home');
+  }, [tabParam]);
 
   const bannerUrl = (header.bannerUrl?.trim() || author?.banner_url?.trim() || '');
   const avatarUrl = header.avatarUrl ?? author?.avatar_url ?? null;
@@ -335,6 +357,12 @@ export function PublicProfileView({
             <IconHome size={16} aria-hidden />
             <span>หน้าแรก</span>
           </button>
+          {profileId ? (
+            <button type="button" className={tab === 'posts' ? 'on' : undefined} onClick={() => setTab('posts')}>
+              <IconChat size={16} aria-hidden />
+              <span>โพสต์</span>
+            </button>
+          ) : null}
           <button type="button" className={tab === 'works' ? 'on' : undefined} onClick={openWorksTab}>
             <IconBook size={16} aria-hidden />
             <span>ผลงาน</span>
@@ -346,7 +374,18 @@ export function PublicProfileView({
       <div className="author-page-body">
         <div className="author-page-frame">
           {tab === 'home' ? (
-            works.length === 0 ? (
+            <>
+              {profileId ? (
+                <ProfilePostFeed
+                  profileId={profileId}
+                  profileName={header.displayName}
+                  profileAvatar={avatarUrl}
+                  preview
+                  focusPostId={focusPostId}
+                  onSeeAll={() => setTab('posts')}
+                />
+              ) : null}
+              {works.length === 0 ? (
               <p className="author-page-works-empty">ยังไม่มีผลงานที่เผยแพร่</p>
             ) : (
               <>
@@ -409,7 +448,17 @@ export function PublicProfileView({
                   </div>
                 </section>
               </>
-            )
+            )}
+            </>
+          ) : null}
+
+          {tab === 'posts' && profileId ? (
+            <ProfilePostFeed
+              profileId={profileId}
+              profileName={header.displayName}
+              profileAvatar={avatarUrl}
+              focusPostId={focusPostId}
+            />
           ) : null}
 
           {tab === 'works' ? (

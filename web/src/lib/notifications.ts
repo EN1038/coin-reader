@@ -23,6 +23,7 @@ export function filterVisibleNotifications<T extends Pick<AppNotification, 'kind
 
 /** Deep-link for a notification — chapter read path when possible. */
 export function notificationHref(n: AppNotification): string | null {
+  if (n.href && n.href.startsWith('/') && !n.href.startsWith('//')) return n.href;
   if (n.work_id && n.chapter_id && (n.work_kind === 'manga' || n.work_kind === 'novel')) {
     return readPathFor({ id: n.work_id, kind: n.work_kind }, n.chapter_id);
   }

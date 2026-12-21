@@ -229,6 +229,7 @@ export interface AppNotification {
   work_slug?: string | null;
   work_kind?: 'manga' | 'novel' | null;
   chapter_number?: number | null;
+  href?: string | null;
   created_at: string;
   read: boolean;
 }
@@ -2898,6 +2899,10 @@ export const mockDb = {
     return state.notifications
       .filter((n) => n.user_id === userId)
       .sort((a, b) => b.created_at.localeCompare(a.created_at));
+  },
+
+  pushNotification(row: AppNotification) {
+    state.notifications.unshift(row);
   },
 
   unreadNotificationCount(userId: string): number {

@@ -10,6 +10,7 @@ import { useApp } from '../../context/AppContext';
 import type { AdminCommentRow } from '../../lib/api';
 import { api, isMockMode } from '../../lib/supabase';
 import { notifyError, notifyCode } from '../../lib/errors';
+import { AdminProfilePostsPanel } from './AdminProfilePostsPanel';
 
 type StatusFilter = 'all' | 'visible' | 'hidden' | 'deleted';
 type ConfirmAction = 'hidden' | 'deleted' | 'visible';
@@ -334,6 +335,8 @@ export function AdminCommentsPage() {
           </div>
         )}
       </AdminModal>
+
+      <AdminProfilePostsPanel />
     </div>
   );
 }
