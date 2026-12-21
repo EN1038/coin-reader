@@ -395,7 +395,7 @@ export interface LedgerEntry {
   label: string;
   created_at: string;
   transaction_id: string;
-  /** Omise charge id (gateway top-ups) */
+  /** Gateway charge id (top-ups) */
   reference?: string | null;
   /** Chapter unlock charged automatically (auto-unlock) */
   auto?: boolean;

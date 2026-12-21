@@ -79,7 +79,7 @@ export async function supabaseAuthUser(jwt: string): Promise<{ id: string } | nu
       /* try next key */
     }
   }
-  // Last resort: exp-checked sub from JWT (Omise routes still ownership-check against DB)
+  // Last resort: exp-checked sub from JWT (payment routes still ownership-check against DB)
   const sub = decodeJwtSub(jwt);
   return sub ? { id: sub } : null;
 }
@@ -135,7 +135,7 @@ export async function fetchGatewayPayment(paymentId: string): Promise<Record<str
   return rows[0] ?? null;
 }
 
-/** Service-role lookup by Omise charge id (webhook / amount match). */
+/** Service-role lookup by gateway charge id (webhook / amount match). */
 export async function fetchGatewayPaymentByCharge(
   chargeId: string,
 ): Promise<Record<string, unknown> | null> {

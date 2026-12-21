@@ -6,7 +6,7 @@ function clientErr(code: ErrorCode, raw: string): AppError {
   return new AppError(code, { raw: { source: 'client', rawCode: raw }, scope: 'topup' });
 }
 
-export type OmiseCreateChargeResult = {
+export type TopupChargeResult = {
   ok: true;
   payment_id: string;
   charge_id: string;
@@ -21,7 +21,7 @@ export type OmiseCreateChargeResult = {
   replayed?: boolean;
 };
 
-export type OmisePaymentStatus = {
+export type TopupPaymentStatus = {
   ok: true;
   payment_id: string;
   status: 'pending' | 'successful' | 'failed' | 'expired' | 'checking' | string;
@@ -36,7 +36,7 @@ export type OmisePaymentStatus = {
   owned?: boolean;
 };
 
-export type PendingOmiseTopup = {
+export type PendingTopup = {
   paymentId: string;
   chargeId: string;
   packId: string;
@@ -50,21 +50,23 @@ export type PendingOmiseTopup = {
   savedAt: string;
 };
 
-const PENDING_KEY = 'omise_pending_topup';
+const PENDING_KEY = 'beam_pending_topup';
+const LEGACY_PENDING_KEY = 'omise_pending_topup';
 
-export function savePendingOmiseTopup(row: PendingOmiseTopup): void {
+export function savePendingTopup(row: PendingTopup): void {
   try {
     sessionStorage.setItem(PENDING_KEY, JSON.stringify(row));
+    sessionStorage.removeItem(LEGACY_PENDING_KEY);
   } catch {
     /* quota / private mode */
   }
 }
 
-export function loadPendingOmiseTopup(): PendingOmiseTopup | null {
+export function loadPendingTopup(): PendingTopup | null {
   try {
-    const raw = sessionStorage.getItem(PENDING_KEY);
+    const raw = sessionStorage.getItem(PENDING_KEY) || sessionStorage.getItem(LEGACY_PENDING_KEY);
     if (!raw) return null;
-    const row = JSON.parse(raw) as PendingOmiseTopup;
+    const row = JSON.parse(raw) as PendingTopup;
     if (!row?.paymentId) return null;
     return row;
   } catch {
@@ -72,9 +74,10 @@ export function loadPendingOmiseTopup(): PendingOmiseTopup | null {
   }
 }
 
-export function clearPendingOmiseTopup(): void {
+export function clearPendingTopup(): void {
   try {
     sessionStorage.removeItem(PENDING_KEY);
+    sessionStorage.removeItem(LEGACY_PENDING_KEY);
   } catch {
     /* ignore */
   }
@@ -142,9 +145,9 @@ async function prepareTopup(
   return row;
 }
 
-async function fetchCreateCharge(paymentId: string, packId: string, clientRequestId: string): Promise<OmiseCreateChargeResult> {
+async function fetchCreateCharge(paymentId: string, packId: string, clientRequestId: string): Promise<TopupChargeResult> {
   const token = await accessToken();
-  const res = await fetch('/api/omise-create-charge', {
+  const res = await fetch('/api/beam-create-charge', {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${token}`,
@@ -176,21 +179,8 @@ async function fetchCreateCharge(paymentId: string, packId: string, clientReques
     };
   }
 
-  let qrImage = body.qr_image ? String(body.qr_image) : null;
+  const qrImage = body.qr_image ? String(body.qr_image) : null;
   const chargeId = String(body.charge_id || '');
-  const qrUrl = body.qr_url ? String(body.qr_url) : (chargeId ? `/api/omise-qr?charge_id=${encodeURIComponent(chargeId)}` : null);
-
-  if (!qrImage && qrUrl) {
-    try {
-      const qrRes = await fetch(qrUrl, { headers: { Authorization: `Bearer ${token}` } });
-      if (qrRes.ok) {
-        const blob = await qrRes.blob();
-        if (blob.size > 16) qrImage = URL.createObjectURL(blob);
-      }
-    } catch {
-      /* keep null */
-    }
-  }
 
   return {
     ok: true,
@@ -202,17 +192,17 @@ async function fetchCreateCharge(paymentId: string, packId: string, clientReques
     status: String(body.status || 'pending'),
     expires_at: body.expires_at ? String(body.expires_at) : null,
     qr_image: qrImage,
-    qr_url: qrUrl,
+    qr_url: null,
     replayed: Boolean(body.replayed),
   };
 }
 
-export async function createOmisePromptPayCharge(input: {
+export async function createPromptPayCharge(input: {
   /** แพ็กที่เลือก — ถ้าใส่ customAmountThb จะใช้ยอดนี้แทนแพ็ก (เติมตามจำนวน) */
   packId: string;
   customAmountThb?: number;
   clientRequestId: string;
-}): Promise<OmiseCreateChargeResult> {
+}): Promise<TopupChargeResult> {
   const prepared = await prepareTopup(input.packId, input.clientRequestId, input.customAmountThb);
 
   if (prepared.status === 'successful') {
@@ -245,15 +235,15 @@ export async function createOmisePromptPayCharge(input: {
 }
 
 /** Re-fetch QR for an existing pending payment (reload restore) — never prepares a new row. */
-export async function restoreOmisePromptPayCharge(input: {
+export async function restorePromptPayCharge(input: {
   paymentId: string;
   packId: string;
   clientRequestId: string;
-}): Promise<OmiseCreateChargeResult> {
+}): Promise<TopupChargeResult> {
   return fetchCreateCharge(input.paymentId, input.packId, input.clientRequestId);
 }
 
-export async function getOmisePaymentStatus(paymentId: string): Promise<OmisePaymentStatus> {
+export async function getTopupPaymentStatus(paymentId: string): Promise<TopupPaymentStatus> {
   const sb = getSupabase();
   if (!sb) throw clientErr('SYS-001', 'SUPABASE_UNAVAILABLE');
   const { data, error } = await sb.rpc('omise_get_payment_status', {
@@ -283,19 +273,19 @@ function isNetworkishError(e: unknown): boolean {
 }
 
 /**
- * Ask server to pull Omise charge status and credit Gold if paid.
+ * Ask server to pull Beam charge status and credit Gold if paid.
  * Retries with exponential backoff on transient network errors (no spam).
  */
-export async function syncOmisePayment(
+export async function syncTopupPayment(
   paymentId: string,
   opts?: { maxAttempts?: number },
-): Promise<OmisePaymentStatus> {
+): Promise<TopupPaymentStatus> {
   const maxAttempts = opts?.maxAttempts ?? 4;
   let lastErr: unknown;
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
     try {
       const token = await accessToken();
-      const res = await fetch('/api/omise-sync-payment', {
+      const res = await fetch('/api/beam-sync-payment', {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${token}`,
@@ -305,10 +295,9 @@ export async function syncOmisePayment(
       });
       const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
       if (!res.ok || body.ok === false) {
-        // retry ตัดสินจาก status (5xx/429 ชั่วคราว) ไม่ใช่จากข้อความ
         throw appErrorFromBody(res.status, body, { scope: 'topup' });
       }
-      return getOmisePaymentStatus(paymentId);
+      return getTopupPaymentStatus(paymentId);
     } catch (e) {
       lastErr = e;
       const status = e instanceof AppError ? (e.status ?? 0) : 0;
@@ -318,17 +307,17 @@ export async function syncOmisePayment(
       await new Promise((r) => setTimeout(r, delay));
     }
   }
-  throw lastErr instanceof Error ? lastErr : clientErr('PAY-109', 'OMISE_SYNC_FAILED');
+  throw lastErr instanceof Error ? lastErr : clientErr('PAY-109', 'BEAM_SYNC_FAILED');
 }
 
 /**
  * Server verifies charge belongs to the current user via gateway_payments.
  * Used by PayResultPage — never trust URL/path alone for success UI.
  */
-export async function getOmisePaymentStatusByCharge(chargeId: string): Promise<OmisePaymentStatus> {
+export async function getTopupPaymentStatusByCharge(chargeId: string): Promise<TopupPaymentStatus> {
   const token = await accessToken();
   const q = new URLSearchParams({ charge: chargeId });
-  const res = await fetch(`/api/omise-payment-status?${q}`, {
+  const res = await fetch(`/api/beam-payment-status?${q}`, {
     headers: { Authorization: `Bearer ${token}` },
   });
   const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;

@@ -829,10 +829,14 @@ export const HTTP_STATUS_TO_CODE: Record<string, ErrorCode> = {
   '504': 'NET-003',
 };
 
-/** ข้อความ error จาก /api/* (Vercel) และ Edge Functions ({ error: 'X' }) + ข้อความ Error ที่ lib/omiseTopup.ts โยน */
+/** ข้อความ error จาก /api/* (Vercel) และ Edge Functions ({ error: 'X' }) + ข้อความ Error ที่ lib/topupPayment.ts โยน */
 export const API_ERROR_TO_CODE: Record<string, ErrorCode> = {
   'METHOD_NOT_ALLOWED': 'SYS-013',
-  'OMISE_DISABLED': 'PAY-102',
+  'BEAM_DISABLED': 'PAY-102',
+  'BEAM_CHARGE_FAILED': 'PAY-103',
+  'BEAM_RETRIEVE_FAILED': 'PAY-116',
+  'BEAM_SYNC_FAILED': 'PAY-116',
+  'BEAM_STATUS_FAILED': 'PAY-116',
   'TOPUP_MAINTENANCE': 'PAY-102',
   'NO_TOKEN': 'AUTH-004',
   'AUTH_INVALID': 'AUTH-004',
@@ -846,9 +850,6 @@ export const API_ERROR_TO_CODE: Record<string, ErrorCode> = {
   'QR_MISSING': 'PAY-106',
   'CHARGE_REUSE_FAILED': 'PAY-103',
   'INVALID_AMOUNT': 'PAY-103',
-  'OMISE_CHARGE_FAILED': 'PAY-103',
-  'OMISE_SOURCE_FAILED': 'PAY-103',
-  'OMISE_RETRIEVE_FAILED': 'PAY-116',
   'RETRIEVE_FAILED': 'PAY-116',
   'CHARGE_RETRIEVE_FAILED': 'PAY-116',
   'CHARGE_NOT_ATTACHED': 'PAY-104',
@@ -879,9 +880,6 @@ export const API_ERROR_TO_CODE: Record<string, ErrorCode> = {
   'INVALID_REVIEW': 'ADM-003',
   'SUPABASE_UNAVAILABLE': 'SYS-001',
   'PREPARE_FAILED': 'PAY-103',
-  'OMISE_CREATE_FAILED': 'PAY-103',
-  'OMISE_SYNC_FAILED': 'PAY-116',
-  'OMISE_STATUS_FAILED': 'PAY-116',
   // LINE (api/line-login.ts, api/line-tools.ts)
   'LINE_NOT_CONFIGURED': 'SYS-018',
   'LINE_LOGIN_DISABLED': 'AUTH-023',
@@ -896,8 +894,8 @@ export const API_ERROR_TO_CODE: Record<string, ErrorCode> = {
   'UNKNOWN_ACTION': 'SYS-013',
 };
 
-/** Omise charge.failure_code / status */
-export const OMISE_FAILURE_TO_CODE: Record<string, ErrorCode> = {
+/** Payment charge failure_code / status */
+export const PAYMENT_FAILURE_TO_CODE: Record<string, ErrorCode> = {
   'insufficient_fund': 'PAY-124',
   'payment_rejected': 'PAY-110',
   'failed_processing': 'PAY-112',

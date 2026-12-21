@@ -4,7 +4,7 @@ import path from 'node:path';
 export default defineConfig({
   test: {
     environment: 'node',
-    include: ['scripts/omise-security.vitest.ts', 'scripts/ffp-verify.vitest.ts'],
+    include: ['scripts/ffp-verify.vitest.ts', 'scripts/beam-security.vitest.ts'],
   },
   resolve: {
     alias: {

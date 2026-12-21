@@ -1,12 +1,12 @@
-/** Align UI countdown + poll window with Omise charge expires_at (15 min). */
+/** Align UI countdown + poll window with PromptPay charge expires_at (15 min). */
 export const QR_TTL_MS = 15 * 60 * 1000;
 
-/** Effective deadline = min(Omise expires_at, createdAt + 15m). */
+/** Effective deadline = min(provider expires_at, createdAt + 15m). */
 export function effectiveQrDeadlineMs(expiresAt: string | null | undefined, createdAt: string): number {
   const created = new Date(createdAt).getTime();
   const localCap = (Number.isFinite(created) ? created : Date.now()) + QR_TTL_MS;
-  const omise = expiresAt ? new Date(expiresAt).getTime() : Number.POSITIVE_INFINITY;
-  return Math.min(Number.isFinite(omise) ? omise : localCap, localCap);
+  const providerExpiry = expiresAt ? new Date(expiresAt).getTime() : Number.POSITIVE_INFINITY;
+  return Math.min(Number.isFinite(providerExpiry) ? providerExpiry : localCap, localCap);
 }
 
 /** MM:SS under/equal 60 minutes; HH:MM:SS when remaining > 60 min. */

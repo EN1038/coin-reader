@@ -1332,7 +1332,7 @@ export interface AdminDashboardDay {
   topup: number;
   gmv: number;
   unlocks: number;
-  /** Omise successful THB that day */
+  /** Successful gateway THB that day */
   paid_thb?: number;
   /** Platform fee from unlock/tip (Diamond) */
   commission?: number;
@@ -1373,11 +1373,11 @@ export interface AdminDashboardStats {
   /** Assumed THB margin from completed topup cycles */
   topup_margin_assumed_thb?: number;
   topup_pg_fee_assumed_thb?: number;
-  /** Lifetime Omise successful top-up THB (customer money) */
+  /** Lifetime successful top-up THB (customer money) */
   topup_paid_thb_total?: number;
-  /** Lifetime Gold credited from paid Omise packs (excludes bonus) */
+  /** Lifetime Gold credited from paid packs (excludes bonus) */
   topup_paid_gold_total?: number;
-  /** Omise successful THB today (Bangkok) */
+  /** Successful gateway THB today (Bangkok) */
   topup_paid_thb_today?: number;
   topup_today: number;
   gmv_today: number;

@@ -1,15 +1,13 @@
 /**
- * Poll Omise top-up payment status for the signed-in user.
- * GET /api/omise-payment-status?payment_id=<uuid>
- * GET /api/omise-payment-status?charge=chrg_...
+ * Poll Beam top-up payment status for the signed-in user.
+ * GET /api/beam-payment-status?payment_id=<uuid>
+ * GET /api/beam-payment-status?charge=<charge id>
  * Header: Authorization: Bearer <supabase access token>
- *
- * Ownership: payment must belong to the JWT user (via RPC / gateway_payments).
  */
 export const config = { runtime: 'edge' };
 
-import { omiseEnabled } from './_lib/env';
-import { json } from './_lib/omise';
+import { beamEnabled } from './_lib/beam';
+import { json } from './_lib/beam';
 import { supabaseAuthUser, supabaseRpc } from './_lib/supabaseAdmin';
 
 function corsHeaders(req: Request): HeadersInit {
@@ -37,8 +35,8 @@ export default async function handler(req: Request): Promise<Response> {
     return json({ ok: false, error: 'METHOD_NOT_ALLOWED' }, 405, headers);
   }
 
-  if (!omiseEnabled()) {
-    return json({ ok: false, error: 'OMISE_DISABLED' }, 503, headers);
+  if (!beamEnabled()) {
+    return json({ ok: false, error: 'BEAM_DISABLED' }, 503, headers);
   }
 
   const auth = req.headers.get('Authorization') || '';
@@ -72,7 +70,6 @@ export default async function handler(req: Request): Promise<Response> {
       return json({ ok: false, error: looked.error }, status, headers);
     }
     if (looked.data == null) {
-      // Not owned / unknown — do not leak; UI shows neutral checking
       return json({
         ok: true,
         status: 'checking',

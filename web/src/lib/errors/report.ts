@@ -4,7 +4,7 @@ import type { AppError } from './AppError.ts';
 /** แยกจาก supabase-js เพื่อทดสอบง่าย: ส่ง `(fn, args) => client.rpc(fn, args)` เข้ามา */
 export type RpcFn = (fn: string, args: Record<string, unknown>) => PromiseLike<{ error: unknown }>;
 
-/** ตัดข้อมูลอ่อนไหวก่อนเก็บ log: อีเมล, JWT, เลข 13 หลัก (บัตร ปชช.), ตัวเลขยาว (บัญชีธนาคาร/โทรศัพท์), คีย์ Omise/Supabase */
+/** ตัดข้อมูลอ่อนไหวก่อนเก็บ log: อีเมล, JWT, เลข 13 หลัก (บัตร ปชช.), ตัวเลขยาว (บัญชีธนาคาร/โทรศัพท์), คีย์ชำระเงิน/Supabase */
 export function scrub(s: string): string {
   return s
     .replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, '[email]')

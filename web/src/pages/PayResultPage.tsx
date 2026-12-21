@@ -7,9 +7,9 @@ import { PageLoading } from '../components/PageLoading';
 import { IconCheck, IconX } from '../components/icons';
 import { useSiteContactLinks } from '../lib/useSiteContactLinks';
 import {
-  getOmisePaymentStatusByCharge,
-} from '../lib/omiseTopup';
-import { describeOmiseFailure, ERRORS, mapOmiseFailure, type ErrorCode } from '../lib/errors';
+  getTopupPaymentStatusByCharge,
+} from '../lib/topupPayment';
+import { describePaymentFailure, ERRORS, mapPaymentFailure, type ErrorCode } from '../lib/errors';
 
 type ViewState =
   | { kind: 'loading' }
@@ -38,10 +38,10 @@ export function PayResultPage() {
     let pollTimer: number | undefined;
 
     async function run() {
-      // Fail page: map Omise codes; charge optional
+      // Fail page: map payment failure codes; charge optional
       if (routeStatus === 'fail') {
         const fromState = loc.state?.code;
-        const code: ErrorCode = fromState && fromState in ERRORS ? (fromState as ErrorCode) : mapOmiseFailure(loc.state?.failure_code || '');
+        const code: ErrorCode = fromState && fromState in ERRORS ? (fromState as ErrorCode) : mapPaymentFailure(loc.state?.failure_code || '');
         const message = `${ERRORS[code].th} (${code})`;
         if (!cancelled) setView({ kind: 'fail', message });
         return;
@@ -57,7 +57,7 @@ export function PayResultPage() {
         const started = Date.now();
         const checkPayment = async () => {
           try {
-            const st = await getOmisePaymentStatusByCharge(charge);
+            const st = await getTopupPaymentStatusByCharge(charge);
             if (cancelled) return;
             if (st.status === 'successful' && st.owned !== false) {
               const coins = Number(st.coins || 0) + Number(st.bonus_coins || 0);
@@ -96,7 +96,7 @@ export function PayResultPage() {
       }
 
       try {
-        const st = await getOmisePaymentStatusByCharge(charge);
+        const st = await getTopupPaymentStatusByCharge(charge);
         if (cancelled) return;
         if (st.status === 'successful' && st.owned !== false) {
           const coins = Number(st.coins || 0) + Number(st.bonus_coins || 0);
@@ -110,7 +110,7 @@ export function PayResultPage() {
         if (st.status === 'failed' || st.status === 'expired') {
           setView({
             kind: 'fail',
-            message: describeOmiseFailure(st.status),
+            message: describePaymentFailure(st.status),
           });
           return;
         }

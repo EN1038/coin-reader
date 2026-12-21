@@ -8,31 +8,32 @@ Product name: **Twilight Blue** (this folder was historically called `coin-reade
 
 ## สถานะ MVP / MVP status
 
-- **เติม Gold จริงผ่าน Omise PromptPay** (`/wallet/topup`) — ไม่ใช้ mock gateway ใน production  
-  Real Omise PromptPay top-up — no mock payment path in production.
+- **เติม Gold จริงผ่าน Beam PromptPay** (`/wallet/topup`) — ไม่ใช้ mock gateway ใน production  
+  Real Beam PromptPay top-up — no mock payment path in production.
 - แอดมินยังเติม Gold ได้ (`admin_grant_gold`) สำหรับซัพพอร์ต/ทดสอบภายใน
 - การเงินในระบบครบ: ปลดล็อก → ค่าธรรมเนียม 5 ระดับ → Diamond → ขอถอน → แอดมินอนุมัติ/บันทึกจ่ายแล้ว (ยังไม่โอนธนาคารจริง)
 - **ไม่มี VIP** ใน MVP (ไว้เฟสถัดไป) · **เหรียญคืนไม่ได้**
-- `backend/migrations` รันบนโปรเจกต์ Supabase ของคุณ · อย่า commit anon/service key หรือรหัสผ่าน Omise จริง
+- `backend/migrations` รันบนโปรเจกต์ Supabase ของคุณ · อย่า commit anon/service key หรือรหัสผ่าน Beam จริง
 
-## Omise PromptPay (production)
+## Beam PromptPay (production)
 
-เติม Gold ใช้ Omise (Opn) PromptPay QR ผ่าน Vercel Edge routes ใน `api/`.
+เติม Gold ใช้ Beam PromptPay QR ผ่าน Vercel Edge routes ใน `api/`.
 
 ### Env (Vercel + local)
 
 | ตัวแปร | ความหมาย |
 |---|---|
-| `OMISE_PUBLIC_KEY` / `OMISE_SECRET_KEY` | คีย์จาก Omise Dashboard (ใช้ `pkey_test_` / `skey_test_` ก่อนขึ้น live) |
-| `OMISE_WEBHOOK_SECRET` | Base64 secret หลัง Roll secret ใน Omise → Webhooks |
-| `OMISE_ENABLED` | ว่าง/`1` = เปิดเมื่อมีคีย์; `0`/`false` = ปิด |
+| `BEAM_MERCHANT_ID` / `BEAM_API_KEY` | รหัสร้านค้าและ API key จาก Beam Lighthouse |
+| `BEAM_WEBHOOK_SECRET` | HMAC Key ของ webhook ใน Lighthouse |
+| `BEAM_ENV` | `playground` สำหรับทดสอบ หรือ `production` สำหรับบัญชีจริง |
+| `BEAM_ENABLED` | ว่าง/`1` = เปิดเมื่อมี merchant id และ API key; `0`/`false` = ปิด |
 | `SUPABASE_URL` | `https://xxxx.supabase.co` |
 | `SUPABASE_SERVICE_ROLE_KEY` | service role — ใช้เฉพาะฝั่ง `api/` (webhook / sync / complete) |
 | `SUPABASE_ANON_KEY` หรือ `VITE_SUPABASE_ANON_KEY` | publishable สำหรับ user JWT |
 
 ฝั่งเว็บ (`web/.env`): `VITE_USE_MOCK=false` + `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY`
 
-### Migrations ที่เกี่ยวกับ Omise / อุปกรณ์ / โปรไฟล์
+### Migrations ที่เกี่ยวกับการเติมเงิน / อุปกรณ์ / โปรไฟล์
 
 รันตามลำดับใน `backend/migrations` โดยเฉพาะ:
 
@@ -45,17 +46,16 @@ Product name: **Twilight Blue** (this folder was historically called `coin-reade
 
 ### Webhook
 
-1. Omise Dashboard → Webhooks → endpoint: `https://<your-domain>/api/omise-webhook`
-2. Events: `charge.complete` (และ charge failed/expire ตามที่ต้องการ)
-3. หลังสร้าง endpoint ให้ Roll secret แล้วใส่ค่าใน `OMISE_WEBHOOK_SECRET`
-4. การเข้า Gold ทำเฉพาะหลังดึง charge จาก Omise API แล้ว `status === 'successful' && paid === true` และยอดตรงกับ `gateway_payments` (service_role เท่านั้น)
-5. ถ้า webhook พลาด หน้า topup จะ poll `/api/omise-sync-payment` (มี backoff เมื่อเน็ตหลุด)
+1. Beam Lighthouse → Developers → Webhooks → endpoint: `https://<your-domain>/api/beam-webhook`
+2. Events: `charge.succeeded` และ `charge.failed`
+3. คัดลอก HMAC Key แล้วใส่ค่าใน `BEAM_WEBHOOK_SECRET`
+4. การเข้า Gold ทำเฉพาะหลังดึง charge จาก Beam API แล้ว `status === 'SUCCEEDED'` และยอดตรงกับ `gateway_payments` (service_role เท่านั้น)
+5. ถ้า webhook พลาด หน้า topup จะ poll `/api/beam-sync-payment` (มี backoff เมื่อเน็ตหลุด)
 
 ### ทดสอบ
 
-- Test mode: สร้าง QR → Omise Dashboard → Charges → **Mark as successful**
-- อย่าสแกน QR ทดสอบด้วยแอปธนาคารจริง (ไม่ตัดเงิน / ไม่เข้า webhook แบบ live)
-- ชุดทดสอบความปลอดภัย: `cd web && npm run test:omise-security`
+- ใช้ Playground และ `BEAM_ENV=playground` ก่อนต่อบัญชีจริง
+- ชุดทดสอบความปลอดภัย: `cd web && npm run test:beam-security`
 
 ### Soft-launch เดิม (admin grant + catalog)
 
