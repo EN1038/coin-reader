@@ -36,15 +36,18 @@ describe('QR countdown helpers', () => {
 });
 
 describe('top-up maintenance', () => {
-  it('blocks new charges before any provider or database request', async () => {
+  it('does not block new charges while maintenance is off', async () => {
+    const { TOPUP_MAINTENANCE } = await import('../src/lib/topupAvailability');
+    expect(TOPUP_MAINTENANCE).toBe(false);
+
     const { default: createCharge } = await import('../../api/beam-create-charge');
     const response = await createCharge(new Request('https://stockcomic.com/api/beam-create-charge', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ payment_id: '22222222-2222-2222-2222-222222222222' }),
     }));
-    expect(response.status).toBe(503);
-    await expect(response.json()).resolves.toMatchObject({ ok: false, error: 'TOPUP_MAINTENANCE' });
+    const body = await response.json() as { error?: string };
+    expect(body.error).not.toBe('TOPUP_MAINTENANCE');
   });
 });
 
