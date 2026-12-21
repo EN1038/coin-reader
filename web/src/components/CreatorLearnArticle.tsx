@@ -1,8 +1,8 @@
-import { learnCategoryLabel, learnCoverUrl, type CreatorLearnPost } from '../lib/creatorLearn';
+import { learnCategoryLabel, type CreatorLearnPost } from '../lib/creatorLearn';
 import { sanitizeRichHtml } from '../lib/richText';
 
 export function CreatorLearnArticle({ post }: { post: CreatorLearnPost }) {
-  const cover = learnCoverUrl(post);
+  const cover = post.cover_url.trim();
   const html = sanitizeRichHtml(post.body_html, { allowImages: true, learnLayout: true });
   return (
     <article className="creator-learn-article">
