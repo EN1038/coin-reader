@@ -11,7 +11,7 @@ import { TopupCycleBar } from '../components/TopupCycleBar';
 import { useApp } from '../context/AppContext';
 import { useSiteAsset } from '../context/SiteAssetsContext';
 import { toast } from '../components/Toast';
-import { IconDownload, IconX } from '../components/icons';
+import { IconDownload, IconExternalLink, IconX } from '../components/icons';
 import { TextInput } from '../components/TextInput';
 import { downloadQrImage, qrFilename } from '../lib/qrImage';
 import { TOPUP_MAINTENANCE } from '../lib/topupAvailability';
@@ -30,6 +30,18 @@ import {
   formatCountdown,
   QR_TTL_MS,
 } from '../lib/qrExpiry';
+
+function PoweredByBeam() {
+  return (
+    <p className="topup-powered">
+      <span>Powered by Beam</span>
+      <a href="https://beamcheckout.com" target="_blank" rel="noopener noreferrer">
+        <span>Beam Checkout</span>
+        <IconExternalLink size={14} />
+      </a>
+    </p>
+  );
+}
 
 function fakeQr(seed: string): string {
   const cells = 21;
@@ -578,6 +590,7 @@ export function TopupPage() {
               </p>
             </div>
             <Link to="/wallet" className="btn btn-ghost btn-block mt-3">กลับไปกระเป๋า</Link>
+            <PoweredByBeam />
           </div>
         </div>
       </div>
@@ -953,6 +966,7 @@ export function TopupPage() {
               </div>
             </>
           )}
+          <PoweredByBeam />
         </div>
       </div>
     </div>
