@@ -61,7 +61,7 @@ export default async function handler(req: Request): Promise<Response> {
       return json({ ok: false, error: 'INVALID_INPUT' }, 400, headers);
     }
     const looked = await supabaseRpc(
-      'omise_payment_by_charge',
+      'gateway_payment_by_charge',
       { p_charge_id: chargeParam },
       { userJwt: jwt, service: false },
     );
@@ -86,7 +86,7 @@ export default async function handler(req: Request): Promise<Response> {
   }
 
   const result = await supabaseRpc(
-    'omise_get_payment_status',
+    'gateway_get_payment_status',
     { p_payment_id: paymentId },
     { userJwt: jwt, service: false },
   );

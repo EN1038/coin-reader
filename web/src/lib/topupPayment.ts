@@ -131,11 +131,11 @@ async function prepareTopup(
   const sb = getSupabase();
   if (!sb) throw clientErr('SYS-001', 'SUPABASE_UNAVAILABLE');
   const { data, error } = customAmountThb != null
-    ? await sb.rpc('omise_prepare_custom_topup', {
+    ? await sb.rpc('gateway_prepare_custom_topup', {
       p_amount_thb: customAmountThb,
       p_client_request_id: clientRequestId,
     })
-    : await sb.rpc('omise_prepare_topup', {
+    : await sb.rpc('gateway_prepare_topup', {
       p_pack: packId,
       p_client_request_id: clientRequestId,
     });
@@ -246,7 +246,7 @@ export async function restorePromptPayCharge(input: {
 export async function getTopupPaymentStatus(paymentId: string): Promise<TopupPaymentStatus> {
   const sb = getSupabase();
   if (!sb) throw clientErr('SYS-001', 'SUPABASE_UNAVAILABLE');
-  const { data, error } = await sb.rpc('omise_get_payment_status', {
+  const { data, error } = await sb.rpc('gateway_get_payment_status', {
     p_payment_id: paymentId,
   });
   if (error) throw toAppError(error, { scope: 'topup' });

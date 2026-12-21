@@ -50,7 +50,7 @@ export default async function handler(req: Request): Promise<Response> {
   }
 
   const looked = await supabaseRpc(
-    'omise_get_my_payment',
+    'gateway_get_my_payment',
     { p_payment_id: paymentId },
     { userJwt: jwt, service: false },
   );
@@ -81,7 +81,7 @@ export default async function handler(req: Request): Promise<Response> {
 
   if (String(charge.status || '').toUpperCase() === 'FAILED') {
     await supabaseRpc(
-      'omise_mark_topup_failed',
+      'gateway_mark_topup_failed',
       { p_charge_id: chargeId, p_event_id: `beam-sync:${chargeId}:failed`, p_status: 'failed' },
       { service: true },
     );
@@ -102,7 +102,7 @@ export default async function handler(req: Request): Promise<Response> {
   }
 
   const completed = await supabaseRpc(
-    'omise_complete_topup',
+    'gateway_complete_topup',
     {
       p_charge_id: chargeId,
       p_event_id: `beam-sync:${chargeId}`,

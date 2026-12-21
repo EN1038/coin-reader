@@ -91,7 +91,7 @@ export default async function handler(req: Request): Promise<Response> {
   }
 
   const looked = await supabaseRpc(
-    'omise_get_my_payment',
+    'gateway_get_my_payment',
     { p_payment_id: paymentId },
     { userJwt: jwt, service: false },
   );
@@ -164,13 +164,13 @@ export default async function handler(req: Request): Promise<Response> {
 
   const chargeId = beamChargeId(charge);
   let attached = await supabaseRpc(
-    'omise_attach_my_charge',
+    'gateway_attach_my_charge',
     { p_payment_id: paymentId, p_charge_id: chargeId },
     { userJwt: jwt, service: false },
   );
   if (attached.error) {
     attached = await supabaseRpc(
-      'omise_attach_charge',
+      'gateway_attach_charge',
       { p_payment_id: paymentId, p_charge_id: chargeId },
       { service: true },
     );

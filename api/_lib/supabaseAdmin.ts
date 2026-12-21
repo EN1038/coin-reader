@@ -110,7 +110,7 @@ export async function supabaseAuthUserStrict(jwt: string): Promise<{ id: string 
 /** Load a gateway_payments row with service role (RPC — avoids missing table GRANTs). */
 export async function fetchGatewayPayment(paymentId: string): Promise<Record<string, unknown> | null> {
   const viaRpc = await supabaseRpc(
-    'omise_get_payment_admin',
+    'gateway_get_payment_admin',
     { p_payment_id: paymentId },
     { service: true },
   );

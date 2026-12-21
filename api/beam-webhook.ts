@@ -76,7 +76,7 @@ export default async function handler(req: Request): Promise<Response> {
       return json({ ok: false, error: 'AMOUNT_MISMATCH' }, 400, headers);
     }
     const result = await supabaseRpc(
-      'omise_complete_topup',
+      'gateway_complete_topup',
       {
         p_charge_id: chargeId,
         p_event_id: `beam:${chargeId}:succeeded`,
@@ -96,7 +96,7 @@ export default async function handler(req: Request): Promise<Response> {
 
   if (String(charge.status || '').toUpperCase() === 'FAILED') {
     const result = await supabaseRpc(
-      'omise_mark_topup_failed',
+      'gateway_mark_topup_failed',
       { p_charge_id: chargeId, p_event_id: `beam:${chargeId}:failed`, p_status: 'failed' },
       { service: true },
     );
