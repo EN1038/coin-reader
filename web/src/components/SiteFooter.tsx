@@ -5,6 +5,7 @@ import { activeContactLinks, SITE_CONTACT_META } from '../lib/siteContactLinks';
 import { useSiteContactLinks } from '../lib/useSiteContactLinks';
 import type { SiteContactKey } from '../lib/types';
 import { IconBook, IconFacebook, IconLine, IconSocialX } from './icons';
+import { InstallAppButton } from './InstallAppButton';
 
 const SOCIAL_ICON: Record<SiteContactKey, typeof IconLine> = {
   facebook: IconFacebook,
@@ -25,10 +26,13 @@ export function SiteFooter() {
           <p className="site-footer-tagline">
             แพลตฟอร์มอ่านคอมมิค · ปลดล็อกตอนด้วย Gold · Creator รับรายได้เป็น Diamond
           </p>
-          <Link to="/guide" className="site-footer-guide">
-            <IconBook size={16} />
-            <span>คู่มือการใช้งาน</span>
-          </Link>
+          <div className="site-footer-actions">
+            <Link to="/guide" className="site-footer-guide">
+              <IconBook size={16} />
+              <span>คู่มือการใช้งาน</span>
+            </Link>
+            <InstallAppButton variant="footer" />
+          </div>
           {socials.length > 0 ? (
             <div className="site-footer-social" role="list" aria-label="ช่องทางติดต่อ">
               {socials.map((s) => {

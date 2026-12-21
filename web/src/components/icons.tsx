@@ -671,6 +671,17 @@ export function IconDownload({ size = 18, className }: IconProps) {
   );
 }
 
+export function IconInstall({ size = 18, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" className={className} {...base}>
+      <rect x="6.2" y="3.4" width="11.6" height="17.2" rx="2.2" />
+      <path d="M12 8.2v6.2" />
+      <path d="m9.4 12.2 2.6 2.6 2.6-2.6" />
+      <path d="M10.2 18.2h3.6" />
+    </svg>
+  );
+}
+
 export function IconGlobe({ size = 18, className }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" className={className} {...base}>

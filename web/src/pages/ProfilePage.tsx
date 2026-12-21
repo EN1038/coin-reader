@@ -33,6 +33,7 @@ import { ProfileLookPickerModal } from '../components/ProfileLookPickerModal';
 import { PublicProfileView } from '../components/PublicProfileView';
 import { UserAvatar } from '../components/UserAvatar';
 import { PageLoading } from '../components/PageLoading';
+import { InstallAppButton } from '../components/InstallAppButton';
 import { TWILIGHT_COLLECTION_HIDDEN } from '../lib/hiddenFeatures';
 import { notifyError, notifyCode } from '../lib/errors';
 import { isValidPenName, normalizePenName, PEN_NAME_MAX } from '../lib/penName';
@@ -745,6 +746,7 @@ export function ProfilePage() {
                   />
                   <ProfileLink to="/library" icon={<IconShelf size={18} />} label="ชั้นหนังสือ" hint="เรื่องที่ติดตาม" />
                   <ProfileLink to="/library?tab=history" icon={<IconClock size={18} />} label="ประวัติการอ่าน" hint="ตอนที่ค้างไว้ · อ่านต่อ" />
+                  <InstallAppButton variant="profile" />
                 </nav>
               </section>
 

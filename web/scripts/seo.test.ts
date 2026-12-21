@@ -61,6 +61,22 @@ assert.ok(rules.headers.some((r: { source: string }) => r.source.includes('walle
 const robots = await readFile(new URL('../public/robots.txt', import.meta.url), 'utf8');
 assert.match(robots, /Sitemap: https:\/\/stockcomic\.com\/sitemap\.xml/);
 assert.match(robots, /Disallow: \/admin/);
+const indexHtml = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+assert.match(indexHtml, /rel="manifest" href="\/manifest\.webmanifest"/);
+assert.match(indexHtml, /apple-mobile-web-app-capable/);
+const manifest = JSON.parse(await readFile(new URL('../public/manifest.webmanifest', import.meta.url), 'utf8')) as {
+  name: string; short_name: string; start_url: string; display: string;
+  icons: Array<{ src: string; sizes: string; purpose?: string }>;
+};
+assert.equal(manifest.name, 'Stock Comic');
+assert.equal(manifest.short_name, 'Stock Comic');
+assert.equal(manifest.start_url, '/');
+assert.equal(manifest.display, 'standalone');
+assert.ok(manifest.icons.some((icon) => icon.sizes === '192x192'));
+assert.ok(manifest.icons.some((icon) => icon.sizes === '512x512'));
+assert.ok(rules.headers.some((r: { source: string; headers: Array<{ key: string; value: string }> }) =>
+  r.source === '/sw.js' && r.headers.some((h) => h.key === 'Cache-Control' && /no-cache/.test(h.value))));
+assert.ok(rules.headers.some((r: { source: string }) => r.source === '/manifest.webmanifest'));
 
 process.env.SUPABASE_URL = 'https://fake.supabase.test';
 process.env.SUPABASE_ANON_KEY = 'test';

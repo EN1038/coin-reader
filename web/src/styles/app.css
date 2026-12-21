@@ -8586,3 +8586,54 @@ a.ww-ov-buyer:focus-visible{
 .captcha-label{display:none;margin:0 0 10px;font-size:14px;color:var(--text,inherit);text-align:center}
 .captcha-overlay.visible .captcha-label{display:block}
 .captcha-slot{min-width:300px;min-height:65px}
+
+button.profile-link,
+button.profile-link-plain{
+  width:100%;
+  border:0;
+  background:transparent;
+  font:inherit;
+  text-align:left;
+  cursor:pointer;
+}
+.site-footer-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button.site-footer-guide{
+  background:transparent;
+  cursor:pointer;
+  font-family:inherit;
+}
+.install-sheet-bg{
+  position:fixed;inset:0;z-index:12000;
+  display:grid;place-items:end center;
+  background:rgba(11,31,77,.42);
+  padding:16px 16px calc(16px + env(safe-area-inset-bottom,0px));
+}
+.install-sheet{
+  width:min(420px,100%);
+  background:var(--surface);
+  color:var(--text);
+  border:1px solid var(--line);
+  border-radius:20px 20px 16px 16px;
+  padding:18px 18px 16px;
+  box-shadow:var(--glass-shadow);
+}
+.install-sheet-head{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;
+}
+.install-sheet-head h2{
+  margin:0;font-family:var(--font-head);font-size:18px;font-weight:700;
+}
+.install-sheet-close{
+  width:36px;height:36px;border:0;border-radius:999px;
+  display:grid;place-items:center;
+  background:var(--surface-2);color:var(--text);cursor:pointer;
+}
+.install-sheet-steps{
+  margin:0 0 16px;padding-left:1.2em;
+  display:grid;gap:8px;
+  font-size:14px;line-height:1.5;color:var(--text);
+}
+@media (min-width:720px){
+  .install-sheet-bg{place-items:center}
+  .install-sheet{border-radius:20px}
+}

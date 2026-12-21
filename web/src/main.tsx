@@ -3,6 +3,9 @@ import { createRoot } from 'react-dom/client';
 import { Analytics } from '@vercel/analytics/react';
 import './styles/app.css';
 import App from './App';
+import { startPwa } from './lib/pwa';
+
+startPwa();
 
 // After a deploy, stale tabs may request hashed chunks that 404 — reload once.
 window.addEventListener('vite:preloadError', (e) => {

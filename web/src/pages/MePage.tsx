@@ -4,6 +4,7 @@ import { BrandMascot } from '../components/BrandAssets';
 import { PageLoading } from '../components/PageLoading';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { IconChevronRight } from '../components/icons';
+import { InstallAppButton } from '../components/InstallAppButton';
 import { profilePathFor } from '../lib/profileSlug';
 
 /** /me → ไป /u/ชื่อ เมื่อล็อกอินแล้ว · ถ้ายังไม่ล็อกอินแสดงเกสต์ฮับ */
@@ -38,6 +39,7 @@ export function MePage() {
             <Link to="/library" className="profile-link profile-link-plain">ชั้นหนังสือ <IconChevronRight size={18} className="profile-link-chev" /></Link>
             <Link to="/ranking" className="profile-link profile-link-plain">อันดับ <IconChevronRight size={18} className="profile-link-chev" /></Link>
             <Link to="/help" className="profile-link profile-link-plain">ศูนย์ช่วยเหลือ <IconChevronRight size={18} className="profile-link-chev" /></Link>
+            <InstallAppButton variant="guest" />
           </nav>
         </section>
       </div>

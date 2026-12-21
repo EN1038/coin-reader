@@ -5,6 +5,7 @@ import { Badge } from '../components/Badge';
 import { MockBanner } from '../components/MockBanner';
 import { UserAvatar } from '../components/UserAvatar';
 import { IconChevronRight } from '../components/icons';
+import { InstallAppButton } from '../components/InstallAppButton';
 import { Switch } from '../components/Switch';
 import { PalettePicker } from '../components/PalettePicker';
 import { toast } from '../components/Toast';
@@ -338,6 +339,7 @@ export function SettingsPage() {
         <div className="settings-palette-row">
           <PalettePicker />
         </div>
+        <InstallAppButton variant="settings" />
         <div className="item">
           <div>
             ธีมหน้าอ่าน
