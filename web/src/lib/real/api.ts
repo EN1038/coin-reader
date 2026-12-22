@@ -3909,11 +3909,11 @@ export const realApi: CoinReaderApi = {
       kind: input.kind,
       category,
       category_ids: input.category_ids,
-      age_rating: input.age_rating,
+      age_rating: normalizeAgeRating(input.age_rating),
       language: input.language,
       series_status: input.series_status,
       completed: input.series_status === 'completed',
-      rating: input.age_rating === '18' ? '18+' : 'general',
+      rating: normalizeAgeRating(input.age_rating) === '18' ? '18+' : 'general',
       free_episode_count: Math.max(0, input.free_episode_count | 0),
       origin: input.origin === 'translation' ? 'translation' : 'original',
       rights_attested: Boolean(input.rights_attested),
@@ -6215,12 +6215,7 @@ function mapWriterWork(row: Record<string, unknown>, cats: { id: string; name: s
     kind: (row.kind === 'manga' ? 'manga' : 'novel') as 'novel' | 'manga',
     category,
     category_ids: resolvedIds,
-    age_rating: (() => {
-      const raw = String(row.age_rating ?? '');
-      if (raw === '15') return '17' as const;
-      if (['all', '7', '13', '17', '18'].includes(raw)) return raw as 'all' | '7' | '13' | '17' | '18';
-      return (String(row.rating) === '18+' ? '18' : 'all') as 'all' | '7' | '13' | '17' | '18';
-    })(),
+    age_rating: normalizeAgeRating(String(row.age_rating ?? '') || (String(row.rating) === '18+' ? '18' : 'all')),
     language: (row.language === 'en' ? 'en' : 'th') as 'th' | 'en',
     series_status: (row.series_status === 'completed' || row.completed
       ? 'completed'

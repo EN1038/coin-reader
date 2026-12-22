@@ -63,7 +63,7 @@ interface Spec {
   kind: 'novel' | 'manga';
   category: string;
   rating?: string;
-  age_rating?: 'all' | '7' | '13' | '17' | '18';
+  age_rating?: 'all' | '13' | '18';
   cover_tone: CoverTone;
   author_id: string;
   author_name: string;
@@ -109,7 +109,7 @@ const SPECS: Spec[] = [
     titles: ['ดาวดวงแรก', 'คำสัญญาเก่า', 'สถานีรถไฟร้าง', 'จดหมายที่ไม่ได้ส่ง', 'ฝนดาวตก', 'คนที่รอ', 'ทางกลับ', 'ดาวดวงสุดท้าย', 'ชานชาลาที่สาม', 'แสงก่อนรุ่ง'],
   },
   {
-    id: 'w-ngj', slug: 'nga-nai-krachok', title: 'เงาในกระจก', kind: 'novel', category: 'สยองขวัญ', age_rating: '17',
+    id: 'w-ngj', slug: 'nga-nai-krachok', title: 'เงาในกระจก', kind: 'novel', category: 'สยองขวัญ', age_rating: '18',
     synopsis: 'ทุกครั้งที่มองกระจก เงาในนั้นไม่ใช่เธอ (เรื่องย่อตัวอย่าง)',
     cover_tone: 'default', author_id: 'a-002', author_name: 'Creator สมมติ', price_full_work: 36,
     chapters: 8, free: 2, prices: [2, 2, 3, 1], follow: [6], popular: true,

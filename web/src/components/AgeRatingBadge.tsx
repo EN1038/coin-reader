@@ -1,7 +1,7 @@
 import type { Work } from '../lib/types';
 import { ageRatingIsRestricted, ageRatingShort, workAgeRating } from '../lib/ageRating';
 
-/** ป้ายเรทอายุ — โชว์เฉพาะเรทจำกัด (7+ / 13+ / 17+ / 18+) ไม่โชว์ทุกวัย */
+/** ป้ายเรทอายุ — โชว์เฉพาะเรทจำกัด (ผู้ปกครองควรแนะนำ / 18+) ไม่โชว์ทุกวัย */
 export function AgeRatingBadge({
   work,
   className = '',

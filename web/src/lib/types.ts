@@ -70,7 +70,7 @@ export interface UpdateAuthorProfileInput {
 }
 
 export type AuthorStatus = 'pending' | 'approved' | 'rejected' | 'suspended';
-export type AgeRating = 'all' | '7' | '13' | '17' | '18';
+export type AgeRating = 'all' | '13' | '18';
 export type SeriesStatus = 'ongoing' | 'completed';
 export type ContentLanguage = 'th' | 'en';
 export type WorkAdminStatus = 'draft' | 'pending_review' | 'published' | 'suspended' | 'takedown';
@@ -190,7 +190,7 @@ export interface Work {
   tags: string[];
   /** 'ทั่วไป' or '18+' — adult catalog filter (18+ only) */
   rating: string;
-  /** เรทอายุจาก CMS / writer — ใช้โชว์ป้าย 7+ · 13+ · 17+ · 18+ */
+  /** เรทอายุจาก CMS / writer — ใช้โชว์ป้ายผู้ปกครองควรแนะนำ · 18+ */
   age_rating?: AgeRating;
   /** published = กำลังดำเนินเรื่อง, completed = จบ */
   status: 'published' | 'completed';

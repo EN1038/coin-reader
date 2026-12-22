@@ -3,15 +3,14 @@ import type { AgeRating } from './types';
 /** ตัวเลือกเรทอายุ — ข้อความเต็มแบบแพลตฟอร์มอ่านคอมิก */
 export const AGE_RATING_OPTIONS: { value: AgeRating; label: string }[] = [
   { value: 'all', label: 'เหมาะสำหรับผู้ชมทุกวัย' },
-  { value: '7', label: 'ผู้ปกครองควรแนะนำ (7+)' },
-  { value: '13', label: 'ผู้ปกครองควรแนะนำ (13+)' },
-  { value: '17', label: 'เหมาะสำหรับผู้มีอายุ 17+' },
+  { value: '13', label: 'ผู้ปกครองควรแนะนำ' },
   { value: '18', label: 'เหมาะสำหรับผู้มีอายุ 18+' },
 ];
 
 export function normalizeAgeRating(raw: string | null | undefined): AgeRating {
-  if (raw === '15') return '17'; // legacy
-  if (raw === '7' || raw === '13' || raw === '17' || raw === '18') return raw;
+  if (raw === '7') return '13';
+  if (raw === '15' || raw === '17' || raw === '18') return '18';
+  if (raw === '13') return '13';
   return 'all';
 }
 
@@ -22,11 +21,12 @@ export function ageRatingLabel(r: AgeRating | string): string {
   return 'เหมาะสำหรับผู้ชมทุกวัย';
 }
 
-/** ป้ายสั้นบนปก (ทุกวัย / 7+ / 13+ / 17+ / 18+) */
+/** ป้ายสั้นบนปก (ทุกวัย / ผู้ปกครองควรแนะนำ / 18+) */
 export function ageRatingShort(r: AgeRating | string | null | undefined): string {
   const n = normalizeAgeRating(r ?? 'all');
   if (n === 'all') return 'ทุกวัย';
-  return `${n}+`;
+  if (n === '13') return 'ผู้ปกครองควรแนะนำ';
+  return '18+';
 }
 
 /** true เมื่อเป็นเรทจำกัดอายุ (ไม่ใช่ทุกวัย) */

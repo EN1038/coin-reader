@@ -5057,7 +5057,7 @@ html[data-theme='light'] .cm-rank-tabs{
 .mini-badge.done{background:var(--ok);color:#fff}
 .mini-badge.fresh{background:var(--primary);color:var(--on-primary)}
 .mini-badge.age{background:var(--danger);color:#fff}
-.mini-badge.age-soft{background:#ea580c;color:#fff}
+.mini-badge.age-soft{background:#ea580c;color:#fff;max-width:100%;white-space:normal;line-height:1.25;text-align:center}
 .mini-badge.age-all{
   background:color-mix(in srgb, var(--text) 72%, transparent);
   color:#fff;

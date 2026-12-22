@@ -37,6 +37,7 @@ import { CreatorFanRewardsPanel } from '../components/CreatorFanRewardsPanel';
 import { useWorkAccessGate, WorkAccessGatePanel } from '../components/WorkAccessGate';
 import { TWILIGHT_COLLECTION_HIDDEN } from '../lib/hiddenFeatures';
 import { categoryLooksAdult, workIsAdult } from '../lib/adultCatalog';
+import { ageRatingLabel, workAgeRating } from '../lib/ageRating';
 const TIP_AMOUNTS = [5, 10, 20, 50];
 type DetailTab = 'chapters' | 'reviews';
 
@@ -425,7 +426,8 @@ export function SeriesPage() {
             )}
             <span><IconBook size={14} /> {chapters.length} รายการตอน</span>
             <span>{statusLabel(work.status)}</span>
-            {work.rating === '18+' && <span>18+</span>}
+            {workAgeRating(work) === '18' && <span>18+</span>}
+            {workAgeRating(work) === '13' && <span>ผู้ปกครองควรแนะนำ</span>}
           </div>
 
           <div className={`cm-detail-creator-card${creatorBanner ? ' has-banner' : ''}`}>
@@ -543,7 +545,7 @@ export function SeriesPage() {
                 <span className="cm-detail-fact-ic" aria-hidden><IconFlag size={14} /></span>
                 <span>
                   เรทติ้ง:{' '}
-                  {work.rating === '18+' ? 'เหมาะสำหรับผู้ที่มีอายุ 18+' : 'ทั่วไป'}
+                  {ageRatingLabel(workAgeRating(work))}
                 </span>
               </li>
               <li>
