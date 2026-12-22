@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useOutletContext, useParams } from 'react-router-dom';
 import { CreatorLearnArticle } from '../../components/CreatorLearnArticle';
-import { IconChevronLeft, IconChevronRight } from '../../components/icons';
+import { IconChevronLeft } from '../../components/icons';
 import { PageLoading } from '../../components/PageLoading';
 import { SearchInput } from '../../components/TextInput';
 import {
@@ -83,9 +83,6 @@ export function WriterLearnPage() {
     );
   }
 
-  const featured = visible[0];
-  const rest = visible.slice(1);
-
   return (
     <div className="writer-studio creator-learn-page">
       <header className="writer-page-head">
@@ -121,31 +118,18 @@ export function WriterLearnPage() {
           <Link to="/writer">กลับแดชบอร์ด</Link>
         </div>
       ) : (
-        <>
-          {featured ? (
-            <Link className="creator-learn-featured" to={`/writer/learn/${featured.id}`}>
-              {learnCoverUrl(featured) ? <img src={learnCoverUrl(featured)} alt="" /> : <span className="creator-learn-featured-fallback" />}
+        <div className="creator-learn-grid">
+          {visible.map((row) => (
+            <Link key={row.id} className="creator-learn-card" to={`/writer/learn/${row.id}`}>
+              {learnCoverUrl(row) ? <img src={learnCoverUrl(row)} alt="" /> : <span className="creator-learn-card-fallback" />}
               <span>
-                <small>{learnCategoryLabel(featured.category)} · {new Date(featured.published_at || featured.created_at).toLocaleDateString('th-TH')}</small>
-                <strong>{featured.title}</strong>
-                <span>{learnExcerpt(featured)}</span>
+                <small>{learnCategoryLabel(row.category)} · {new Date(row.published_at || row.created_at).toLocaleDateString('th-TH')}</small>
+                <strong>{row.title}</strong>
+                <span>{learnExcerpt(row)}</span>
               </span>
             </Link>
-          ) : null}
-          <div className="creator-learn-grid">
-            {rest.map((row) => (
-              <Link key={row.id} className="creator-learn-card" to={`/writer/learn/${row.id}`}>
-                {learnCoverUrl(row) ? <img src={learnCoverUrl(row)} alt="" /> : <span className="creator-learn-card-fallback" />}
-                <span>
-                  <small>{learnCategoryLabel(row.category)}</small>
-                  <strong>{row.title}</strong>
-                  <span>{learnExcerpt(row)}</span>
-                </span>
-                <IconChevronRight size={18} />
-              </Link>
-            ))}
-          </div>
-        </>
+          ))}
+        </div>
       )}
     </div>
   );

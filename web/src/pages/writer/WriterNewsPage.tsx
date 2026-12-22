@@ -45,13 +45,12 @@ export function WriterNewsPage() {
         <div className="creator-news-list">
           {rows.map((row) => (
             <button key={row.id} type="button" className="creator-news-card" onClick={() => setParams({ id: row.id })}>
-              {row.image_paths[0] && <img src={creatorAnnouncementImageUrl(row.image_paths[0])} alt="" loading="lazy" />}
+              {row.image_paths[0] ? <img src={creatorAnnouncementImageUrl(row.image_paths[0])} alt="" loading="lazy" /> : <span className="creator-news-card-fallback" />}
               <span className="creator-news-card-copy">
                 <small>{new Date(row.published_at || row.created_at).toLocaleDateString('th-TH')}</small>
                 <strong>{row.title}</strong>
                 <span>{row.body}</span>
               </span>
-              <span aria-hidden="true">›</span>
             </button>
           ))}
         </div>

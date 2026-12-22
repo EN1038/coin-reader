@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import { CreatorAnnouncementView } from '../components/CreatorAnnouncementView';
-import { IconChevronLeft, IconChevronRight, IconMegaphone } from '../components/icons';
+import { IconChevronLeft, IconMegaphone } from '../components/icons';
 import { PageLoading } from '../components/PageLoading';
 import { useApp } from '../context/AppContext';
 import {
@@ -73,15 +73,16 @@ export function NewsPage() {
                 className="creator-news-card"
                 onClick={() => setParams({ id: row.id })}
               >
-                {row.image_paths[0] && (
+                {row.image_paths[0] ? (
                   <img src={creatorAnnouncementImageUrl(row.image_paths[0])} alt="" loading="lazy" />
+                ) : (
+                  <span className="creator-news-card-fallback" />
                 )}
                 <span className="creator-news-card-copy">
                   <small>{new Date(row.published_at || row.created_at).toLocaleDateString('th-TH')}</small>
                   <strong>{row.title}</strong>
                   <span>{row.body}</span>
                 </span>
-                <IconChevronRight size={18} aria-hidden />
               </button>
             ))}
           </div>
