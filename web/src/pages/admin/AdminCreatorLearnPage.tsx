@@ -263,7 +263,7 @@ export function AdminCreatorLearnPage() {
         <div className="creator-news-admin-list">
           {rows.map((row) => (
             <article key={row.id} className="card creator-news-admin-row">
-              <button type="button" className="creator-news-admin-hit" onClick={() => openEdit(row)} aria-label={`แก้ไขบทความ ${row.title}`}>
+              <button type="button" className="creator-news-admin-hit creator-learn-admin-hit" onClick={() => openEdit(row)} aria-label={`แก้ไขบทความ ${row.title}`}>
                 {learnCoverUrl(row) ? <img src={learnCoverUrl(row)} alt="" /> : null}
                 <div className="creator-news-admin-copy">
                   <span className={row.is_published ? 'creator-news-status on' : 'creator-news-status'}>
